@@ -252,6 +252,51 @@ The same command skips matching versions already tagged and finishes missing
 Git tags without another upload. A checksum mismatch stops the release.
 Never reuse a version for different bytes.
 
+## File-backed records
+
+`defineData` binds each collection to an existing `data/<collection>/`
+directory. Its schema checks both reads and writes. The key determines
+the filename, so `recipes.get('soup')` reads `data/recipes/soup.md`.
+Values have exactly two properties, `fields` and `body`.
+
+```ts
+const { recipes } = defineData(home, {
+  recipes: { description: 'recipe', fields: { title: field.text() } },
+})
+const opened = await recipes.get('soup')
+if (opened.error) throw Error(opened.error.message)
+const base = opened.data
+const next = base === null
+  ? { fields: { title: 'Soup' }, body: 'Simmer gently.' }
+  : { ...base, fields: { ...base.fields, title: 'Tomato soup' } }
+const result = await recipes.write('soup', { base, next })
+if (result.error?.name === 'Conflict') {
+  review({ base, next, current: result.error.current })
+} else if (result.error) throw Error(result.error.message)
+```
+
+`entries()` returns a Result with all `[key, markdown]` pairs.
+Use the original structured value for updates and deletion. Only null means
+absent. To delete, pass `next: null`. The same [Records API](../browser/README.md#typed-markdown-records)
+works in Browser and Bun. The HTTP wire format remains exact strings.
+
+When upgrading, move flat field access to `value.fields`, keep the key
+separate and replace create, patch, edit and delete with conditional writes.
+The previous source view is internal. Use plain text for a body without
+fields. The serializer adds empty fences when necessary to disambiguate a body.
+Changed values use canonical frontmatter. Spread existing fields to retain
+undeclared JSON properties. Invalid records fail reads and listings.
+
+Use distinct portable filenames. Symlinks, aliases, invalid text and missing
+folders fail closed. The source limit is 256 KiB. The final comparison and
+atomic replacement run in one server turn. Other processes need coordination
+by the host. Registration exposes no HTTP endpoint.
+
+For individually mapped files, `fileRecords` from `@epicenter/core/files`
+returns the same structured API. Pass a trusted map of keys to paths and a
+host-provided exclusive lock shared by all writers, held until the callback
+settles. External editors ignoring the lock can race a save.
+
 ## Cloud over HTTP
 
 Generate types from the [OpenAPI contract](https://auth.epicenter.so/openapi.json).

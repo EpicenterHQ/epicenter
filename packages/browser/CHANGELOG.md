@@ -1,5 +1,15 @@
 # @epicenter/browser
 
+## 0.16.0
+
+Breaking change. Online records now return Markdown values with `fields`
+and `body`. Pass the complete original value as `base` and a separate draft
+as `next`. A missing key has a null base. Delete with a null next value.
+Use `account.records(name, fields)` with the exported `field` helpers to
+infer and validate fields. Use `account.records(name)` for generic Markdown.
+Handle listing failures before iterating over `[key, value]` pairs.
+Local documents, pull and sync keep their existing APIs.
+
 ## 0.15.0
 
 Breaking change. Use `local.document(name)` for collections. The

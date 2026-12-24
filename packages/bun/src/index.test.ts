@@ -13,7 +13,7 @@ import * as Y from '@y/y';
 import { Err, Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 
-import { pull, read, stringify, sync } from './index.js';
+import { field, pull, read, stringify, sync } from './index.js';
 import { connectWith, localFor } from './internal.js';
 import { openStored } from './storage.js';
 
@@ -91,6 +91,9 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 				account: destination.account,
 				actions: [],
 				expires: Date.now() / 1000 + 3600,
+				async requestRecords() {
+					throw Error('Unexpected record request');
+				},
 				async call(action, input) {
 					calls.push(action);
 					if (expired)
@@ -325,6 +328,9 @@ test('read-only Yjs snapshot uses the current generation without a local editor'
 			account: dest.account,
 			actions: [],
 			expires: Date.now() / 1000 + 300,
+			async requestRecords() {
+				throw Error('Unexpected record request');
+			},
 			async call(action, input) {
 				expect(action).toBe('document');
 				expect(input).toEqual({ collection: 'board' });
@@ -466,4 +472,55 @@ test('a collection persists in SQLite and syncs by reference without keeping an 
 		fields: { width: 12, height: 6 },
 		body: 'Stage',
 	});
+});
+
+test('Bun keeps typed Markdown through list, get, write and conflicts', async () => {
+	const destination = {
+		account: 'a'.repeat(32),
+		origin: 'https://notes.example',
+	};
+	let source = '---\npinned: true\n---\nBuy milk';
+	const account = expectOk(
+		await connectWith(destination, async () =>
+			Ok({
+				app: 'app-' + 'b'.repeat(32),
+				account: destination.account,
+				access: 'edit' as const,
+				actions: [],
+				expires: Date.now() / 1000 + 60,
+				async call() {
+					throw Error('Unexpected document operation');
+				},
+				async requestRecords(action, input) {
+					const row = { key: 'shop', source };
+					if (action === 'list')
+						return Response.json({ records: [row], nextCursor: null });
+					if (action === 'get') return Response.json(row);
+					if (input.base !== source || typeof input.next !== 'string')
+						return new Response(null, { status: 400 });
+					source = input.next;
+					return Response.json({ ok: true });
+				},
+			}),
+		),
+	);
+	const notes = account.records('notes', { pinned: field.boolean() });
+	const base = expectOk(await notes.get('shop'));
+	if (!base) throw Error('Missing note');
+	expect(base.fields.pinned).toBe(true);
+	expect(expectOk(await notes.entries())).toEqual([['shop', base]]);
+	const next = { fields: { ...base.fields, pinned: false }, body: base.body };
+	expectOk(await notes.write('shop', { base, next }));
+	expect(source).toBe('---\npinned: false\n---\nBuy milk');
+	const result = await notes.write('shop', { base, next: null });
+	if (result.error?.name !== 'Conflict') throw Error('Expected conflict');
+	expect(result.error.current?.fields.pinned).toBe(false);
+	source = '---\npinned: "false"\n---\nBuy milk';
+	expect((await notes.get('shop')).error?.name).toBe('InvalidRecord');
+	expect((await notes.entries()).error?.name).toBe('InvalidRecord');
+	expect(
+		expectOk(await account.records('notes').get('shop'))?.fields.pinned,
+	).toBe('false');
+	account.disconnect();
+	expect((await notes.get('shop')).error?.name).toBe('Aborted');
 });

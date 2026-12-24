@@ -5,6 +5,25 @@ an Epicenter change something to keep working raises the middle number; those
 changes are listed first, under **Changes you must make**. Each version is
 tagged `@epicenter/core@<version>` at the commit it was packed from.
 
+## 0.10.0 (2026-12-24)
+
+**Changes you must make**
+
+- Migrate registered Markdown collections to `get(key)`, `entries()` and
+  `write(key, { base, next })`. Values contain `fields` and `body`.
+  Keep the key separately. Replace flat `DataRecord` and `Handle` imports.
+- Create each collection directory before use. A missing directory is a
+  storage failure. A missing key in an existing directory returns null.
+- Handle an invalid listing as a failed Result. Successful entries are
+  `[key, value]` pairs. Use `error.message` for invalid records.
+- `RecordCollection` now describes structured Markdown. Exact source
+  comparisons stay inside the storage adapter. Keep the full original
+  value as the base and review conflicts before retrying.
+
+Core validates registered fields on reads and writes. Existing Markdown
+files stay in place. Back up hand-edited files before upgrading, as writes
+serialize Markdown in canonical form.
+
 ## 0.9.0 (2026-12-23)
 
 Cloud requests support the Yjs document format and dot-prefixed record

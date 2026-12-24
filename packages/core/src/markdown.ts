@@ -194,6 +194,8 @@ export function changeMarkdown(
  * const source = markdown.stringify({ fields: { pinned: true }, body: 'Buy tea' });
  */
 export function stringifyMarkdown({ fields, body }: Markdown): string {
+	if (!Object.keys(fields).length && !/^(?:\uFEFF|---\r?\n)/.test(body))
+		return body;
 	return changeMarkdown('', { set: fields, body });
 }
 

@@ -1,16 +1,17 @@
 // Compile this consumer against the public SDK. Never open an approval window in a type check.
 import {
 	connect,
+	field,
 	intelligence,
 	local,
 	materialize,
 	pull,
 	// @ts-expect-error Open by name offline. A saved account ID is unnecessary.
-	resume,
+	resume as _resume,
 	sync,
 } from '@epicenter/browser';
 // @ts-expect-error Destinations are no longer part of local identity.
-import type { RemoteDocument } from '@epicenter/browser';
+import type { RemoteDocument as _RemoteDocument } from '@epicenter/browser';
 import Type from 'typebox';
 import { type Result, unwrap } from 'wellcrafted/result';
 
@@ -30,7 +31,7 @@ export async function phrasebook() {
 	if (openError) return openError.message;
 	await using words = handle;
 	// @ts-expect-error A synchronous scope cannot wait for persistence.
-	using unsafe = handle;
+	using _unsafe = handle;
 	const phrases = words.collection('phrases');
 	unwrap(phrases.set('new', {}));
 	unwrap(phrases.text('new').insert(0, 'First'));
@@ -73,35 +74,59 @@ export async function phrasebook() {
 	// @ts-expect-error A handle cannot select a database.
 	await local.document({ address: 'https://example.com', exchange() {} });
 	// @ts-expect-error A URL is not an editor address.
-	words.address;
+	void words.address;
 	const other = checked(await local.document('other').open());
 	const saved = phrases.set('water', { language: 'en' });
 	if (saved.error) {
 		// @ts-expect-error A storage failure has no record key.
-		if (saved.error.name === 'StorageFailed') saved.error.key;
+		if (saved.error.name === 'StorageFailed') void saved.error.key;
 		return saved.error.message;
 	}
 	// @ts-expect-error Rows expose detached values only.
 	words.node('water');
 	unwrap(await words.whenSaved());
-	const notes = library.records('notes');
+	const notes = library.records('notes', {
+		pinned: field.boolean(),
+		label: Type.Optional(field.text()),
+	});
+	const note = checked(await notes.get('water'));
+	note?.fields.label?.toLowerCase();
+	// @ts-expect-error The schema infers a boolean even for a single read.
+	note?.fields.pinned.toUpperCase();
+	// @ts-expect-error Typed access requires an actual schema at runtime.
+	library.records<{ pinned: boolean }>('notes');
+	const generic = library.records('notes');
+	await generic.write('water', {
+		base: null,
+		next: { fields: { any: [1, true] }, body: '' },
+	});
 	const written = await notes.write('water', {
 		base: checked(await notes.get('water')),
-		next: '',
+		next: { fields: { pinned: true }, body: '' },
 	});
-	if (written.error?.name === 'Conflict') written.error.current?.trim();
+	if (written.error?.name === 'Conflict')
+		written.error.current?.fields.pinned.valueOf();
 	// @ts-expect-error A write must protect the version the editor saw.
-	await notes.write('water', { next: 'Water' });
+	await notes.write('water', {
+		next: { fields: { pinned: false }, body: 'Water' },
+	});
+	// @ts-expect-error Raw strings do not carry structured fields.
+	await notes.write('water', { base: null, next: 'Water' });
+	await notes.write('water', {
+		base: null,
+		// @ts-expect-error The declared field must remain boolean.
+		next: { fields: { pinned: 'yes' }, body: '' },
+	});
 	// @ts-expect-error Copy policy belongs to the app.
 	words.import(other);
 	// @ts-expect-error Select a collection first.
-	words.rows;
+	void words.rows;
 	// @ts-expect-error Exchanges are explicit.
 	other.sync();
 	// @ts-expect-error The raw CRDT is private.
-	words.doc;
+	void words.doc;
 	// @ts-expect-error Data approval does not include inference.
-	library.intelligence.text;
+	void library.intelligence.text;
 
 	const ai = checked(await library.intelligence());
 	// @ts-expect-error A translation component cannot access the library.
@@ -118,7 +143,7 @@ export async function phrasebook() {
 	if (!result.error) {
 		result.data.written.toUpperCase();
 		// @ts-expect-error Only the checked fields are available.
-		result.data.meaning;
+		void result.data.meaning;
 	}
 	// @ts-expect-error Some providers only support text.
 	await ai.transcribe(new ArrayBuffer(6400));
@@ -179,7 +204,7 @@ export async function drawing() {
 	const drawing = local.document('board');
 	await using board = unwrap(await drawing.open());
 	// @ts-expect-error No raw document on a session.
-	board.doc;
+	void board.doc;
 	// @ts-expect-error Receive external changes through validated sync.
 	board.apply(new Uint8Array());
 	// @ts-expect-error No binary snapshot on a session.

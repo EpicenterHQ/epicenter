@@ -540,6 +540,6 @@ test('the one-file reading list works from a plain project with no package marke
 	const list = await epicenter('books', 'list');
 	expect(list.code, list.stderr).toBe(0);
 	expect(JSON.parse(list.stdout)).toMatchObject([
-		{ body: 'Middlemarch', finished: false },
+		{ body: 'Middlemarch', fields: { finished: false } },
 	]);
 });

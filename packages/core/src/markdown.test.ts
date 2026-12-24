@@ -27,7 +27,7 @@ test('a new file has one JSON value per field and a verbatim body', () => {
 test('empty fields keep a body that starts with front matter unambiguous', () => {
 	for (const body of ['', '---\nx: true\n---\nHello']) {
 		const source = markdown.stringify({ fields: {}, body });
-		expect(source).toBe(`---\n---\n${body}`);
+		expect(source).toBe(body ? `---\n---\n${body}` : '');
 		expect(markdown.read(source).body).toBe(body);
 	}
 });

@@ -1,24 +1,31 @@
-export { local } from './local.js';
-export { connect, type Destination } from './remote.js';
 export {
-	sync,
+	type AccountPeer,
 	atGeneration,
-	pull,
-	read,
+	type Conflict,
 	change,
-	stringify,
-	materialize,
-	type Markdown,
-	type JsonValue,
 	type DocumentHandle,
 	type DocumentReference,
-	type SaveState,
-	type AccountPeer,
 	type Exchange,
+	type Fields,
+	type FieldValues,
+	field,
+	type JsonValue,
+	type Markdown,
+	materialize,
+	pull,
+	type Records,
+	type RecordValues,
+	read,
+	type SaveState,
 	type SyncError,
+	stringify,
+	sync,
+	type Write,
 } from '@epicenter/browser';
 export type {
 	Connection,
 	Sqlite,
 	Transaction,
 } from '../../browser/src/database.js';
+export { local } from './local.js';
+export { connect, type Destination } from './remote.js';

@@ -11,12 +11,15 @@ export {
 	type Threw,
 	type Unreachable,
 } from './answer.js';
-export {
-	type DataDef,
-	type DataRecord,
-	defineData,
-	type Handle,
-} from './data.js';
+export { type DataDef, defineData } from './data.js';
+export type {
+	Markdown,
+	FieldValues,
+	JsonValue,
+	Collection as Records,
+	Write,
+	Conflict,
+} from './record-api.js';
 export { replaceFile } from './disk.js';
 export {
 	type ActionAddress,

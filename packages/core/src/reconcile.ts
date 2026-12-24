@@ -8,9 +8,16 @@ import {
 } from './markdown.js';
 
 /** The full value the editor started from and its latest replacement. */
-export type Write = { base: Markdown | null; next: Markdown | null };
-export type Conflict = { name: 'Conflict'; current: Markdown | null };
-export type InvalidWrite = { name: 'InvalidWrite' };
+export type Write<F extends FieldValues = FieldValues> = {
+	base: Markdown<F> | null;
+	next: Markdown<F> | null;
+};
+export type Conflict<F extends FieldValues = FieldValues> = {
+	name: 'Conflict';
+	current: Markdown<F> | null;
+	message: string;
+};
+export type InvalidWrite = { name: 'InvalidWrite'; message: string };
 
 export function valid(value: unknown): value is Markdown | null {
 	return value === null || isMarkdown(value);
@@ -45,7 +52,7 @@ const field = (fields: FieldValues, key: string) =>
 	Object.hasOwn(fields, key) ? fields[key] : undefined;
 
 /** Keep formatting on every line the edit leaves alone. */
-export function changes(base: Markdown, next: Markdown) {
+function changes(base: Markdown, next: Markdown) {
 	return {
 		set: Object.fromEntries(
 			Object.entries(next.fields).filter(
@@ -69,11 +76,15 @@ export function reconcile(
 	current: Markdown | null,
 ): Result<Write, Conflict | InvalidWrite> {
 	if (!valid(base) || !valid(next) || !valid(current))
-		return Err({ name: 'InvalidWrite' });
+		return Err({ name: 'InvalidWrite', message: 'Invalid Markdown edit.' });
 	if (same(current, next) || same(base, next))
 		return Ok({ base: current, next: current });
 	if (same(current, base)) return Ok({ base: current, next });
-	const conflict = Err({ name: 'Conflict' as const, current });
+	const conflict = Err({
+		name: 'Conflict' as const,
+		current,
+		message: 'The record changed. Review the current value.',
+	});
 	if (!base || !next || !current) return conflict;
 	const { set, removed, body } = changes(base, next);
 	if (body !== undefined && current.body !== base.body && current.body !== body)

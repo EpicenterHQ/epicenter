@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -17,6 +17,7 @@ import { field } from './field.js';
 
 /** A home's epicenter.ts, as one module would write it. */
 const folder = await mkdtemp(join(tmpdir(), 'epicenter-client-'));
+await mkdir(join(folder, 'data/watches'), { recursive: true });
 const data = defineData(folder, {
 	watches: {
 		description: 'trip idea',
@@ -35,8 +36,8 @@ function flights({ watches }: Data) {
 			if (error) return Err(error);
 			if (!found) return ActionError.Missing({ path: `data/watches/${id}.md` });
 			// @ts-expect-error: watches has no field price, so typecheck fails.
-			found.price;
-			return Ok({ to: found.to, nights: found.nights });
+			void found.fields.price;
+			return Ok({ to: found.fields.to, nights: found.fields.nights });
 		},
 	});
 	const add = defineAction({
@@ -44,7 +45,11 @@ function flights({ watches }: Data) {
 		input: { id: field.text(), to: field.text() },
 		async run({ id, to }, update: Update<{ step: string }>) {
 			update({ step: 'writing' });
-			return watches.create(id, { to });
+			const saved = await watches.write(id, {
+				base: null,
+				next: { fields: { to }, body: '' },
+			});
+			return saved.error ? Err(saved.error) : Ok({ id, to });
 		},
 	});
 	const inspect = defineAction({
@@ -134,16 +139,24 @@ test('nothing listening is NotStarted', async () => {
 /** Types only: these calls are checked, never run. */
 export function typed() {
 	// @ts-expect-error: there is no app named trains.
-	epicenter.trains;
+	void epicenter.trains;
 	// @ts-expect-error: flights has no action named delete.
-	epicenter.flights.delete;
+	void epicenter.flights.delete;
 	// @ts-expect-error: to is text.
 	void epicenter.flights.add({ id: 'x', to: 3 });
 	void epicenter.flights.idea({ id: 'x' }).then(({ data, error }) => {
 		if (error) {
 			const name:
-				'Misfit' | 'Missing' | 'NotStarted' | 'Threw' | 'Unreachable' =
-				error.name;
+				| 'ReadFailed'
+				| 'InvalidRecord'
+				| 'AccessDenied'
+				| 'Aborted'
+				| 'Refused'
+				| 'InvalidDocumentName'
+				| 'Missing'
+				| 'NotStarted'
+				| 'Threw'
+				| 'Unreachable' = error.name;
 			return name;
 		}
 		const nights: number | undefined = data.nights;

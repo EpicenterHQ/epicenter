@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -22,6 +22,7 @@ import { defineEpicenter } from './epicenter.js';
 import { field } from './field.js';
 
 const folder = await mkdtemp(join(tmpdir(), 'epicenter-query-'));
+await mkdir(join(folder, 'data/watches'), { recursive: true });
 const data = defineData(folder, {
 	watches: {
 		description: 'trip idea',
@@ -64,7 +65,7 @@ function flights({ watches }: typeof data) {
 					if (error) return Err(error);
 					if (!found)
 						return ActionError.Missing({ path: `data/watches/${id}.md` });
-					return Ok({ to: found.to, nights: found.nights });
+					return Ok({ to: found.fields.to, nights: found.fields.nights });
 				},
 			}),
 			count: defineAction({
@@ -75,7 +76,13 @@ function flights({ watches }: typeof data) {
 			'add-idea': defineAction({
 				description: 'Add a trip idea',
 				input: { id: field.text(), to: field.text() },
-				run: ({ id, to }) => watches.create(id, { to }),
+				run: async ({ id, to }) => {
+					const saved = await watches.write(id, {
+						base: null,
+						next: { fields: { to }, body: '' },
+					});
+					return saved.error ? Err(saved.error) : Ok({ id, to });
+				},
 			}),
 		},
 	};
@@ -231,8 +238,16 @@ export function typed() {
 		({ error }) => {
 			if (!error || error instanceof CancelledError) return;
 			const name:
-				'Misfit' | 'Missing' | 'NotStarted' | 'Threw' | 'Unreachable' =
-				error.name;
+				| 'ReadFailed'
+				| 'InvalidRecord'
+				| 'AccessDenied'
+				| 'Aborted'
+				| 'Refused'
+				| 'InvalidDocumentName'
+				| 'Missing'
+				| 'NotStarted'
+				| 'Threw'
+				| 'Unreachable' = error.name;
 			return name;
 		},
 	);
@@ -271,7 +286,7 @@ export function typed() {
 	// @ts-expect-error: idea needs an id.
 	query(trips.idea, {});
 	// @ts-expect-error: the name is the action's own, not a camelCase alias.
-	trips.addIdea;
+	void trips.addIdea;
 	const client = new QueryClient();
 	// @ts-expect-error: to is text.
 	void runMutation(client, mutation(trips['add-idea']), { id: 'x', to: 3 });

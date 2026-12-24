@@ -1,5 +1,13 @@
 # @epicenter/bun
 
+## 0.9.0
+
+Connected accounts now support the same typed Markdown records as Browser.
+Use `account.records(name, fields)` with `field` from this package or
+`account.records(name)` for generic tools. Keep the original Markdown
+as the base for each conditional write. This version pins Core 0.10.0
+and Browser 0.16.0. Review their breaking changes before upgrading.
+
 ## 0.8.0
 
 Breaking change. Use `local.document(name)` for collections. The

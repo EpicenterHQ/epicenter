@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Type } from 'typebox';
-import { Err, Ok } from 'wellcrafted/result';
+import { Ok } from 'wellcrafted/result';
 import { expectErr, expectOk } from 'wellcrafted/testing';
 
 import { defineData } from './data.js';
@@ -27,6 +27,8 @@ afterEach(async () => {
 async function tempHome() {
 	const home = await mkdtemp(join(tmpdir(), 'epicenter-data-'));
 	homes.push(home);
+	await mkdir(join(home, 'data/watches'), { recursive: true });
+	await mkdir(join(home, 'data/notes'), { recursive: true });
 	return home;
 }
 
@@ -52,198 +54,181 @@ test('defining touches no file, and rebinding keeps the type, so an app function
 	expect(rebound.checks.fields).toBe(data.checks.fields);
 });
 
-test('a rebound handle writes a record as Markdown under data/<key>/<id>.md', async () => {
+const tokyo = { fields: { to: 'Tokyo', nights: 5 }, body: 'Late March.\n' };
+test('a registered collection keeps the key outside the value through create, read and delete', async () => {
 	const home = await tempHome();
 	const { watches } = defineData(home, data);
-	const created = await watches.create('tokyo', {
-		to: 'Tokyo',
-		nights: 5,
-		body: 'Late March.\n',
-	});
-	expect(created).toEqual(
-		Ok({
-			path: 'data/watches/tokyo.md',
-			id: 'tokyo',
-			to: 'Tokyo',
-			nights: 5,
-			body: 'Late March.\n',
-		}),
-	);
+	const base = expectOk(await watches.get('tokyo'));
+	expect(base).toBeNull();
+	expectOk(await watches.write('tokyo', { base, next: tokyo }));
 	expect(await readFile(join(home, 'data/watches/tokyo.md'), 'utf8')).toBe(
 		'---\nto: "Tokyo"\nnights: 5\n---\nLate March.\n',
 	);
-	expect((await watches.get('tokyo')).data).toEqual(created.data ?? null);
-	expect(await watches.get('osaka')).toEqual(Ok(undefined));
-	expect(await watches.delete('tokyo')).toEqual(Ok(true));
-	expect(await watches.delete('tokyo')).toEqual(Ok(false));
+	expect(await watches.get('tokyo')).toEqual(Ok(tokyo));
+	expect(await watches.get('osaka')).toEqual(Ok(null));
+	for (let i = 0; i < 2; i++)
+		expectOk(await watches.write('tokyo', { base: tokyo, next: null }));
+	expect(await watches.get('tokyo')).toEqual(Ok(null));
 });
 
 test('adding a body after a final fence keeps its first newline', async () => {
 	const home = await tempHome();
-	const path = join(home, 'data/watches/tokyo.md');
-	await mkdir(join(home, 'data/watches'), { recursive: true });
-	await writeFile(path, '---\nto: "Tokyo"\n---');
+	await writeFile(join(home, 'data/watches/tokyo.md'), '---\nto: "Tokyo"\n---');
 	const { watches } = defineData(home, data);
+	const base = expectOk(await watches.get('tokyo'));
+	if (!base) throw Error('Missing Tokyo');
 	const body = '\nLate March.';
-	expectOk(await watches.patch('tokyo', { body }));
+	expectOk(await watches.write('tokyo', { base, next: { ...base, body } }));
 	expect(expectOk(await watches.get('tokyo'))?.body).toBe(body);
 });
 
-test('a declared __proto__ field survives a write and read', async () => {
+test('field names do not collide with body, path, id or prototype properties', async () => {
 	const { notes } = defineData(await tempHome(), {
-		notes: { description: 'note', fields: { ['__proto__']: field.text() } },
+		notes: {
+			description: 'note',
+			fields: {
+				['__proto__']: field.text(),
+				id: field.text(),
+				path: field.text(),
+				body: field.text(),
+			},
+		},
 	});
-	expectOk(await notes.create('a', { ['__proto__']: 'kept', body: '' }));
-	expect(expectOk(await notes.get('a'))).toMatchObject({
-		['__proto__']: 'kept',
-	});
+	const next = {
+		fields: {
+			['__proto__']: 'kept',
+			id: 'title',
+			path: 'not a path',
+			body: 'subtitle',
+		},
+		body: 'actual body',
+	};
+	expectOk(await notes.write('a', { base: null, next }));
+	expect(expectOk(await notes.get('a'))).toEqual(next);
 });
 
-test('patch changes only the lines it names, and null removes an optional field', async () => {
+test('omit an optional field while keeping undeclared JSON fields and body', async () => {
 	const home = await tempHome();
 	const path = join(home, 'data/watches/tokyo.md');
-	await mkdir(join(home, 'data/watches'), { recursive: true });
 	await writeFile(
 		path,
-		'---\nto: "Tokyo"\nnights: 5\nnote: kept as typed\n---\nBody\n',
+		'---\nto: "Tokyo"\nnights: 5\nnote: "kept"\n---\nBody\n',
 	);
 	const { watches } = defineData(home, data);
-	const patched = await watches.patch('tokyo', { nights: null, to: 'Kyoto' });
-	expect(patched.error).toBeNull();
+	const base = expectOk(await watches.get('tokyo'));
+	if (!base) throw Error('Missing Tokyo');
+	const fields = { ...base.fields, to: 'Kyoto' };
+	delete fields.nights;
+	expectOk(
+		await watches.write('tokyo', { base, next: { fields, body: base.body } }),
+	);
 	expect(await readFile(path, 'utf8')).toBe(
-		'---\nto: "Kyoto"\nnote: kept as typed\n---\nBody\n',
+		'---\nto: "Kyoto"\nnote: "kept"\n---\nBody\n',
 	);
 });
 
-test('a read reports each line that does not fit, and none of the record', async () => {
+test('bad records block reads, complete listings and accidental repairs', async () => {
 	const home = await tempHome();
-	await mkdir(join(home, 'data/watches'), { recursive: true });
-	await writeFile(join(home, 'data/watches/bad.md'), '---\nnights: 0\n---\n');
+	const path = join(home, 'data/watches/bad.md');
 	const { watches } = defineData(home, data);
-	const misfit = expectErr(await watches.get('bad'));
-	expect(misfit.name).toBe('Misfit');
-	expect('record' in misfit).toBe(false);
-	expect(misfit.message).toBe(
-		[
-			'data/watches/bad.md does not fit its fields:',
-			'data/watches/bad.md: to is missing',
-			'data/watches/bad.md: nights must be >= 1, not 0',
-		].join('\n'),
-	);
-	expect((await watches.list()).map((each) => each.error)).toEqual([misfit]);
-	expect(expectErr(await watches.patch('bad', {}))).toEqual(misfit);
-	expect(
-		expectErr(
-			await watches.edit('bad', () => {
-				throw new Error('A computed edit must not see an invalid record');
-			}),
-		),
-	).toEqual(misfit);
-	// A patch that fixes one problem but leaves another writes nothing, and
-	// names what is still wrong.
-	const partial = await watches.patch('bad', { nights: 2 });
-	expect(partial.error).toMatchObject({
-		name: 'Misfit',
-		problems: ['to is missing'],
-	});
-	expect(partial.error && 'record' in partial.error).toBe(false);
-	expect(await readFile(join(home, 'data/watches/bad.md'), 'utf8')).toBe(
+	for (const original of [
 		'---\nnights: 0\n---\n',
-	);
+		'---\nto: "Tokyo"\nnights: 0\n---\n',
+		'---\nto: "Tokyo"\nnote: not JSON\n---\n',
+	]) {
+		await writeFile(path, original);
+		const error = expectErr(await watches.get('bad'));
+		expect(error).toMatchObject({ name: 'InvalidRecord', key: 'bad' });
+		expect(expectErr(await watches.entries())).toEqual(error);
+		expect(
+			expectErr(await watches.write('bad', { base: null, next: tokyo })),
+		).toEqual(error);
+		expect(await readFile(path, 'utf8')).toBe(original);
+	}
 });
 
-test('a write it refuses writes nothing: a value that does not fit, a record already there, or one missing', async () => {
+test('refuse invalid proposals and stale updates without modifying files', async () => {
 	const home = await tempHome();
 	const { watches } = defineData(home, data);
-	const misfit = await watches.create('tokyo', {
-		to: 'Tokyo',
-		nights: 'five' as unknown as number,
-	});
-	expect(misfit.error?.name).toBe('Misfit');
-	expect(existsSync(join(home, 'data/watches/tokyo.md'))).toBe(false);
-	await watches.create('tokyo', { to: 'Tokyo' });
-	const before = await readFile(join(home, 'data/watches/tokyo.md'), 'utf8');
-	expect((await watches.create('tokyo', { to: 'Kyoto' })).error?.name).toBe(
-		'Exists',
-	);
-	expect((await watches.patch('osaka', { to: 'Osaka' })).error?.name).toBe(
-		'Missing',
-	);
-	expect(await readdir(join(home, 'data/watches'))).toEqual(['tokyo.md']);
-	expect(await readFile(join(home, 'data/watches/tokyo.md'), 'utf8')).toBe(
-		before,
-	);
+	for (const nights of [0, 'five' as unknown as number]) {
+		expect(
+			expectErr(
+				await watches.write('tokyo', {
+					base: null,
+					next: { ...tokyo, fields: { to: 'Tokyo', nights } },
+				}),
+			).name,
+		).toBe('InvalidWrite');
+	}
+	expect(await readdir(join(home, 'data/watches'))).toEqual([]);
+	expectOk(await watches.write('tokyo', { base: null, next: tokyo }));
+	const next = { ...tokyo, body: 'new' };
+	expect(
+		expectErr(await watches.write('tokyo', { base: null, next })),
+	).toMatchObject({ name: 'Conflict', current: tokyo });
+	expect(
+		expectErr(await watches.write('osaka', { base: tokyo, next })),
+	).toMatchObject({ name: 'Conflict', current: null });
+	expect(expectOk(await watches.get('tokyo'))).toEqual(tokyo);
 });
 
-test('edit computes a change from the record, or creates one, and its own Err writes nothing', async () => {
+test('a detached edit never mutates the stored record before write', async () => {
 	const { watches } = defineData(await tempHome(), data);
-	const made = await watches.edit('tokyo', (record) =>
-		Ok({ to: record?.to ?? 'Tokyo', nights: (record?.nights ?? 0) + 1 }),
-	);
-	expect(made.data?.nights).toBe(1);
-	// A change that only returns Ok adds no error name, so the names stay fixed.
-	if (made.error) {
-		const name: 'Misfit' = made.error.name;
-		void name;
-	}
-	const again = await watches.edit('tokyo', (record) =>
-		Ok({ nights: (record?.nights ?? 0) + 1 }),
-	);
-	expect(again.data?.nights).toBe(2);
-	const unchanged = await watches.edit('tokyo', (record) => {
-		if (record) record.nights = 99;
-		return Ok({});
-	});
-	expect(unchanged).toEqual(again);
-	const refused = await watches.edit('tokyo', () =>
-		Err({ name: 'NotToday' as const, message: 'not today' }),
-	);
-	expect(refused).toEqual(Err({ name: 'NotToday', message: 'not today' }));
-	if (refused.error) {
-		const name: 'Misfit' | 'NotToday' = refused.error.name;
-		void name;
-	}
-	expect((await watches.get('tokyo')).data?.nights).toBe(2);
+	expectOk(await watches.write('tokyo', { base: null, next: tokyo }));
+	const base = expectOk(await watches.get('tokyo'));
+	if (!base) throw Error('Missing Tokyo');
+	const next = structuredClone(base);
+	next.fields.nights = (next.fields.nights ?? 0) + 1;
+	expect(expectOk(await watches.get('tokyo'))).toEqual(tokyo);
+	expectOk(await watches.write('tokyo', { base, next }));
+	expect(expectOk(await watches.get('tokyo'))?.fields.nights).toBe(6);
 });
 
-test('an id that cannot be a file name is refused before any file is touched', async () => {
+test('invalid keys cannot escape the folder', async () => {
 	const home = await tempHome();
 	const { watches } = defineData(home, data);
-	for (const id of ['../escape', 'a/b', ''])
-		expect((await watches.create(id, { to: 'x' })).error?.name).toBe('Misfit');
-	expect(await readdir(home)).toEqual([]);
+	for (const key of ['../escape', 'a/b', ''])
+		expect(
+			(await watches.write(key, { base: null, next: tokyo })).error,
+		).not.toBeNull();
+	expect(await readdir(join(home, 'data/watches'))).toEqual([]);
 });
 
-test('list reads each .md file in the key folder, sorted, and nothing else', async () => {
+test('entries read only direct Markdown files in key order', async () => {
 	const home = await tempHome();
 	const { watches } = defineData(home, data);
-	await watches.create('b', { to: 'B' });
-	await watches.create('a', { to: 'A' });
-	await writeFile(join(home, 'data/watches/notes.txt'), 'not a record');
-	expect((await watches.list()).map((read) => read.data?.id)).toEqual([
-		'a',
-		'b',
+	for (const key of ['b', 'a'])
+		expectOk(await watches.write(key, { base: null, next: tokyo }));
+	await writeFile(join(home, 'data/watches/notes.txt'), 'other');
+	expect(expectOk(await watches.entries())).toEqual([
+		['a', tokyo],
+		['b', tokyo],
 	]);
 });
 
-test('a write leaves no temporary file under data/', async () => {
+test('atomic replacements leave no temporary file under data/', async () => {
 	const home = await tempHome();
 	const { watches } = defineData(home, data);
-	await watches.create('tokyo', { to: 'Tokyo' });
-	await watches.patch('tokyo', { to: 'Kyoto' });
+	expectOk(await watches.write('tokyo', { base: null, next: tokyo }));
+	expectOk(
+		await watches.write('tokyo', {
+			base: tokyo,
+			next: { ...tokyo, body: 'later' },
+		}),
+	);
 	expect(await readdir(join(home, 'data/watches'))).toEqual(['tokyo.md']);
 	expect(await readFile(join(home, '.epicenter/.gitignore'), 'utf8')).toBe(
 		'*\n',
 	);
 });
 
-test('a key or field name that cannot be a folder or a front matter line is refused', () => {
+test('invalid collection and field names are refused at registration', () => {
 	expect(() =>
 		defineData('/home', { Notes: { description: 'note', fields: {} } }),
-	).toThrow('must be lowercase');
+	).toThrow();
 	expect(() =>
 		defineData('/home', {
-			notes: { description: 'note', fields: { id: field.text() } },
+			notes: { description: 'note', fields: { 'bad key': field.text() } },
 		}),
-	).toThrow('reserves the field "id"');
+	).toThrow();
 });
