@@ -264,21 +264,32 @@ const after = {
 };
 
 test('a retry only performs the missing release steps', () => {
-	expect(publicationPlan(candidate, before, false)).toBe('publish');
-	expect(publicationPlan(candidate, after, false)).toBe('tag');
-	expect(publicationPlan(candidate, after, true)).toBe('done');
+	expect(publicationPlan(candidate, before, 'head')).toBe('publish');
+	expect(publicationPlan(candidate, after, 'head')).toBe('tag');
+	expect(publicationPlan(candidate, after, 'head', 'head')).toBe('done');
 });
 
 test('a version conflict stops the plan even when the Git tag exists', () => {
-	for (const tagged of [false, true]) {
+	for (const tagged of [undefined, 'head']) {
 		expect(() =>
-			publicationPlan({ ...candidate, integrity: 'different' }, after, tagged),
+			publicationPlan(
+				{ ...candidate, integrity: 'different' },
+				after,
+				'head',
+				tagged,
+			),
 		).toThrow('Integrity mismatch');
 	}
-	expect(() => publicationPlan(candidate, before, true)).toThrow(
+	expect(() => publicationPlan(candidate, before, 'head', 'head')).toThrow(
 		'has a Git tag',
 	);
 	expect(() =>
-		publicationPlan({ ...candidate, version: '0.12.0' }, before, false),
+		publicationPlan({ ...candidate, version: '0.12.0' }, before, 'head'),
 	).toThrow('newer than latest');
+});
+
+test('a tag on a different commit cannot complete a retry', () => {
+	expect(() => publicationPlan(candidate, after, 'head', 'other')).toThrow(
+		'another commit',
+	);
 });

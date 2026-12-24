@@ -169,7 +169,8 @@ type Registry = Awaited<ReturnType<typeof published>>;
 export function publicationPlan(
 	pkg: Candidate,
 	npm: Registry,
-	tagged: boolean,
+	sha: string,
+	taggedAt?: string,
 ) {
 	const tag = `${pkg.name}@${pkg.version}`;
 	const live = npm.versions[pkg.version];
@@ -179,10 +180,16 @@ export function publicationPlan(
 			pkg.integrity,
 			`Integrity mismatch for ${tag} on npm`,
 		);
-		return tagged ? 'done' : 'tag';
+		if (!taggedAt) return 'tag';
+		assert.equal(
+			taggedAt,
+			sha,
+			`${tag} is tagged at another commit. Release changed packages individually.`,
+		);
+		return 'done';
 	}
 	assert(
-		!tagged,
+		!taggedAt,
 		`${tag} has a Git tag but npm does not list it. Check the registry before retrying.`,
 	);
 	assert(
@@ -208,8 +215,15 @@ async function publishBatch(sha: string, batch: Candidate[]) {
 	);
 	const plan = await Promise.all(
 		candidates.map(async ({ pkg, tag, ref }) => {
-			const existing = refs.some((line) => line.endsWith('\t' + ref));
-			const action = publicationPlan(pkg, await published(pkg.name), existing);
+			const taggedAt = refs
+				.find((line) => line.endsWith('\t' + ref))
+				?.split('\t')[0];
+			const action = publicationPlan(
+				pkg,
+				await published(pkg.name),
+				sha,
+				taggedAt,
+			);
 			return { pkg, tag, ref, action };
 		}),
 	);
@@ -245,6 +259,16 @@ async function publishBatch(sha: string, batch: Candidate[]) {
 
 async function release() {
 	const [mode, home, ...extra] = process.argv.slice(2);
+	if (mode === '--help') {
+		console.log(`Run from the root for Core, Browser and Bun, or from one package directory.
+
+bun run release                   Pack local archives only
+bun run release --check <home>    Rebuild and verify the tested installation
+bun run release --publish <home>  Verify, publish to latest and tag from upstream main
+
+For a partial release, wait for npm to list accepted uploads and rerun from the same commit.`);
+		return;
+	}
 	assert(
 		mode === undefined ||
 			((mode === '--check' || mode === '--publish') && home && !extra.length),
