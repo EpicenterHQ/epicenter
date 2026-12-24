@@ -138,7 +138,12 @@
 		<p class="text-muted-foreground mt-2 mb-6 max-w-xl text-sm leading-relaxed">
 			{active.hint}
 		</p>
-		<div class="ui-card min-w-0 p-4 sm:p-7">
+		<!-- Show the accounts directly on the page so only the cards have a frame. -->
+		<div
+			class={active.name === 'Accounts'
+				? 'min-w-0'
+				: 'ui-card min-w-0 p-4 sm:p-7'}
+		>
 			{#key active.name + reset}<active.component />{/key}
 		</div>
 		<details class="mt-5 text-sm">
