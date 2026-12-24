@@ -1,4 +1,5 @@
 export { default as Field } from './Field.svelte';
+// eslint-disable-next-line no-restricted-exports -- shadcn-svelte exposes Field.Set through the Field namespace.
 export { default as Set, default as FieldSet } from './FieldSet.svelte';
 export {
 	default as Legend,
@@ -19,4 +20,5 @@ export {
 	default as Separator,
 	default as FieldSeparator,
 } from './FieldSeparator.svelte';
+// eslint-disable-next-line no-restricted-exports -- shadcn-svelte exposes Field.Error through the Field namespace.
 export { default as Error, default as FieldError } from './FieldError.svelte';
