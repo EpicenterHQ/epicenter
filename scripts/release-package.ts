@@ -214,7 +214,7 @@ async function release() {
 				Bun.semver.order(pkg.version, npm['dist-tags'].latest) > 0,
 				'Choose a version newer than latest',
 			);
-			await $`bun publish ${pkg.path} --tag ${name === 'browser' ? 'next' : 'latest'} --access public --registry ${registry}`.cwd(
+			await $`bun publish ${pkg.path} --tag latest --access public --registry ${registry}`.cwd(
 				dir,
 			);
 		}

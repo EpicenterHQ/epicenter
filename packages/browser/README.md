@@ -476,8 +476,7 @@ It compiles a clean consumer with strict TypeScript in bundler and NodeNext mode
 Run `bun run --cwd packages/browser check:browser` with Playwright Chromium
 and WebKit installed to verify persistence across reloads. Follow the
 [release checks](https://github.com/EpicenterHQ/epicenter/tree/main/packages/core#releases) with a home that has exercised
-that archive. Browser publishes under `next`. Recheck the registry version
-and a real app before promoting the same bytes to `latest`.
+that archive. Browser publishes under `latest` after the same checks as Core and Bun.
 
 ## Cloud over HTTP
 
