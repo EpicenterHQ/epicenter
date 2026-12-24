@@ -1,5 +1,9 @@
 # @epicenter/browser
 
+## 0.16.2
+
+Renew remembered Data and Intelligence approvals independently when a browser credential expires. Concurrent requests share one renewal. Reconnect from a user gesture if the browser blocks the approval window.
+
 ## 0.16.1
 
 Use `account.removeDocument(name)` to reset a Cloud document. The result reports whether content was removed and the current generation. Local copies stay on the device.
