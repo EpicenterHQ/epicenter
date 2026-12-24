@@ -221,15 +221,30 @@ not say why they exist:
 
 ## Releases
 
-Run from the repository root (substitute `packages/ui` for UI):
+Run from the repository root. The default set is Core, Browser and Bun,
+in that order. For one package, including UI, use
+`bun run --cwd packages/ui release` with the same options.
 
-1. Bump version and update [CHANGELOG.md](CHANGELOG.md), then run
-   `bun run --cwd packages/core release` to produce a verified tarball.
-2. Pin the tarball in a home's `vendor/` folder, install, and exercise it.
-3. Verify from a clean checkout:
-   `bun run --cwd packages/core release --check /path/to/home`.
-4. Publish from upstream `main`:
-   `bun run --cwd packages/core release --publish /path/to/home`.
+1. Bump the versions and update each changelog. Pin Bun's Core and Browser
+   dependencies to the exact versions you will ship.
+2. Run `bun run release`. This only builds and checks local archives.
+3. Copy the archives into a disposable home's `vendor/` folder. Pin each in
+   `dependencies` as `./vendor/<file>.tgz`. While testing unpublished versions,
+   also set the home's Core and Browser `overrides` to those same paths so
+   Bun resolves its dependencies locally. Run `bun install` and exercise the app.
+4. Run `bun run release --check /absolute/path/to/home` from a clean checkout.
+   It rebuilds the commit and compares all archives, installed files and lockfile
+   entries with the tested home. Nothing is published.
+5. From the current upstream `main` commit, run
+   `bun run release --publish /absolute/path/to/home`. This repeats the checks,
+   plans the entire batch, then publishes new versions to `latest` in order.
+   Complete any npm approval prompts in the terminal.
+
+If interrupted, keep the same commit and tested home. If npm accepted an
+upload but has not listed it yet, wait for it to appear before rerunning.
+The same command skips matching versions already tagged and finishes missing
+Git tags without another upload. A checksum mismatch stops the release.
+Never reuse a version for different bytes.
 
 ## Cloud over HTTP
 
