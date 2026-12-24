@@ -3,6 +3,7 @@ import {
 	connect,
 	intelligence,
 	local,
+	materialize,
 	pull,
 	// @ts-expect-error Open by name offline. A saved account ID is unnecessary.
 	resume,
@@ -179,6 +180,10 @@ export async function drawing(update: Uint8Array) {
 	const ref = local.yjs('board');
 	await using board = unwrap(await ref.open());
 	unwrap(board.apply(update));
+	board.doc.transact(() => board.doc.get('meta').setAttr('revision', 1));
+	// @ts-expect-error Persistence owns the document identity.
+	board.doc = board.doc;
+	unwrap(materialize(board)).get('board/meta/index.md');
 	const caption = board.text('caption');
 	unwrap(caption.replace(caption.read(), 'A circle'));
 	const shapes = board.map('shapes');

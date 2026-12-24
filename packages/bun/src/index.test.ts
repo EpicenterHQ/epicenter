@@ -394,7 +394,7 @@ test('reopening one snapshot keeps its row and exclusive lock, and persists a de
 	}
 });
 
-test.each(['map', 'text'])(
+test.each(['map', 'text', 'native'])(
 	'a failed %s append blocks all edits until retry persists the change',
 	async (kind) => {
 		using home = temporary();
@@ -423,17 +423,24 @@ test.each(['map', 'text'])(
 		const bytes = Y.encodeStateAsUpdateV2(source);
 		source.destroy();
 		expect(board.apply(bytes.slice(0, -1)).error?.name).toBe('InvalidUpdate');
-		const result =
-			kind === 'map'
-				? shapes.set('circle', [3, 4])
-				: caption.replace('', 'A circle');
-		expect(result.error?.name).toBe('StorageFailed');
+		if (kind === 'native') {
+			expect(() => board.doc.get('caption').insert(0, 'A circle')).toThrow();
+		} else {
+			const result =
+				kind === 'map'
+					? shapes.set('circle', [3, 4])
+					: caption.replace('', 'A circle');
+			expect(result.error?.name).toBe('StorageFailed');
+		}
+		expect(() => board.doc).toThrow();
+		expect((await board.whenSaved()).error?.name).toBe('StorageFailed');
 		const expected = kind === 'map' ? '' : 'A circle';
 		expect(caption.read()).toBe(expected);
 		expect(caption.replace(expected, 'oops').error?.name).toBe('StorageFailed');
 		expect(shapes.delete('circle').error?.name).toBe('StorageFailed');
 		expect(board.apply(bytes).error?.name).toBe('StorageFailed');
 		expectOk(await board.retrySave());
+		expect(board.doc.isDestroyed).toBe(false);
 		expectOk(await board.close());
 		await using again = await open();
 		expect(again.text('caption').read()).toBe(expected);

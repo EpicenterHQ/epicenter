@@ -9,7 +9,7 @@ import {
 	type ExchangeError,
 	type StorageError,
 } from './errors.js';
-import type { SaveState } from './local.js';
+import type { NativeDocument, SaveState } from './local.js';
 import { plainText, replaceText } from './text.js';
 
 export type Store = {
@@ -22,7 +22,7 @@ export type Store = {
 	close?(): void | Promise<void>;
 };
 
-// Editor identity is independent of credentials. Keep raw documents private.
+// Editor identity is independent of credentials. Only generic handles expose native editing.
 const locals = new WeakMap<
 	object,
 	{ store: Store; lifetime: AbortSignal; format: Format }
@@ -276,7 +276,17 @@ export function yjsHandle(
 		}
 		return Ok(undefined);
 	}
-	return Object.assign(handle, {
+	// Define the getter on the handle itself. Object.assign would eagerly
+	// read a source getter, bypassing future lifecycle checks.
+	const native = Object.defineProperty(handle, 'doc', {
+		get(): NativeDocument {
+			active();
+			if (store.storageFailed)
+				throw Error('Retry the failed local save before editing.');
+			return store.doc;
+		},
+	}) as typeof handle & { readonly doc: NativeDocument };
+	return Object.assign(native, {
 		text(root: string) {
 			active();
 			validKey(root);

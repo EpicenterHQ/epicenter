@@ -173,3 +173,21 @@ export type SaveState =
 
 export type YjsReference = ReturnType<typeof local.yjs>;
 export type YjsHandle = UnwrapOk<Awaited<ReturnType<YjsReference['open']>>>;
+
+// rc.31's declarations have unresolved names. Keep the default SDK usable
+// with strict TypeScript. Native bindings can narrow with instanceof Y.Doc.
+export interface NativeDocument {
+	readonly isDestroyed: boolean;
+	get(
+		key: string,
+		name?: string,
+	): {
+		readonly length: number;
+		getAttr(key: string): unknown;
+		setAttr(key: string, value: unknown): unknown;
+		deleteAttr(key: string): void;
+		insert(index: number, text: string, format?: Record<string, unknown>): void;
+		delete(index: number, length?: number): void;
+	};
+	transact(run: () => void): void;
+}

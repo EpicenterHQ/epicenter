@@ -19,42 +19,29 @@ const emphasis = document.querySelector<HTMLInputElement>('[type=checkbox]')!;
 const retry = document.querySelector<HTMLButtonElement>('#retry')!;
 const status = document.querySelector('output')!;
 
-// Only detached DOM or bytes leave these synchronous operations.
-function snapshot<T extends Uint8Array | HTMLLIElement[]>(
-	use: (doc: Y.Doc, cues: Y.Node) => T,
-) {
-	const doc = Y.createDocFromUpdateV2(sheet.state());
-	try {
-		return use(doc, doc.get('cues', 'cues'));
-	} finally {
-		doc.destroy();
-	}
-}
+const { doc } = sheet;
+if (!(doc instanceof Y.Doc)) throw Error('Expected native Yjs');
+const cues = doc.get('cues', 'cues');
 function render() {
-	const rows = snapshot((_, cues) =>
-		cues.toArray().map((cue) => {
-			if (!(cue instanceof Y.Node) || cue.name !== 'cue')
-				throw Error('Invalid cue');
-			const row = document.createElement('li');
-			for (const run of cue.toDelta().children) {
-				if (run.type !== 'insert' || typeof run.insert !== 'string')
-					throw Error('Unexpected cue content');
-				const span = document.createElement(
-					run.format?.bold ? 'strong' : 'span',
-				);
-				span.textContent = run.insert;
-				row.append(span);
-			}
-			return row;
-		}),
-	);
+	const rows = cues.toArray().map((cue) => {
+		if (!(cue instanceof Y.Node) || cue.name !== 'cue')
+			throw Error('Invalid cue');
+		const row = document.createElement('li');
+		for (const run of cue.toDelta().children) {
+			if (run.type !== 'insert' || typeof run.insert !== 'string')
+				throw Error('Unexpected cue content');
+			const span = document.createElement(run.format?.bold ? 'strong' : 'span');
+			span.textContent = run.insert;
+			row.append(span);
+		}
+		return row;
+	});
 	list.replaceChildren(...rows);
 }
 form.onsubmit = (event) => {
 	event.preventDefault();
 	const append = event.submitter?.getAttribute('value') === 'append';
-	const bytes = snapshot((doc, cues) => {
-		const before = Y.encodeStateVector(doc);
+	sheet.doc.transact(() => {
 		const cue =
 			append && cues.length ? cues.toArray().at(-1) : new Y.Node('cue');
 		if (!(cue instanceof Y.Node) || cue.name !== 'cue')
@@ -65,9 +52,8 @@ form.onsubmit = (event) => {
 			(cue.length ? ' ' : '') + direction.value,
 			emphasis.checked ? { bold: true } : {},
 		);
-		return Y.encodeStateAsUpdateV2(doc, before);
 	});
-	unwrap(sheet.apply(bytes));
+
 	form.reset();
 };
 sheet.subscribe(render);

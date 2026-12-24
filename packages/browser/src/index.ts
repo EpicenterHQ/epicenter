@@ -41,3 +41,5 @@ export type {
 	ExchangeError,
 } from './errors.js';
 export type { JsonValue } from '../../core/src/json.js';
+export type { NativeDocument } from './local.js';
+export { materialize } from './materialize.js';

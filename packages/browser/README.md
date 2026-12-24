@@ -188,17 +188,53 @@ accepts a snapshot or a delta whose dependencies are present. Incoming
 updates are checked on a temporary copy before reaching the live document.
 Local map and text writes skip that full-document copy.
 
-The [rehearsal cue sheet](checks/cue-sheet.ts) uses nested Yjs nodes and bold
-text. It opens a temporary document from `state()`, takes its state vector,
-edits a cue, encodes the difference and destroys the draft before calling
-`apply`. A subscription renders detached DOM from a fresh snapshot. Only the
-SDK keeps a live replica. The app owns the cue schema. A valid Yjs update
-can still contain data the app does not understand.
+### Native editing and Markdown export
 
-Use this pattern for occasional commands on small documents. Every draft
-loads the whole document and each writing draft adds a Yjs client ID to
-its history. An editor binding that needs a persistent mutable Yjs node
-cannot attach directly to the SDK's private document.
+The [rehearsal cue sheet](checks/cue-sheet.ts) edits nested nodes and bold
+text in the live document. The handle owns persistence and cleanup. The
+document is the actual shared `@y/y` instance, with no persistence methods
+added. This example also works from `@epicenter/bun`.
+
+```ts
+import { local, materialize } from '@epicenter/browser'
+import * as Y from '@y/y'
+import { unwrap } from 'wellcrafted/result'
+
+const workspace = local.yjs('workspace')
+await using handle = unwrap(await workspace.open())
+const { doc } = handle
+doc.get('settings').setAttr('theme', 'dark')
+const notes = doc.get('notes')
+if (notes.getAttr('shopping') === undefined) {
+  const note = new Y.Node('note')
+  doc.transact(() => {
+    notes.setAttr('shopping', note)
+    note.insert(0, 'Buy milk')
+  })
+}
+unwrap(await handle.whenSaved())
+const files = unwrap(materialize(handle))
+files.get('workspace/settings/index.md')
+files.get('workspace/notes/shopping.md')
+```
+
+Use native access only with trusted editor code. The SDK checks the getter
+at access time. Previously obtained references remain ordinary mutable Yjs
+objects shared by other handles. Detach bindings and stop using those objects
+before closing, and pause all native edits while saving has failed. Use
+`handle.retrySave()` to recover. Native SQLite writes can throw synchronously.
+Never destroy the shared document or apply incoming bytes to it directly.
+Use `handle.apply(bytes)` or `sync` so malformed updates are checked first.
+TypeScript exposes a small structural type because rc.31 has incomplete
+declarations. Narrow with `doc instanceof Y.Doc` for the full binding API.
+
+`materialize(handle)` returns a map of relative paths to text for the current
+in-memory state, including unsaved changes. It writes no files. Each named
+root gets a folder and an `index.md` for its own fields and content. Immediate
+node-valued attributes get their own files. Ordered children stay in the
+body. Rich content and deeper nodes use JSON deltas. Reserved names such as
+a child called `index`, mixed case and unsafe names use a tilde followed by
+UTF-8 hex. Overlong names fail export. Keep the binary snapshot for history.
 
 Local Yjs and Markdown stores are separate. List boards with
 `local.documents('yjs')` and remove only the browser copy with
