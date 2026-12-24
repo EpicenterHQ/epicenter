@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { $ } from 'bun';
 
 import { verify } from './check-pack';
-import { testedArchive } from './release-package';
+import { confirmIntegrity, testedArchive } from './release-package';
 
 test('a home must pin and install the exact bytes for the selected package', async () => {
 	const dir = await mkdtemp(join(tmpdir(), 'epicenter-home-'));
@@ -192,4 +192,42 @@ test('the merge check refuses an accidentally public app or crate', async () => 
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}
+});
+
+test('wait for npm to list the accepted archive', async () => {
+	const results = [undefined, undefined, 'sha512-accepted'];
+	let waits = 0;
+	await confirmIntegrity(
+		'pkg@1',
+		'sha512-accepted',
+		async () => results.shift(),
+		async () => waits++,
+	);
+	expect(waits).toBe(2);
+});
+
+test('a different npm archive fails immediately', async () => {
+	await expect(
+		confirmIntegrity(
+			'pkg@1',
+			'expected',
+			async () => 'other',
+			async () => {
+				throw Error('unexpected retry');
+			},
+		),
+	).rejects.toThrow('Integrity mismatch');
+});
+
+test('missing metadata eventually stops without confirming the version', async () => {
+	let waits = 0;
+	await expect(
+		confirmIntegrity(
+			'pkg@1',
+			'expected',
+			async () => undefined,
+			async () => waits++,
+		),
+	).rejects.toThrow('No tag created');
+	expect(waits).toBe(36);
 });
