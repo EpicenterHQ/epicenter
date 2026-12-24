@@ -39,6 +39,7 @@ export function cloudRequest(action: string, input: Record<string, unknown>) {
 			stateVector,
 			update,
 			generation: generation ?? 1,
+			...(input.format === 'yjs' && { format: 'yjs' }),
 		});
 	}
 	const list = 'records/' + collection;

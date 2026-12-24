@@ -24,4 +24,6 @@ export {
 export { documentErrors } from './errors.js';
 export { errors as cloudErrors, isChange } from './transport.js';
 
-export { documentPool, validName } from './pool.js';
+export { documentPool, yjsPool, validName } from './pool.js';
+
+export { complete } from './replica.js';

@@ -8,7 +8,10 @@ export {
 	change,
 	stringify,
 	type Markdown,
+	type YjsHandle,
+	type YjsReference,
 	type SaveState,
+	type AccountPeer,
 	type Exchange,
 	type SyncError,
 } from '@epicenter/browser';

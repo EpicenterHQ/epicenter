@@ -5,6 +5,7 @@ import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Err, Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 
+import { handles } from './cloud-client';
 import { documentHandle, insertBatch } from './document';
 import { local, pull, sync } from './index';
 import { follow } from './sync';
@@ -351,4 +352,44 @@ test('typing during a save cannot enter an upload confirmed by an earlier write'
 	expect(sink.values.get('later')).toBeUndefined();
 	expectOk(await sync(handle, sink.exchange));
 	expect(sink.values.get('later')).toEqual(value);
+});
+
+test('drawing boards reject incomplete edits and leave same-name Markdown alone', async () => {
+	const ref = local.yjs('drawing');
+	await using board = expectOk(await ref.open());
+	await using notes = expectOk(await local.document('drawing').open());
+	expectOk(notes.set('notes', value));
+	const drawing = new Y.Doc();
+	const shapes = drawing.get('shapes', 'shapes');
+	shapes.setAttr('A', [1, 2]);
+	const clock = Y.encodeStateVector(drawing);
+	shapes.setAttr('a', [3, 4]);
+	const tail = Y.encodeStateAsUpdateV2(drawing, clock);
+	const empty = board.state();
+	expect(board.apply(tail).error?.name).toBe('InvalidUpdate');
+	expect(board.apply(new Uint8Array([1])).error?.name).toBe('InvalidUpdate');
+	expect(board.state()).toEqual(empty);
+	expectOk(board.apply(Y.encodeStateAsUpdateV2(drawing)));
+	expect((await sync(board, notes)).error).not.toBeNull();
+	expect((await pull(notes, board)).error).not.toBeNull();
+	expect(notes.get('notes')).toEqual(value);
+	const other = replica();
+	const handshake: string[] = [];
+	const account = handles(async (path, init) => {
+		expect(path).toBe('documents/drawing/sync');
+		const input = JSON.parse(String(init.body));
+		handshake.push(input.format ?? 'missing');
+		const reply = await other.exchange(input);
+		return Response.json(reply.data);
+	});
+	expectOk(await sync(ref, account));
+	expect(handshake).toEqual(['yjs', 'yjs']);
+	expect(other.doc.get('shapes', 'shapes').getAttr('a')).toEqual([3, 4]);
+	expectOk(await board.close());
+	expect(board.apply(tail).error?.name).toBe('DocumentClosed');
+	expect(() => board.state()).toThrow();
+	expectOk(await local.removeDocument('drawing', 'yjs'));
+	expect(notes.get('notes')).toEqual(value);
+	drawing.destroy();
+	other.doc.destroy();
 });

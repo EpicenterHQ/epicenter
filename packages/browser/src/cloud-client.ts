@@ -130,6 +130,7 @@ export type DocumentPage = {
 		generation: number;
 		bytes: number;
 		deleted: boolean;
+		format?: 'yjs';
 	}[];
 };
 export function isPage(value: unknown): value is DocumentPage {
@@ -148,6 +149,7 @@ export function isPage(value: unknown): value is DocumentPage {
 				row.generation > 0 &&
 				Number.isSafeInteger(row.bytes) &&
 				row.bytes >= 0 &&
+				(row.format === undefined || row.format === 'yjs') &&
 				typeof row.deleted === 'boolean',
 		)
 	);

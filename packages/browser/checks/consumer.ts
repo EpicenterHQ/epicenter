@@ -174,3 +174,14 @@ export async function exchangeOnce() {
 	// @ts-expect-error A remote reference has no local editor.
 	account.entries();
 }
+
+export async function drawing(update: Uint8Array) {
+	const ref = local.yjs('board');
+	await using board = unwrap(await ref.open());
+	unwrap(board.apply(update));
+	unwrap(await board.whenSaved());
+	unwrap(await sync(ref, checked(await connect())));
+	// @ts-expect-error The application decides how to interpret the state.
+	board.entries();
+	return board.state();
+}

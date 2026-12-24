@@ -3,10 +3,13 @@ import { messageOf } from 'wellcrafted/error';
 import { Ok, type UnwrapOk } from 'wellcrafted/result';
 
 import { documentErrors, type StorageError } from './errors.js';
-import { documentPool, validName } from './pool.js';
+import { documentPool, validName, yjsPool } from './pool.js';
+import { complete } from './replica.js';
+import { entries } from './shape.js';
 import { browserStore, removeStore } from './storage.js';
 
 const prefix = 'epicenter:document:';
+const rawPrefix = 'epicenter:yjs:';
 export function checkName(name: string) {
 	if (!validName(name)) throw Error('Invalid document name.');
 }
@@ -42,10 +45,14 @@ async function acquire(name: string) {
 		await released;
 	};
 }
-async function openBrowser(name: string, lock = name) {
+async function openBrowser(
+	name: string,
+	lock = name,
+	validate: (doc: Y.Doc) => void = entries,
+) {
 	const release = await acquire(lock);
 	try {
-		const store = await browserStore(name);
+		const store = await browserStore(name, validate);
 		store.doc.on('destroy', () => {
 			void release();
 		});
@@ -75,9 +82,10 @@ export function browserDocuments(
 		(cause) => cause === busy,
 	);
 }
-const pool = documentPool(
-	async (name) => {
-		if (browser) return openBrowser(prefix + name);
+function loader(namespace: string, validate: (doc: Y.Doc) => void) {
+	return async (key: string) => {
+		const name = namespace + key;
+		if (browser) return openBrowser(name, name, validate);
 		const prior = memory.get(name);
 		const doc = prior ? Y.createDocFromUpdateV2(prior) : new Y.Doc();
 		memory.set(name, Y.encodeStateAsUpdateV2(doc));
@@ -91,12 +99,20 @@ const pool = documentPool(
 				doc.destroy();
 			},
 		};
-	},
-	(cause) => cause === busy,
-);
+	};
+}
+const pool = documentPool(loader(prefix, entries), (cause) => cause === busy);
+const raw = yjsPool(loader(rawPrefix, complete), (cause) => cause === busy);
 /** Inventory only. Even an unused, empty database can be present. */
-async function documents() {
-	if (!browser) return Ok([...memory.keys()].sort());
+async function documents(format?: 'yjs') {
+	const namespace = format === 'yjs' ? rawPrefix : prefix;
+	if (!browser)
+		return Ok(
+			[...memory.keys()]
+				.filter((key) => key.startsWith(namespace))
+				.map((key) => key.slice(namespace.length))
+				.sort(),
+		);
 	try {
 		if (!globalThis.indexedDB?.databases)
 			return documentErrors.DiscoveryUnavailable();
@@ -104,8 +120,8 @@ async function documents() {
 		return Ok(
 			databases
 				.flatMap(({ name }) => {
-					if (!name?.startsWith(prefix)) return [];
-					const key = name.slice(prefix.length);
+					if (!name?.startsWith(namespace)) return [];
+					const key = name.slice(namespace.length);
 					return validName(key) ? [key] : [];
 				})
 				.sort(),
@@ -116,16 +132,17 @@ async function documents() {
 }
 
 /** Erase one device copy including unsent edits. No data is sent to a peer. */
-async function removeDocument(name: string) {
+async function removeDocument(name: string, format?: 'yjs') {
+	const key = (format === 'yjs' ? rawPrefix : prefix) + name;
 	if (!validName(name)) return documentErrors.InvalidDocumentName();
 
 	try {
-		await pool.remove(name);
-		memory.delete(name);
+		await (format === 'yjs' ? raw : pool).remove(name);
+		memory.delete(key);
 		if (!browser) return Ok(undefined);
-		const release = await acquire(prefix + name);
+		const release = await acquire(key);
 		try {
-			return await removeStore(prefix + name);
+			return await removeStore(key);
 		} finally {
 			await release();
 		}
@@ -135,7 +152,12 @@ async function removeDocument(name: string) {
 	}
 }
 
-export const local = { document: pool.document, documents, removeDocument };
+export const local = {
+	document: pool.document,
+	yjs: raw.document,
+	documents,
+	removeDocument,
+};
 export type DocumentReference = ReturnType<typeof local.document>;
 export type DocumentHandle = UnwrapOk<
 	Awaited<ReturnType<DocumentReference['open']>>
@@ -148,3 +170,6 @@ export type SaveState =
 			status: 'failed';
 			error: StorageError;
 	  };
+
+export type YjsReference = ReturnType<typeof local.yjs>;
+export type YjsHandle = UnwrapOk<Awaited<ReturnType<YjsReference['open']>>>;

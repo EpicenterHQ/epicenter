@@ -20,7 +20,13 @@ export {
 	type Markdown,
 } from '../../core/src/markdown-api.js';
 
-export type { DocumentHandle, DocumentReference, SaveState } from './local.js';
+export type {
+	DocumentHandle,
+	DocumentReference,
+	YjsReference,
+	YjsHandle,
+	SaveState,
+} from './local.js';
 
 export function connect(issuer?: string) {
 	return connectWith(handles, issuer);

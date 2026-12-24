@@ -1,8 +1,9 @@
 import { messageOf } from 'wellcrafted/error';
 import { Ok, type Result } from 'wellcrafted/result';
 
-import { documentHandle, type Store } from './document.js';
+import { documentHandle } from './document.js';
 import { documentErrors, type OpenError } from './errors.js';
+import { type Store, yjsHandle } from './replica.js';
 
 export const validName = (name: unknown): name is string =>
 	typeof name === 'string' && /^[a-z][a-z0-9-]{0,62}$/.test(name);
@@ -15,13 +16,24 @@ export function documentPool(
 	load: (name: string) => Promise<Backing>,
 	busy?: (error: unknown) => boolean,
 ) {
+	return handlePool(documentHandle, load, busy);
+}
+export function yjsPool(
+	load: (name: string) => Promise<Backing>,
+	busy?: (error: unknown) => boolean,
+) {
+	return handlePool(yjsHandle, load, busy);
+}
+function handlePool<H>(
+	make: (name: string, store: Store, release: () => void | Promise<void>) => H,
+	load: (name: string) => Promise<Backing>,
+	busy?: (error: unknown) => boolean,
+) {
 	const records = new Map<
 		string,
 		{ opening: Promise<Backing>; owners: number }
 	>();
-	async function open(
-		name: string,
-	): Promise<Result<ReturnType<typeof documentHandle>, OpenError>> {
+	async function open(name: string): Promise<Result<H, OpenError>> {
 		if (!validName(name)) return documentErrors.InvalidDocumentName();
 		let entry = records.get(name);
 		if (!entry) {
@@ -45,7 +57,7 @@ export function documentPool(
 				await release();
 				return documentErrors.StorageFailed();
 			}
-			return Ok(documentHandle(name, store, release));
+			return Ok(make(name, store, release));
 		} catch (cause) {
 			if (records.get(name) === slot) records.delete(name);
 			return busy?.(cause)

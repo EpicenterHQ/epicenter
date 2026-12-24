@@ -227,3 +227,49 @@ for (const engine of [chromium, webkit]) {
 		15000,
 	);
 }
+
+for (const engine of [chromium, webkit]) {
+	test(
+		engine.name() +
+			' saves a canvas drawing across reloads without a Markdown root',
+		async () => {
+			const bundle = await Bun.build({
+				entrypoints: [import.meta.dir + '/drawing.ts'],
+				target: 'browser',
+			});
+			if (!bundle.success) throw new AggregateError(bundle.logs);
+			const script = await bundle.outputs[0]!.text();
+			const browser = await engine.launch();
+			try {
+				const page = await browser.newPage();
+				await page.route('**/*', (route) =>
+					route.request().url().endsWith('/app.js')
+						? route.fulfill({ contentType: 'text/javascript', body: script })
+						: route.fulfill({
+								contentType: 'text/html',
+								body: '<canvas></canvas><script type="module" src="/app.js"></script>',
+							}),
+				);
+				await page.goto('https://canvas.example/');
+				await page
+					.locator('canvas[data-ready]')
+					.click({ position: { x: 25, y: 42 }, timeout: 3000 });
+				await page.locator('canvas[data-saved]').waitFor({ timeout: 3000 });
+				await page.reload();
+				await page.locator('canvas[data-ready]').waitFor({ timeout: 3000 });
+				expect(
+					await page.evaluate(
+						() =>
+							document
+								.querySelector('canvas')!
+								.getContext('2d')!
+								.getImageData(26, 43, 1, 1).data[3],
+					),
+				).toBe(255);
+			} finally {
+				await browser.close();
+			}
+		},
+		15000,
+	);
+}

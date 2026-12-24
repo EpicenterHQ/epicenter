@@ -8,10 +8,12 @@ import type {
 } from '@epicenter/browser';
 import {
 	checkName,
+	complete,
 	documentErrors,
 	documentHandle,
 	documentPool,
 	validName,
+	yjsPool,
 } from '@epicenter/browser/internal/document';
 import { replaceFile } from '@epicenter/core';
 import { stringify } from '@epicenter/core/markdown';
@@ -80,14 +82,15 @@ export function createMemoryDocument(name: string) {
 	);
 }
 
+const busy = (cause: unknown) =>
+	cause instanceof Error &&
+	cause.cause instanceof SQLiteError &&
+	cause.cause.code === 'SQLITE_BUSY';
 /** Hosts can retain an existing SQLite path while sharing normal handle ownership. */
 export function fileDocuments(pathFor: (name: string) => string) {
 	const pool = documentPool(
 		async (name) => backing(await openStored(pathFor(name))),
-		(cause) =>
-			cause instanceof Error &&
-			cause.cause instanceof SQLiteError &&
-			cause.cause.code === 'SQLITE_BUSY',
+		busy,
 	);
 	return function document(name: string) {
 		const ref = pool.document(name);
@@ -105,10 +108,18 @@ export function localFor(home: string) {
 	const root = resolve(home, '.epicenter');
 	const folder = join(root, 'documents/local');
 	const document = fileDocuments((name) => join(folder, name + '.sqlite'));
-	async function documents() {
+	const rawFolder = join(root, 'documents/yjs');
+	const raw = yjsPool(
+		async (name) =>
+			backing(await openStored(join(rawFolder, name + '.sqlite'), complete)),
+		busy,
+	);
+	async function documents(format?: 'yjs') {
 		try {
 			return Ok(
-				readdirSync(folder, { withFileTypes: true })
+				readdirSync(format === 'yjs' ? rawFolder : folder, {
+					withFileTypes: true,
+				})
 					.flatMap((entry) => {
 						if (!entry.isFile() || !entry.name.endsWith('.sqlite')) return [];
 						const name = entry.name.slice(0, -7);
@@ -125,6 +136,7 @@ export function localFor(home: string) {
 	const files = bunLocal(join(root, 'apps/local'));
 	return {
 		document,
+		yjs: raw.document,
 		documents,
 		sqlite(name: string): ReturnType<typeof sql<Connection>> {
 			return sql(() => database(files.sqlite(name)));

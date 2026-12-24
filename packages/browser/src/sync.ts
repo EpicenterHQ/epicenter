@@ -2,7 +2,6 @@ import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Err, isErr, Ok, type Result } from 'wellcrafted/result';
 
-import { checkedUpdate, covers, localDoc, localStore } from './document.js';
 import {
 	documentErrors,
 	type ExchangeError,
@@ -10,15 +9,15 @@ import {
 	type StorageError,
 } from './errors.js';
 import { documentLimit } from './limits.js';
-import type { DocumentHandle, DocumentReference } from './local.js';
-import { entries } from './shape.js';
+import type { DocumentReference, YjsHandle, YjsReference } from './local.js';
+import { checkedBytes, covers, localDoc, localStore } from './replica.js';
 import { errors, type TransportError } from './transport.js';
 
 type Local = Pick<
-	DocumentHandle,
+	YjsHandle,
 	'name' | 'whenSaved' | 'storageFailed' | 'encodedSize'
 >;
-type Source = Local | DocumentReference;
+type Source = Local | DocumentReference | YjsReference;
 export type SyncError =
 	OpenError | StorageError | ExchangeError | TransportError;
 type PeerError = { name: string; message: string };
@@ -26,6 +25,7 @@ type ExchangeInput = {
 	stateVector: string;
 	update?: string;
 	generation?: number;
+	format?: 'yjs';
 };
 export type Change = Required<Pick<ExchangeInput, 'stateVector' | 'update'>>;
 export type Exchange<E extends PeerError = PeerError> = (
@@ -94,7 +94,12 @@ const vector = (doc: Y.Doc) => toBase64(Y.encodeStateVector(doc));
 function receive(local: Local, update: string, expected?: Map<number, number>) {
 	if (local.storageFailed) return documentErrors.StorageFailed();
 	const doc = localDoc(local);
-	const bytes = checkedUpdate(doc, update, undefined, expected);
+	const bytes = checkedBytes(
+		doc,
+		update,
+		localStore(local).format.validate,
+		expected,
+	);
 	Y.applyUpdateV2(doc, bytes, remote);
 	return Ok(undefined);
 }
@@ -134,6 +139,7 @@ async function turn<E extends PeerError = never>(
 	const sent = Y.encodeStateVector(doc);
 	const input = {
 		stateVector: toBase64(sent),
+		...(localStore(local).format.kind === 'yjs' && { format: 'yjs' as const }),
 		...(peer && { update: toBase64(Y.encodeStateAsUpdateV2(doc, peer)) }),
 	};
 	const saved = await local.whenSaved();
@@ -174,8 +180,8 @@ async function reconcile<E extends PeerError = never>(
 
 // Scoped SDK calls return save failures as Results, even during cleanup.
 async function withHandle(
-	reference: DocumentReference,
-	run: (handle: DocumentHandle) => Promise<Result<void, PeerError>>,
+	reference: DocumentReference | YjsReference,
+	run: (handle: Local) => Promise<Result<void, PeerError>>,
 ): Promise<Result<void, PeerError>> {
 	const { data: handle, error } = await reference.open();
 	if (error) return Err(error);
@@ -211,9 +217,9 @@ async function exchangeOnce(
 			exchangeOnce(local, handle, signal, push),
 		);
 	try {
-		const { store, lifetime } = localStore(local);
+		const { store, lifetime, format } = localStore(local);
 		if (lifetime.aborted) return errors.Aborted();
-		if (push) entries(store.doc);
+		if (push) format.validate(store.doc);
 		let exchange: Exchange;
 		if (typeof peer === 'function') exchange = peer;
 		else if (endpoint in peer) {
@@ -223,7 +229,11 @@ async function exchangeOnce(
 				return errors.DocumentTooLarge();
 			signal = AbortSignal.any([signal, target.signal]);
 			exchange = target.exchange(local.name);
-		} else exchange = transport(peer);
+		} else {
+			if (format.kind !== localStore(peer).format.kind)
+				return errors.SyncFailed('Document formats differ.');
+			exchange = transport(peer);
+		}
 		signal = AbortSignal.any([signal, lifetime]);
 		const { error } = push
 			? await reconcile(local, exchange, signal)

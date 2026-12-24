@@ -8,7 +8,8 @@ npm install @epicenter/browser
 
 | When the app needs… | Open | Value |
 | --- | --- | --- |
-| A bounded set of records editable offline | `await local.document(name).open()` | `{ fields, body }` |
+| A custom collaborative data model | `await local.yjs(name).open()` | Yjs V2 updates |
+| A Markdown editor with offline support | `await local.document(name).open()` | `{ fields, body }` |
 | Individual online Markdown files | `home.records(name)` | Exact file text |
 | Many local rows, indexes or SQL | `await local.sqlite(name)` in the [existing worker entry](#query-a-local-sqlite-file) | SQL rows |
 
@@ -128,6 +129,47 @@ histories to combine. An exchange accepts `{ stateVector, update? }` and
 `{ signal }` and returns a Result containing `{ stateVector, update }` after
 persistence. Use base64 Yjs V2 updates and base64 state vectors. Always
 exchange deletion information, even when clocks match.
+
+## Custom Yjs documents
+
+A drawing app owns the scene. Epicenter saves its Yjs V2 updates and merges
+them with a peer. This example uses `@y/y` 14.0.0-rc.31 and works with the
+same imports from `@epicenter/bun` for the SDK functions.
+
+```ts
+import { local, sync, type AccountPeer } from '@epicenter/browser'
+import * as Y from '@y/y'
+import { unwrap } from 'wellcrafted/result'
+
+async function draw(peer: AccountPeer) {
+  await using board = unwrap(await local.yjs('board').open())
+  const scene = Y.createDocFromUpdateV2(board.state())
+  try {
+    const before = Y.encodeStateVector(scene)
+    scene.get('shapes', 'shapes').setAttr('circle', [42, 84])
+    unwrap(board.apply(Y.encodeStateAsUpdateV2(scene, before)))
+    unwrap(await board.whenSaved())
+    unwrap(await sync(board, peer))
+    Y.applyUpdateV2(scene, board.state())
+  } finally {
+    scene.destroy()
+  }
+}
+```
+
+`state()` returns a detached full update. `apply(bytes)` accepts a snapshot
+or a delta whose dependencies are present. It checks a copy before applying
+changes. For a long-lived editor, subscribe to changes and merge the new state
+into the scene. Avoid echoing those changes back as local edits. Save at
+logical edit boundaries such as completing a stroke. Validation copies the
+current document for each call.
+
+Local Yjs and Markdown stores are separate. List boards with
+`local.documents('yjs')` and remove only the browser copy with
+`local.removeDocument('board', 'yjs')`. The original no-format calls still
+target Markdown. Cloud has one format per document name and generation.
+Check `row.format === 'yjs'` in `cloud.changes()` before choosing an editor.
+A record collection can independently use the same name.
 
 ## A collaborative document
 
@@ -294,7 +336,7 @@ Deleting visible text may leave history. A refused merge leaves Cloud unchanged.
 
 ## Online features
 
-Use `epicenter.records('notes')` for online Markdown records. Choose one storage kind per name, using lowercase names such as `study-notes`. Use `const { data: model, error } = await epicenter.intelligence()` on the same account, or import `intelligence` and call `await intelligence()` without asking for data. Call `model.text()` or `model.json()` with the prompt. [See the examples](https://sdk.epicenter.so/).
+Use `epicenter.records('notes')` for online Markdown records. A record collection can share a name with a document. Use `const { data: model, error } = await epicenter.intelligence()` on the same account, or import `intelligence` and call `await intelligence()` without asking for data. Call `model.text()` or `model.json()` with the prompt. [See the examples](https://sdk.epicenter.so/).
 
 ## Check a release
 

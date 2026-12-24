@@ -1,5 +1,15 @@
 # @epicenter/bun
 
+For an app-owned data model, open `local.yjs('board')`. This uses the same
+[update and sync API as Browser](../browser/README.md#custom-yjs-documents).
+Use `state()` to load a scene and `apply(bytes)` to merge Yjs V2 updates.
+The SQLite files live in `.epicenter/documents/yjs/`. List them with
+`local.documents('yjs')`. Pass the reference or open handle to `pull` or
+`sync`. Markdown editing, `materialize` and `cloud.snapshot` remain specific
+to Markdown documents.
+
+## Markdown documents
+
 Edit a local document from a Bun script. Use the same one-shot exchange as
 [`@epicenter/browser`](../browser/README.md). No Studio server is required.
 Check `result.error` before reading `result.data`. The CLI examples stop on failure.

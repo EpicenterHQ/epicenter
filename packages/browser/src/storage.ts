@@ -8,10 +8,12 @@ import { Ok } from 'wellcrafted/result';
 
 import { documentErrors } from './errors.js';
 import type { SaveState } from './local.js';
-import { entries } from './shape.js';
 
 /** Use the exact database name chosen by the host. Never fall back to RAM. */
-export async function browserStore(name: string) {
+export async function browserStore(
+	name: string,
+	validate: (doc: Y.Doc) => void,
+) {
 	const doc = new Y.Doc();
 	const open = indexedDB.open(name, 1);
 	open.onupgradeneeded = () => {
@@ -50,7 +52,7 @@ export async function browserStore(name: string) {
 			if (!rows.length) return;
 			for (const update of rows) Y.applyUpdateV2(doc, update);
 			// Refuse incomplete histories before replacing any saved bytes.
-			entries(doc);
+			validate(doc);
 			const compacted = Y.encodeStateAsUpdateV2(doc);
 			updates.clear();
 			lastKey = await read(updates.add(compacted));

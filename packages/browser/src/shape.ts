@@ -1,6 +1,7 @@
 import * as Y from '@y/y';
 
 import { isMarkdown, type Markdown } from '../../core/src/markdown-api.js';
+import { complete } from './replica.js';
 
 // Phrase spelling is the filename stem, as in Zhongwen's word collection.
 export function validKey(key: unknown): key is string {
@@ -36,13 +37,8 @@ export function snapshot(node: Y.Node): Markdown {
 
 export function entries(doc: Y.Doc) {
 	const root = doc.get('records', 'records');
-	if (
-		doc.share.size !== 1 ||
-		root.length ||
-		doc.store.pendingStructs ||
-		doc.store.pendingDs ||
-		!doc.store.skips.isEmpty()
-	)
+	complete(doc);
+	if (doc.share.size !== 1 || root.length)
 		throw Error('Expected one complete records document.');
 	const seen = new Set<string>();
 	const result: [string, Markdown][] = [];

@@ -276,3 +276,40 @@ test('backup compaction cannot persist a rejected edit', async () => {
 	await using reopened = documentHandle('backup', await openStored(path));
 	expect(reopened.get('entry')?.body).toBe('saved');
 });
+
+test('two offline drawing apps merge arbitrary roots and reopen SQLite without Markdown', async () => {
+	using left = temporary(),
+		right = temporary();
+	const a = left.local.yjs('board'),
+		b = right.local.yjs('board');
+	for (const [ref, key] of [
+		[a, 'Line'],
+		[b, 'line'],
+	] as const) {
+		const opened = await ref.open();
+		if (opened.error) throw Error(opened.error.message);
+		await using handle = opened.data;
+		const doc = new Y.Doc();
+		doc.get('shapes', 'shapes').setAttr(key, [3, 4]);
+		doc.get('layers', 'layers').setAttr('.active', 1);
+		expectOk(handle.apply(Y.encodeStateAsUpdateV2(doc)));
+		expect('materialize' in handle).toBe(false);
+		doc.destroy();
+	}
+	expectOk(await sync(a, b));
+	expect(expectOk(await left.local.documents())).toEqual([]);
+	expect(expectOk(await left.local.documents('yjs'))).toEqual(['board']);
+	for (const ref of [a, b]) {
+		const opened = await ref.open();
+		if (opened.error) throw Error(opened.error.message);
+		await using handle = opened.data;
+		const doc = Y.createDocFromUpdateV2(handle.state());
+		expect([...doc.get('shapes', 'shapes').attrKeys()].sort()).toEqual([
+			'Line',
+			'line',
+		]);
+		expect(doc.get('layers', 'layers').getAttr('.active')).toBe(1);
+		expect(doc.share.has('records')).toBe(false);
+		doc.destroy();
+	}
+});

@@ -1,17 +1,18 @@
 import * as Y from '@y/y';
-import { fromBase64, toBase64 } from 'lib0/buffer';
 import { simpleDiffString } from 'lib0/diff';
-import { Err, Ok, type Result, unwrap } from 'wellcrafted/result';
+import { Err, Ok, type Result } from 'wellcrafted/result';
 
 import { isMarkdown, type Markdown } from '../../core/src/markdown-api.js';
-import {
-	type DeleteError,
-	documentErrors,
-	type SetError,
-	type StorageError,
-} from './errors.js';
+import { type DeleteError, documentErrors, type SetError } from './errors.js';
 import { documentLimit } from './limits.js';
-import type { SaveState } from './local.js';
+import {
+	checkedBytes,
+	localDoc,
+	localStore,
+	replica,
+	type Store,
+} from './replica.js';
+export { localDoc, type Store } from './replica.js';
 import { entries, nameSlot, snapshot, validKey } from './shape.js';
 
 export function writeText(node: Y.Node, next: string) {
@@ -25,16 +26,6 @@ export function writeText(node: Y.Node, next: string) {
 }
 
 type Patch = { fields?: Partial<Markdown['fields']>; body?: Markdown['body'] };
-export type Store = {
-	doc: Y.Doc;
-	readonly storageFailed: boolean;
-	readonly saveState?: SaveState;
-	onSaveStateChange?(listener: (state: SaveState) => void): () => void;
-	committed?(): Promise<void>;
-	retrySave?(): void;
-	close?(): void | Promise<void>;
-};
-
 function setValue(doc: Y.Doc, key: string, patch: Patch, insert = false) {
 	const root = doc.get('records', 'records');
 	if (!validKey(key)) return documentErrors.InvalidRecordKey();
@@ -71,69 +62,25 @@ function setValue(doc: Y.Doc, key: string, patch: Patch, insert = false) {
 	return Ok(undefined);
 }
 
-// Editor identity is independent of credentials. Keep raw documents private.
-const locals = new WeakMap<object, { store: Store; lifetime: AbortSignal }>();
-export function localStore(handle: object) {
-	const store = locals.get(handle);
-	if (!store) throw Error('Expected a local document.');
-	return store;
-}
-export function localDoc(handle: object) {
-	return localStore(handle).store.doc;
-}
-
 export function documentHandle(
 	name: string,
 	store: Store,
-	release: () => void | Promise<void> = () =>
-		store.close ? store.close() : store.doc.destroy(),
+	release?: () => void | Promise<void>,
 ) {
-	const controller = new AbortController();
-	const { signal } = controller;
-	const values = editor(name, store, signal);
-	let closing: ReturnType<typeof values.whenSaved> | undefined;
-	function close(): ReturnType<typeof values.whenSaved> {
-		if (closing) return closing;
-		// Capture the last write before revoking this lease. Keep the backing
-		// store alive until that write settles, even if it failed.
-		closing = values.whenSaved().then(async (result) => {
-			try {
-				await release();
-			} catch {
-				return documentErrors.StorageFailed();
-			}
-			return result;
-		});
-		store.doc.off('destroy', onDestroy);
-		controller.abort();
-		return closing;
-	}
-	function onDestroy() {
-		void close();
-	}
-	store.doc.on('destroy', onDestroy);
-	const handle = Object.assign(values, {
-		close,
-		async [Symbol.asyncDispose]() {
-			unwrap(await close());
-		},
-	});
-	locals.set(handle, { store, lifetime: signal });
-	return handle;
+	const handle = replica(
+		{ kind: 'markdown', validate: entries },
+		name,
+		store,
+		release,
+	);
+	const signal = localStore(handle).lifetime;
+	return Object.assign(handle, markdown(store, signal));
 }
-
-function editor(name: string, store: Store, signal: AbortSignal) {
+function markdown(store: Store, signal: AbortSignal) {
 	function failure() {
 		if (signal.aborted || doc.isDestroyed)
 			return documentErrors.DocumentClosed();
 		if (store.storageFailed) return documentErrors.StorageFailed();
-	}
-	function listen(off: () => void) {
-		signal.addEventListener('abort', off, { once: true });
-		return () => {
-			signal.removeEventListener('abort', off);
-			off();
-		};
 	}
 	const { doc } = store;
 	const root = doc.get('records', 'records');
@@ -156,59 +103,8 @@ function editor(name: string, store: Store, signal: AbortSignal) {
 				delete(index: number, length?: number): void;
 		  }
 		| undefined = node;
-	async function whenSaved(): Promise<Result<void, StorageError>> {
-		const unavailable = failure();
-		if (unavailable) return unavailable;
-		try {
-			await store.committed?.();
-		} catch {
-			return documentErrors.StorageFailed();
-		}
-		return store.storageFailed ? documentErrors.StorageFailed() : Ok(undefined);
-	}
 	return {
-		get name() {
-			return name;
-		},
-		/** Measure encoded state including retained history, in bytes. */
-		encodedSize() {
-			active();
-			return Y.encodeStateAsUpdateV2(doc).length;
-		},
-		/** Edit plain text by character. Await whenSaved() to confirm the save. */
 		node: body,
-		whenSaved,
-		/** Retry only at the owner's request. Never contact a peer. */
-		async retrySave(): Promise<Result<void, StorageError>> {
-			if (signal.aborted || doc.isDestroyed)
-				return documentErrors.DocumentClosed();
-			try {
-				if (store.storageFailed) store.retrySave?.();
-			} catch {
-				return documentErrors.StorageFailed();
-			}
-			return whenSaved();
-		},
-		get saveState(): SaveState {
-			const unavailable = failure();
-			if (unavailable) return { status: 'failed', error: unavailable.error };
-			return store.saveState ?? { status: 'saved' };
-		},
-		onSaveStateChange(listener: (state: SaveState) => void) {
-			active();
-			return listen(
-				store.onSaveStateChange?.((state) => listener(state)) ?? (() => {}),
-			);
-		},
-		get storageFailed() {
-			return signal.aborted || store.storageFailed;
-		},
-		subscribe(listener: () => void) {
-			active();
-			const notify = () => listener();
-			doc.on('updateV2', notify);
-			return listen(() => doc.off('updateV2', notify));
-		},
 		get(key: string) {
 			const record = node(key);
 			return record && snapshot(record);
@@ -254,21 +150,16 @@ export function checkedUpdate(
 	validate?: (rows: ReturnType<typeof entries>) => void,
 	expected?: Map<number, number>,
 ) {
-	const incoming = fromBase64(state);
-	if (!state || toBase64(incoming) !== state)
-		throw Error('Expected base64 Yjs data.');
-	const candidate = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
-	Y.applyUpdateV2(candidate, incoming);
-	const rows = entries(candidate);
-	validate?.(rows);
-	if (
-		expected &&
-		!covers(Y.decodeStateVector(Y.encodeStateVector(candidate)), expected)
-	)
-		throw Error('Incomplete peer update.');
-	return incoming;
+	return checkedBytes(
+		doc,
+		state,
+		(candidate) => {
+			const rows = entries(candidate);
+			validate?.(rows);
+		},
+		expected,
+	);
 }
-
 // Stage the entire batch, including deleted history. No await between snapshot and merge.
 export async function insertBatch(
 	values: Pick<
@@ -298,13 +189,4 @@ export async function insertBatch(
 		throw cause;
 	}
 	return values.whenSaved();
-}
-
-export function covers(
-	actual: Map<number, number>,
-	expected: Map<number, number>,
-) {
-	for (const [id, clock] of expected)
-		if ((actual.get(id) ?? 0) < clock) return false;
-	return true;
 }
