@@ -1,7 +1,6 @@
 import { Err, Ok } from 'wellcrafted/result';
 
 import { ActionError, type Answer } from '../answer.js';
-import { fetchServe } from '../call.js';
 import { cloudRequest } from '../cloud-http.js';
 import { isPlainObject, parseJson } from '../json.js';
 import { isName } from '../name.js';
@@ -15,6 +14,22 @@ type Host = typeof hosted;
 const client = 'cli';
 const grantType = 'urn:ietf:params:oauth:grant-type:device_code';
 const refuse = (message: string) => ActionError.NotStarted({ message });
+
+const needsConnection = () =>
+	Err({
+		name: 'NeedsConnection' as const,
+		message: 'Sign in to this account and site again.',
+	});
+const denied = () =>
+	Err({
+		name: 'AccessDenied' as const,
+		message: 'This grant does not allow that operation.',
+	});
+
+function grantFailure(status: number) {
+	if (status === 401) return needsConnection();
+	if (status === 403) return denied();
+}
 
 async function exchange(
 	origin: string,
@@ -51,7 +66,7 @@ async function readGrant(host: Host, destination: Destination) {
 		return refuse('Specify a full account ID and an exact app origin.');
 	const key = grantKey(host.origin, destination);
 	const saved = await host.secrets.get(key);
-	if (!saved) return refuse('No login for this account and site.');
+	if (!saved) return needsConnection();
 	const grant = parseJson(saved);
 	if (
 		!isPlainObject(grant) ||
@@ -78,16 +93,23 @@ function isAppOrigin(value: string) {
 }
 
 async function discover(origin: string, token: string, app: string) {
-	const { data: reply, error: replyError } = await fetchServe(
-		`${origin}/v1/grant`,
-		{
-			headers: { authorization: `Bearer ${token}` },
-			redirect: 'error',
-			signal: AbortSignal.timeout(15000),
-		},
-		'Could not read the action listing.',
-	);
-	if (replyError !== null) return Err(replyError);
+	const reply = await fetch(origin + '/v1/grant', {
+		headers: { authorization: `Bearer ${token}` },
+		redirect: 'error',
+		signal: AbortSignal.timeout(15000),
+	}).catch(() => null);
+	if (reply?.status !== 200) {
+		if (reply) {
+			void reply.body?.cancel().catch(() => undefined);
+			const error = grantFailure(reply.status);
+			if (error) return error;
+			if (reply.status >= 400 && reply.status < 500)
+				return refuse('The server did not confirm the requested grant.');
+		}
+		return ActionError.Unreachable({
+			message: 'Could not verify the Cloud login.',
+		});
+	}
 	const listing: unknown = await reply.json().catch(() => null);
 	if (
 		!isPlainObject(listing) ||
@@ -122,8 +144,7 @@ export async function openHostedGrant(
 	}).catch(() => refuse('Could not read the system credential store.'));
 	if (grantError !== null) return Err(grantError);
 	const { token, expires } = grant;
-	if (expires <= Date.now() / 1000)
-		return refuse('Grant expired. Sign in again.');
+	if (expires <= Date.now() / 1000) return needsConnection();
 	const { origin } = host;
 	const { data: verified, error: verifyError } = await discover(
 		origin,
@@ -137,10 +158,12 @@ export async function openHostedGrant(
 	// Capture the verified grant once. A later login can never redirect an in-flight script.
 	const { expires: deadline, actions, access } = verified;
 	const allowed = new Set(actions.map((a) => a.name));
-	function send(
+	async function send(
 		plan: NonNullable<ReturnType<typeof cloudRequest>>,
 		signal?: AbortSignal,
 	) {
+		if (deadline <= Date.now() / 1000)
+			return new Response(null, { status: 401 });
 		const timeout = AbortSignal.timeout(30000);
 		return fetch(origin + '/v1/' + plan.path, {
 			...plan.init,
@@ -155,11 +178,7 @@ export async function openHostedGrant(
 		input: Record<string, unknown>,
 		signal?: AbortSignal,
 	) {
-		if (
-			!['list', 'get', 'write'].includes(action) ||
-			!allowed.has(action) ||
-			deadline <= Date.now() / 1000
-		)
+		if (!['list', 'get', 'write'].includes(action) || !allowed.has(action))
 			return new Response(null, { status: 403 });
 		const plan = cloudRequest(action, input);
 		if (!plan) return new Response(null, { status: 400 });
@@ -169,10 +188,11 @@ export async function openHostedGrant(
 		action: string,
 		input: Record<string, unknown> = {},
 	): Promise<Answer> {
+		if (access === 'read' && (action === 'write' || action === 'sync'))
+			return denied();
 		if (!allowed.has(action))
 			return refuse('This action is unavailable on this grant.');
-		if (deadline <= Date.now() / 1000)
-			return refuse('Grant expired. Sign in again.');
+
 		let plan;
 		try {
 			plan = cloudRequest(action, input);
@@ -182,8 +202,8 @@ export async function openHostedGrant(
 		if (!plan) return refuse('Invalid collection, key or operation input.');
 		try {
 			const response = await send(plan);
-			if ([401, 403].includes(response.status))
-				return refuse('Grant expired or revoked.');
+			const failure = grantFailure(response.status);
+			if (failure) return failure;
 			if (response.status === 204) return Ok({ ok: true });
 			const result = await response.json();
 			if (!isPlainObject(result)) throw Error('Invalid reply');
@@ -213,8 +233,7 @@ export async function openHostedGrant(
 	// Only the Bun SDK uses this grant operation. Keep the command list and
 	// the record transport scoped to their existing actions.
 	async function requestDocumentRemoval(name: string, signal: AbortSignal) {
-		if (access !== 'edit' || deadline <= Date.now() / 1000)
-			return new Response(null, { status: 403 });
+		if (access !== 'edit') return new Response(null, { status: 403 });
 		const plan = cloudRequest('remove-document', { collection: name });
 		if (!plan) return new Response(null, { status: 400 });
 		return send(plan, signal);

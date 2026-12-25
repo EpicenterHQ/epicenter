@@ -5,6 +5,14 @@ an Epicenter change something to keep working raises the middle number; those
 changes are listed first, under **Changes you must make**. Each version is
 tagged `@epicenter/core@<version>` at the commit it was packed from.
 
+## 0.12.0 (2026-12-24)
+
+**Changes you must make**
+
+Handle `NeedsConnection` when a Cloud credential is missing, expired or
+revoked. Sign in again explicitly. Reserve `AccessDenied` for operations
+outside the grant. Exhaustive record error handlers must cover both cases.
+
 ## 0.11.0 (2026-12-24)
 
 **Changes you must make**

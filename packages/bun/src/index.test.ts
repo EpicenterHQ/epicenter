@@ -100,7 +100,7 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 				async call(action, input) {
 					calls.push(action);
 					if (expired)
-						return Err({ name: 'NotStarted', message: 'Grant expired' });
+						return Err({ name: 'NeedsConnection', message: 'Grant expired' });
 					if (action === 'collections')
 						return {
 							error: null,
@@ -163,9 +163,9 @@ test('connecting does no document I/O and a read grant cannot see or upload a sc
 	expect(snapshot.state).toEqual(empty);
 	expect(expectOk(await home.local.documents())).toEqual(['tasks']);
 	expired = true;
-	expect((await reader.documents()).error?.name).toBe('AccessDenied');
-	expect((await reader.snapshot('tasks')).error?.name).toBe('AccessDenied');
-	expect((await sync(reopened, account)).error?.name).toBe('AccessDenied');
+	expect((await reader.documents()).error?.name).toBe('NeedsConnection');
+	expect((await reader.snapshot('tasks')).error?.name).toBe('NeedsConnection');
+	expect((await sync(reopened, account)).error?.name).toBe('NeedsConnection');
 	reader.disconnect();
 	expect((await reader.snapshot('tasks')).error).not.toBeNull();
 	server.destroy();

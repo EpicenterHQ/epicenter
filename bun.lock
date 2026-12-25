@@ -92,10 +92,10 @@
     },
     "packages/bun": {
       "name": "@epicenter/bun",
-      "version": "0.9.1",
+      "version": "0.10.0",
       "dependencies": {
         "@epicenter/browser": "workspace:0.17.0",
-        "@epicenter/core": "workspace:0.11.0",
+        "@epicenter/core": "workspace:0.12.0",
         "@y/y": "14.0.0-rc.31",
         "wellcrafted": "catalog:",
       },
@@ -106,7 +106,7 @@
     },
     "packages/core": {
       "name": "@epicenter/core",
-      "version": "0.11.0",
+      "version": "0.12.0",
       "bin": {
         "epicenter": "./dist/command/bin.js",
       },

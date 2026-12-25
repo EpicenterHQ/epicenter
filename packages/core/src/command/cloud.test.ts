@@ -44,7 +44,7 @@ test('a missing or expired grant cannot fall back to the local home', async () =
 			['--account', account, '--origin', origin, 'entries'],
 			host,
 		);
-		expect(error?.name).toBe('NotStarted');
+		expect(error?.name).toBe('NeedsConnection');
 	}
 });
 
@@ -65,7 +65,7 @@ function fixture() {
 	};
 	const calls: { url: string; authorization: string | null; input: string }[] =
 		[];
-	let mode: 'normal' | 'revoked' | 'redirect' | 'cut' = 'normal';
+	let mode: 'normal' | 'denied' | 'revoked' | 'redirect' | 'cut' = 'normal';
 	const server = Bun.serve({
 		hostname: '127.0.0.1',
 		port: 0,
@@ -76,6 +76,7 @@ function fixture() {
 				authorization: request.headers.get('authorization'),
 				input: await request.text(),
 			});
+			if (mode === 'denied') return new Response(null, { status: 403 });
 			if (mode === 'revoked') return new Response(null, { status: 401 });
 			if (mode === 'redirect')
 				return Response.redirect(new URL('/wrong', request.url).href, 307);
@@ -151,7 +152,7 @@ test('a script holds the verified grant, even after another login replaces the g
 		expect(
 			(await notes.call('get', { collection: 'notes', key: 'trip' })).error
 				?.name,
-		).toBe('NotStarted');
+		).toBe('NeedsConnection');
 	} finally {
 		await f.close();
 	}
@@ -163,7 +164,7 @@ test('a grant must match the saved and live destination before a script receives
 		expect(
 			(await openHostedGrant(f.host, { ...options, account: other })).error
 				?.name,
-		).toBe('NotStarted');
+		).toBe('NeedsConnection');
 		expect(f.calls).toHaveLength(0);
 		expect(
 			(
@@ -172,7 +173,7 @@ test('a grant must match the saved and live destination before a script receives
 					origin: 'https://nihongo.example',
 				})
 			).error?.name,
-		).toBe('NotStarted');
+		).toBe('NeedsConnection');
 		f.listing.origin = 'https://other.example';
 		expect((await openHostedGrant(f.host, options)).error?.name).toBe(
 			'NotStarted',
@@ -188,7 +189,7 @@ test('a grant must match the saved and live destination before a script receives
 		const result = await openHostedGrant(f.host, options);
 		if (result.error !== null) throw result.error;
 		expect((await result.data.call('write', {})).error?.name).toBe(
-			'NotStarted',
+			'AccessDenied',
 		);
 		const input = {
 			collection: 'notes',
@@ -297,7 +298,7 @@ test('one saved grant per issuer, account and origin, with explicit logout befor
 					{ account: owner, origin: site },
 				)
 			).error?.name,
-		).toBe('NotStarted');
+		).toBe('NeedsConnection');
 	} finally {
 		await server.stop(true);
 	}
@@ -328,6 +329,68 @@ test('only an edit grant can delete a Cloud document and the grant stays bound',
 			input: '',
 		});
 	} finally {
+		await f.close();
+	}
+});
+
+test('grant discovery and all request paths distinguish a revoked login from forbidden access', async () => {
+	const f = fixture();
+	try {
+		const result = await openHostedGrant(f.host, options);
+		if (result.error) throw result.error;
+		const grant = result.data;
+		for (const [mode, status, expected] of [
+			['revoked', 401, 'NeedsConnection'],
+			['denied', 403, 'AccessDenied'],
+		] as const) {
+			f.setMode(mode);
+			expect((await openHostedGrant(f.host, options)).error?.name).toBe(
+				expected,
+			);
+			expect((await grant.call('collections')).error?.name).toBe(expected);
+			expect(
+				(await grant.requestRecords('list', { collection: 'notes' })).status,
+			).toBe(status);
+			expect(
+				(
+					await grant.requestDocumentRemoval(
+						'board',
+						new AbortController().signal,
+					)
+				).status,
+			).toBe(status);
+		}
+		expect(f.calls).toHaveLength(9);
+	} finally {
+		await f.close();
+	}
+});
+
+test('an open grant stops expired calls locally across all three transport paths', async () => {
+	const f = fixture();
+	const now = Date.now;
+	try {
+		const result = await openHostedGrant(f.host, options);
+		if (result.error) throw result.error;
+		const grant = result.data;
+		Date.now = () => grant.expires * 1000;
+		expect((await grant.call('collections')).error?.name).toBe(
+			'NeedsConnection',
+		);
+		expect(
+			(await grant.requestRecords('list', { collection: 'notes' })).status,
+		).toBe(401);
+		expect(
+			(
+				await grant.requestDocumentRemoval(
+					'board',
+					new AbortController().signal,
+				)
+			).status,
+		).toBe(401);
+		expect(f.calls).toHaveLength(1);
+	} finally {
+		Date.now = now;
 		await f.close();
 	}
 });

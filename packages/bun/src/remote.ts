@@ -20,12 +20,12 @@ import * as Y from '@y/y';
 import { Ok } from 'wellcrafted/result';
 
 const denied = () =>
-	cloudErrors.AccessDenied(
-		'Check your account, origin and permission. Sign in again if access expired.',
-	);
+	cloudErrors.AccessDenied('Check your account, origin and permission.');
 
 function mapFailure(error: { name: string; message: string }, push = false) {
 	switch (error.name) {
+		case 'NeedsConnection':
+			return cloudErrors.NeedsConnection();
 		case 'NotStarted':
 		case 'AccessDenied':
 			return denied();

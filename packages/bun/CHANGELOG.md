@@ -1,5 +1,12 @@
 # @epicenter/bun
 
+## 0.10.0
+
+Breaking change. Handle `NeedsConnection` for missing, expired or revoked
+Cloud credentials and `AccessDenied` for insufficient permission. Connect
+again after CLI login. No operation is retried automatically. This version
+pins Core 0.12.0 and Browser 0.17.0.
+
 ## 0.9.1
 
 Add `account.removeDocument(name)` for Cloud edit grants. The method matches Browser and leaves local SQLite copies intact. Pin Core 0.10.1 and Browser 0.16.1.
