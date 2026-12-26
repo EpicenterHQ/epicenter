@@ -53,6 +53,9 @@ epicenter serve                    run all apps and declared schedules on loopba
 epicenter serve restart            ask the running serve to check its code and restart
 epicenter serve check              validate the program without running jobs
 epicenter build [<app>]            build every app's UI, or one app's, with Vite
+epicenter login --owner             read all synchronized app data for one hour
+epicenter --account <id> --owner [--json] [apps | collections <app> | records <app> <collection> [cursor] | record <app> <collection> <key> | document <app> <name>]
+epicenter logout --account <id> --owner
 epicenter login --origin <origin> [--access read|edit]
   Request one hour of access to this site. Defaults to read.
 epicenter --account <id> --origin <origin> [--json] [<action> [<input>]]
@@ -507,8 +510,9 @@ export async function runCli(argv: string[], host = hosted) {
 		argv[0] === '--account' ||
 		(['login', 'logout'].includes(argv[0] ?? '') && argv[1]?.startsWith('--'))
 	) {
-		const json = argv[0] === '--account' && argv[4] === '--json';
-		if (json) argv = [...argv.slice(0, 4), ...argv.slice(5)];
+		const pos = argv[2] === '--owner' ? 3 : 4;
+		const json = argv[0] === '--account' && argv[pos] === '--json';
+		if (json) argv = [...argv.slice(0, pos), ...argv.slice(pos + 1)];
 		let answer: Answer = await cloudCommand(argv, host).catch(() =>
 			ActionError.Unreachable({
 				message:

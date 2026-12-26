@@ -122,6 +122,57 @@ A Bun script can import `openGrant` from `@epicenter/core/cloud`. Pass
 `{ account, origin }`, check the returned error and use `data.call(action, input)`.
 The handle keeps that credential until expiry or revocation.
 
+### Read your Cloud library from a trusted computer
+
+Use this only when one site is too narrow. Approving `owner:read` gives
+this computer one hour to read records and document states across **all**
+your synchronized applications. It grants no writes or model usage.
+No application needs to be installed to inventory its data.
+
+```sh
+epicenter login --owner
+# Use the account ID printed after approval.
+epicenter --account "$ACCOUNT_ID" --owner apps
+# Use an app ID from the listing, including its prefix.
+epicenter --account "$ACCOUNT_ID" --owner collections "$APP"
+epicenter --account "$ACCOUNT_ID" --owner records "$APP" notes
+epicenter --account "$ACCOUNT_ID" --owner record "$APP" notes "$KEY"
+epicenter --account "$ACCOUNT_ID" --owner document "$APP" notebook
+```
+
+For a Result envelope, put `--json` immediately after `--owner`.
+The first two reads return metadata. A record page includes the full text.
+Pass its non-null `nextCursor` as the final argument for the next page.
+A document returns its name, generation, format and base64 Yjs V2 state.
+
+A Bun script can reuse the approved login. Opening the handle reads the
+system credential store. Cloud checks the credential on each request.
+
+```ts
+import { openOwner } from '@epicenter/core/cloud'
+
+const opened = await openOwner({ account: Bun.argv[2]! })
+if (opened.error) throw Error(opened.error.message)
+const library = opened.data
+const apps = await library.apps()
+if (apps.error) throw Error(apps.error.message)
+for (const { app } of apps.data) {
+  const result = await library.collections(app)
+  if (result.error) throw Error(result.error.message)
+  console.log(app, result.data)
+}
+```
+
+The other methods are `records(app, collection, cursor?)`,
+`record(app, collection, key)` and `document(app, name)`. Reads are
+independent, so a directory walk can observe edits made during the walk.
+Unsynced device data is outside Cloud.
+
+Run `epicenter logout --account "$ACCOUNT_ID" --owner` when done. This
+revokes the grant and removes its separate credential. If revocation cannot
+be confirmed, the token may still work until expiry. There is no refresh or
+fallback to site access. On `NeedsConnection`, explicitly sign in again.
+
 ### Reach it from other devices
 
 Serve listens only on `127.0.0.1`. Expose it only over a private network
