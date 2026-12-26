@@ -138,12 +138,12 @@ subscribe using `onSaveStateChange` for `saved`, `saving` and `failed` (with
 ## Exchange once
 
 ```ts
-import { local, connect, sync } from '@epicenter/browser'
+import { local, remote, sync } from '@epicenter/browser'
 
 const tasks = local.document('tasks')
 
 // Connect on request. Show the account before enabling the Sync button.
-const accountResult = await connect()
+const accountResult = await remote.data()
 if (accountResult.error) throw Error(accountResult.error.message)
 const account = accountResult.data
 async function syncFromButton() {
@@ -175,7 +175,7 @@ manual exchange. Stop on disconnect. A fresh connection needs a fresh choice.
 `account.reconnect()` renews only the same account. Avoid overlapping work
 in your scheduler. The SDK takes no cross-tab lock around network calls.
 
-Check the Result from `reference.open()`, `connect()` and
+Check the Result from `reference.open()`, `remote.data()` and
 `account.reconnect()` before using the handle in `data`. Check writes,
 deletes, inventory, SQLite operations and online Markdown calls too.
 A resolved promise alone does not confirm success. A stale Markdown
@@ -424,12 +424,12 @@ Use `sync` or `pull` explicitly after checking the data Result.
 
 ## Connect an account
 
-Call `connect()` from a button click on HTTPS or localhost. The popup asks for
+Call `remote.data()` from a button click on HTTPS or localhost. The popup asks for
 data access. Ask for intelligence separately. Use `account.reconnect()` to
-renew access for the same account and `connect()` after reload or to switch
+renew access for the same account and `remote.data()` after reload or to switch
 accounts. The connection's `accountURL` links to the trusted account page.
 
-Data and Intelligence are independent. Call `intelligence()` on a click to
+Data and Intelligence are independent. Call `remote.intelligence()` on a click to
 connect a model. An HTTPS site can remember either approval on the account.
 Each handle keeps its own credential in memory. Only explicit connection
 calls open windows, including when a credential expires during a long sync.
@@ -469,7 +469,7 @@ Deleting visible content may leave history. A refused merge leaves Cloud unchang
 Use `epicenter.records('notes', fields)` for typed online Markdown records.
 Keys are case-sensitive. A leading dot is valid, but path segments `.`, `..`,
 slashes, backslashes, control characters and keys over 240 UTF-8 bytes are refused.
-Use `read`, `change` and `stringify` only for Markdown content. A record collection can share a name with a document. Use `const { data: model, error } = await intelligence()` to connect a model without asking for data. Call `model.text()` or `model.json()` with the prompt. [See the examples](https://sdk.epicenter.so/).
+Use `read`, `change` and `stringify` only for Markdown content. A record collection can share a name with a document. Use `const { data: model, error } = await remote.intelligence()` to connect a model without asking for data. Call `model.text()` or `model.json()` with the prompt. [See the examples](https://sdk.epicenter.so/).
 
 ## Check a release
 

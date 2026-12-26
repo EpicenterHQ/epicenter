@@ -502,7 +502,14 @@ async function runCommand(words: string[], remote?: string): Promise<Answer> {
 
 /** Run the command and return its exit code, so the entry point lets stdout drain. */
 export async function runCli(argv: string[], host = hosted) {
-	if (argv.includes('--help') || argv.includes('-h'))
+	// Owner record keys and pagination cursors are opaque positional data.
+	const owner = argv[0] === '--account' && argv[2] === '--owner';
+	const action = argv[3] === '--json' ? 4 : 3;
+	const flags =
+		owner && (argv[action] === 'record' || argv[action] === 'records')
+			? argv.slice(0, action + 3)
+			: argv;
+	if (flags.includes('--help') || flags.includes('-h'))
 		return printAnswer(Ok(HELP));
 	if (argv.length === 1 && (argv[0] === '--version' || argv[0] === '-V'))
 		return printAnswer(Ok(`epicenter ${packageJson.version}`));
@@ -510,7 +517,7 @@ export async function runCli(argv: string[], host = hosted) {
 		argv[0] === '--account' ||
 		(['login', 'logout'].includes(argv[0] ?? '') && argv[1]?.startsWith('--'))
 	) {
-		const pos = argv[2] === '--owner' ? 3 : 4;
+		const pos = owner ? 3 : 4;
 		const json = argv[0] === '--account' && argv[pos] === '--json';
 		if (json) argv = [...argv.slice(0, pos), ...argv.slice(pos + 1)];
 		let answer: Answer = await cloudCommand(argv, host).catch(() =>

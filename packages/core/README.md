@@ -116,11 +116,28 @@ epicenter logout --account "$ACCOUNT_ID" --origin "$site"
 Login requests read access for one hour. Add `--access edit` to write.
 Choose the exact origin without a path or trailing slash. Grants for different
 accounts and sites coexist in the OS credential store. Log out before replacing
-one. Run one login or logout at a time per account and site.
+an active grant. A fresh approval can replace a revoked grant. Run one login
+or logout at a time per account and site.
 
-A Bun script can import `openGrant` from `@epicenter/core/cloud`. Pass
-`{ account, origin }`, check the returned error and use `data.call(action, input)`.
-The handle keeps that credential until expiry or revocation.
+For a known site, read its synchronized data with the site grant alone.
+
+```ts
+import { openGrant } from '@epicenter/core/cloud'
+
+const opened = await openGrant({ account: Bun.argv[2]!, origin: 'https://zhongwen.example' })
+if (opened.error) throw Error(opened.error.message)
+const grant = opened.data
+const result = await grant.document('zhongwen-words')
+if (result.error) throw Error(result.error.message)
+console.log(result.data.name, result.data.generation)
+```
+
+The four typed reads are `collections()`, `records(collection, cursor?)`,
+`record(collection, key)` and `document(name)`. They return the same values as
+the owner reads below. The verified grant fixes the site, so these methods
+take no app ID. Use `call(action, input)` for lower-level operations, including
+writes on an edit grant. Open a new handle after signing in again. An existing
+handle never picks up a replacement credential.
 
 ### Read your Cloud library from a trusted computer
 

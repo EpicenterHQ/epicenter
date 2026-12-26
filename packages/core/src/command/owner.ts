@@ -1,13 +1,26 @@
-import { Err, Ok } from 'wellcrafted/result';
+import { Err, Ok, type Result } from 'wellcrafted/result';
 
-import { ActionError, type Answer } from '../answer.js';
+import {
+	ActionError,
+	type Answer,
+	type NotStarted,
+	type Unreachable,
+} from '../answer.js';
 import { validRecordKey } from '../cloud-http.js';
 import { isPlainObject } from '../json.js';
 import { isName } from '../name.js';
 
-const invalid = () =>
+// One error union keeps Result helpers like unwrap() inferable across both readers.
+type ReadError =
+	| NotStarted
+	| Unreachable
+	| { name: 'NeedsConnection'; message: string }
+	| { name: 'AccessDenied'; message: string }
+	| { name: 'Refused'; status: number; message: string };
+
+const invalid = (): Err<ReadError> =>
 	ActionError.NotStarted({
-		message: 'Expected an app ID and valid resource names.',
+		message: 'Expected valid resource names and, for owner reads, an app ID.',
 	});
 const count = (n: unknown): n is number =>
 	typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
@@ -47,28 +60,23 @@ function isRecord(row: unknown): row is { key: string; source: string } {
 	);
 }
 
-export function ownerReads(origin: string, token: string, expires: number) {
-	async function read<T>(
+type Get = (path: string) => Promise<Response>;
+
+// Both endpoints return the same record and document formats. Only the
+// owner route accepts an explicit app, taken from the library inventory.
+function reader(get: Get, reconnect: string) {
+	return async function read<T>(
 		path: string,
 		decode: (body: Record<string, unknown>) => T | undefined,
-	) {
-		const expired = () =>
-			Err({
-				name: 'NeedsConnection' as const,
-				message: 'Run epicenter login --owner again.',
-			});
-		if (Date.now() / 1000 >= expires) return expired();
+	): Promise<Result<T, ReadError>> {
 		try {
-			const res = await fetch(origin + '/v1/apps' + path, {
-				headers: { authorization: 'Bearer ' + token },
-				redirect: 'error',
-				signal: AbortSignal.timeout(30000),
-			});
-			if (res.status === 401) return expired();
+			const res = await get(path);
+			if (res.status === 401)
+				return Err({ name: 'NeedsConnection' as const, message: reconnect });
 			if (res.status === 403)
 				return Err({
 					name: 'AccessDenied' as const,
-					message: 'Owner access denied.',
+					message: 'Cloud access denied.',
 				});
 			if (!res.ok)
 				return Err({
@@ -83,8 +91,19 @@ export function ownerReads(origin: string, token: string, expires: number) {
 		return ActionError.Unreachable({
 			message: 'Could not verify the Cloud response.',
 		});
-	}
-	const prefix = (app: string) => '/' + encodeURIComponent(app);
+	};
+}
+
+export function ownerReads(origin: string, token: string, expires: number) {
+	const read = reader(async (path) => {
+		if (Date.now() / 1000 >= expires)
+			return new Response(null, { status: 401 });
+		return fetch(origin + '/v1/apps' + path, {
+			headers: { authorization: 'Bearer ' + token },
+			redirect: 'error',
+			signal: AbortSignal.timeout(30000),
+		});
+	}, 'Run epicenter login --owner again.');
 	return {
 		apps: () =>
 			read('', (b) =>
@@ -92,23 +111,47 @@ export function ownerReads(origin: string, token: string, expires: number) {
 			),
 		async collections(app: string) {
 			if (!appId(app)) return invalid();
-			return read(prefix(app) + '/collections', (b) =>
-				b.app === app &&
+			return appReads(read, app).collections();
+		},
+		async records(app: string, collection: string, cursor?: string) {
+			if (!appId(app)) return invalid();
+			return appReads(read, app).records(collection, cursor);
+		},
+		async record(app: string, collection: string, key: string) {
+			if (!appId(app)) return invalid();
+			return appReads(read, app).record(collection, key);
+		},
+		async document(app: string, document: string) {
+			if (!appId(app)) return invalid();
+			return appReads(read, app).document(document);
+		},
+	};
+}
+
+export function siteReads(get: Get) {
+	return appReads(reader(get, 'Sign in again for this destination.'), null);
+}
+
+function appReads(read: ReturnType<typeof reader>, app: string | null) {
+	const prefix = app === null ? '' : '/' + encodeURIComponent(app) + '/';
+	return {
+		async collections() {
+			return read(prefix + 'collections', (b) =>
+				(app === null ? appId(b.app) : b.app === app) &&
 				Array.isArray(b.collections) &&
 				b.collections.every(isCollection)
 					? b.collections
 					: undefined,
 			);
 		},
-		async records(app: string, collection: string, cursor?: string) {
+		async records(collection: string, cursor?: string) {
 			if (
-				!appId(app) ||
 				!name(collection) ||
 				(cursor !== undefined && !validRecordKey(cursor))
 			)
 				return invalid();
 			const query = cursor ? '?cursor=' + encodeURIComponent(cursor) : '';
-			return read(prefix(app) + '/records/' + collection + query, (b) => {
+			return read(prefix + 'records/' + collection + query, (b) => {
 				if (
 					!Array.isArray(b.records) ||
 					!b.records.every(isRecord) ||
@@ -118,17 +161,16 @@ export function ownerReads(origin: string, token: string, expires: number) {
 				return { records: b.records, nextCursor: b.nextCursor };
 			});
 		},
-		async record(app: string, collection: string, key: string) {
-			if (!appId(app) || !name(collection) || !validRecordKey(key))
-				return invalid();
+		async record(collection: string, key: string) {
+			if (!name(collection) || !validRecordKey(key)) return invalid();
 			return read(
-				prefix(app) + '/records/' + collection + '/' + encodeURIComponent(key),
+				prefix + 'records/' + collection + '/' + encodeURIComponent(key),
 				(b) => (isRecord(b) && b.key === key ? b : undefined),
 			);
 		},
-		async document(app: string, document: string) {
-			if (!appId(app) || !name(document)) return invalid();
-			return read(prefix(app) + '/documents/' + document, (b) => {
+		async document(document: string) {
+			if (!name(document)) return invalid();
+			return read(prefix + 'documents/' + document, (b) => {
 				if (
 					b.name !== document ||
 					b.format !== 'yjs' ||

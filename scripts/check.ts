@@ -63,6 +63,26 @@ await runPhase([
 // GitHub checks the website in its own required job so it can ship that build.
 const postBuild: Check[] = [
 	{ name: 'check:pack', cmd: ['bun', 'run', 'check:pack'] },
+	// A workspace build with skipLibCheck can hide broken consumer types.
+	{
+		name: 'Bun public declarations',
+		cmd: [
+			'bun',
+			'x',
+			'tsc',
+			'--ignoreConfig',
+			'--noEmit',
+			'--strict',
+			'--target',
+			'esnext',
+			'--module',
+			'nodenext',
+			'--types',
+			'bun',
+			'packages/bun/dist/bun/src/index.d.ts',
+			'packages/bun/dist/bun/src/internal.d.ts',
+		],
+	},
 	...(process.argv.includes('--without-site-build')
 		? []
 		: [

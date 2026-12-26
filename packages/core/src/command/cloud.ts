@@ -5,7 +5,7 @@ import { cloudRequest } from '../cloud-http.js';
 import { isPlainObject, parseJson } from '../json.js';
 import { isName } from '../name.js';
 import { writeErr } from './output.js';
-import { ownerCommand, ownerReads } from './owner.js';
+import { ownerCommand, ownerReads, siteReads } from './owner.js';
 
 // Keep Bun's ambient types out of the public Cloud declarations.
 type Key = { service: string; name: string };
@@ -162,6 +162,12 @@ export async function openHostedOwner(host: Host, account: string) {
 	return Ok(ownerReads(host.origin, token, expires));
 }
 
+// Unlike a site grant, opening the owner handle only checks the local login.
+async function verifyOwner(host: Host, account: string) {
+	const owner = await openHostedOwner(host, account);
+	return owner.error ? owner : owner.data.apps();
+}
+
 export async function openHostedGrant(
 	host: Host,
 	{ account, origin: app }: Destination,
@@ -266,7 +272,15 @@ export async function openHostedGrant(
 		if (!plan) return new Response(null, { status: 400 });
 		return send(plan, signal);
 	}
-	return Ok({ ...verified, call, requestRecords, requestDocumentRemoval });
+	return Ok({
+		...verified,
+		...siteReads((path) =>
+			send({ path, init: { method: 'GET', redirect: 'error' } }),
+		),
+		call,
+		requestRecords,
+		requestDocumentRemoval,
+	});
 }
 
 /** No refresh token. Owner access requires its own explicit approval and keychain entry. */
@@ -373,10 +387,27 @@ async function login(host: Host, args: string[]): Promise<Answer> {
 			});
 			const existing = await secrets.get(key);
 			if (existing && JSON.parse(existing).expires > Date.now() / 1000) {
-				await revoke(origin, token).catch(() => false);
-				return refuse(
-					'Already signed in for this destination. Log out before replacing access.',
-				);
+				// A remotely revoked login can outlive its server grant locally.
+				// Only replace it on a definitive rejection, never on a network error.
+				const previous = owner
+					? await verifyOwner(host, account)
+					: await openHostedGrant(host, { account, origin: app! });
+				if (previous.error?.name !== 'NeedsConnection') {
+					await revoke(origin, token).catch(() => false);
+					if (previous.error?.name === 'AccessDenied') {
+						const target = owner
+							? '--owner'
+							: `--origin '${app!.replaceAll("'", "'\\''")}'`;
+						return Err({
+							...previous.error,
+							message: `Cloud denied access with the saved login. Review the destination before approving again. To remove the saved login, run\nepicenter logout --account ${account} ${target}`,
+						});
+					}
+					if (previous.error) return Err(previous.error);
+					return refuse(
+						'Already signed in for this destination. Log out before replacing access.',
+					);
+				}
 			}
 			if ((await secrets.get(key)) !== existing) throw Error();
 			await secrets.set({

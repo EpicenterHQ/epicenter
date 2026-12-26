@@ -1,5 +1,12 @@
 # @epicenter/browser
 
+## 0.19.0
+
+Breaking change. Replace the standalone `connect()` and `intelligence()`
+exports with `remote.data()` and `remote.intelligence()`. For an explicit
+server, call those methods on `createRemote({ server })`. Existing local
+documents, account handles and sync operations keep their behavior.
+
 ## 0.18.0
 
 Use `remote.data()` and `remote.intelligence()` for independent Cloud approvals.

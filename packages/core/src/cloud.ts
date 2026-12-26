@@ -6,7 +6,9 @@ import {
 } from './command/cloud.js';
 
 /** Verify the account and site once. Calls retain this credential until expiry or revocation. */
-export function openGrant(destination: Destination) {
+export function openGrant(
+	destination: Destination,
+): ReturnType<typeof openHostedGrant> {
 	return openHostedGrant(hosted, destination);
 }
 
