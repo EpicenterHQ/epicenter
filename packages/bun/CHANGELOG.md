@@ -5,7 +5,7 @@
 Breaking change. Handle `NeedsConnection` for missing, expired or revoked
 Cloud credentials and `AccessDenied` for insufficient permission. Connect
 again after CLI login. No operation is retried automatically. This version
-pins Core 0.12.0 and Browser 0.17.0.
+pins Core 0.12.0 and Browser 0.18.0.
 
 ## 0.9.1
 
