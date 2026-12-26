@@ -390,6 +390,31 @@ also be cleared or evicted. SQLite has no automatic synchronization.
 Use `local.document('tasks').open()` for an editable list. Rebuild a SQLite index
 from that list. The two stores can share a name and remain independent.
 
+## Choose a server
+
+Use `remote` for Epicenter Cloud or configure another compatible server once.
+Creating a remote opens no window and transfers no data.
+
+```ts
+import { createRemote, remote, type Remote } from '@epicenter/browser'
+
+const home = createRemote({ server: 'https://home.example' })
+
+async function connectJournal(source: Remote = remote) {
+  const { data: account, error } = await source.data()
+  if (error) return error.message
+  return account.id
+}
+
+// In the journal's Connect button handler
+await connectJournal(home)
+```
+
+Call `await home.intelligence()` from a separate button click for model access.
+Each returns the same Result as the corresponding standalone SDK function.
+The methods share a server address. Each approval can select its own account.
+Use `sync` or `pull` explicitly after checking the data Result.
+
 ## Connect an account
 
 Call `connect()` from a button click on HTTPS or localhost. The popup asks for

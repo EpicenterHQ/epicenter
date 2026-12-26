@@ -73,7 +73,7 @@
     },
     "packages/browser": {
       "name": "@epicenter/browser",
-      "version": "0.17.0",
+      "version": "0.18.0",
       "dependencies": {
         "@y/y": "14.0.0-rc.31",
         "lib0": "1.0.0-rc.37",
@@ -94,7 +94,7 @@
       "name": "@epicenter/bun",
       "version": "0.10.0",
       "dependencies": {
-        "@epicenter/browser": "workspace:0.17.0",
+        "@epicenter/browser": "workspace:0.18.0",
         "@epicenter/core": "workspace:0.12.0",
         "@y/y": "14.0.0-rc.31",
         "wellcrafted": "catalog:",

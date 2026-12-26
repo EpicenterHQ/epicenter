@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test';
 
 import { connectWith, intelligence } from './account';
+import { createRemote, remote } from './index';
 import { ConnectionRequired } from './transport';
 
 test('requests stay quiet, only explicit reconnect restores the original scope', async () => {
@@ -135,5 +136,31 @@ test('requests stay quiet, only explicit reconnect restores the original scope',
 		if (original.window === undefined)
 			Reflect.deleteProperty(globalThis, 'window');
 		else globalThis.window = original.window;
+	}
+});
+
+test('remote methods keep their server when passed to a button handler', async () => {
+	const original = globalThis.window;
+	const opened: string[] = [];
+	try {
+		globalThis.window = {
+			open(url: string) {
+				opened.push(url);
+				return null;
+			},
+		} as unknown as Window & typeof globalThis;
+		const { data, intelligence } = createRemote({ server: 'https://home.example' });
+		expect(opened).toEqual([]);
+		for (const request of [data, remote.intelligence, intelligence, remote.data]) {
+			expect((await request()).error?.name).toBe('PopupBlocked');
+		}
+		expect(opened).toEqual([
+			'https://home.example/connect',
+			'https://auth.epicenter.so/connect',
+			'https://home.example/connect',
+			'https://auth.epicenter.so/connect',
+		]);
+	} finally {
+		globalThis.window = original;
 	}
 });

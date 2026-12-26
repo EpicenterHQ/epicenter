@@ -1,6 +1,6 @@
 import type { UnwrapOk } from 'wellcrafted/result';
 
-import { connectWith } from './account.js';
+import { connectWith, intelligence } from './account.js';
 import { handles } from './cloud-client.js';
 
 export { field, type Fields } from '../../core/src/field.js';
@@ -24,9 +24,27 @@ export {
 	sync,
 } from './sync.js';
 
-export function connect(issuer?: string) {
+// Preserve the recursive reconnect type in published declarations.
+type DataApproval = ReturnType<typeof connectWith<ReturnType<typeof handles>>>;
+
+export function connect(issuer?: string): DataApproval {
 	return connectWith(handles, issuer);
 }
+
+/** Choose a server without opening a popup or starting a session. */
+export function createRemote({ server }: { server?: string } = {}) {
+	return {
+		/** Request data access from a user gesture. Sync stays explicit. */
+		data: (): DataApproval => connect(server),
+		/** Request model access independently of any data connection. */
+		intelligence: (): ReturnType<typeof intelligence> => intelligence(server),
+	};
+}
+
+export type Remote = ReturnType<typeof createRemote>;
+
+/** Epicenter Cloud. Use createRemote({ server }) for another origin. */
+export const remote: Remote = createRemote();
 
 export type Account = UnwrapOk<Awaited<ReturnType<typeof connect>>>;
 export type { JsonValue } from '../../core/src/json.js';

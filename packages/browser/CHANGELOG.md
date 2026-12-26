@@ -1,5 +1,11 @@
 # @epicenter/browser
 
+## 0.18.0
+
+Use `remote.data()` and `remote.intelligence()` for independent Cloud approvals.
+`createRemote({ server })` points both methods at another server. Existing
+`connect()` and `intelligence()` calls continue to work.
+
 ## 0.17.0
 
 Breaking change. Network calls never open approval windows. On

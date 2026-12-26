@@ -1,11 +1,14 @@
 // Compile this consumer against the public SDK. Never open an approval window in a type check.
 import {
 	connect,
+	createRemote,
 	field,
 	intelligence,
 	local,
 	materialize,
 	pull,
+	type Remote,
+	remote,
 	// @ts-expect-error Open by name offline. A saved account ID is unnecessary.
 	resume as _resume,
 	sync,
@@ -19,6 +22,15 @@ import { type Result, unwrap } from 'wellcrafted/result';
 function checked<R extends Result<unknown, { message: string }>>(result: R) {
 	if (result.error) throw Error(result.error.message);
 	return result.data as Extract<R, { error: null }>['data'];
+}
+
+export function chooseServer(server?: string): Remote {
+	const home = server ? createRemote({ server }) : remote;
+	const data: () => ReturnType<typeof connect> = home.data;
+	const model: () => ReturnType<typeof intelligence> = home.intelligence;
+	// @ts-expect-error Configuration alone grants no data access.
+	home.records('cards');
+	return { data, intelligence: model };
 }
 
 export async function phrasebook() {
