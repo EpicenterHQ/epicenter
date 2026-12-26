@@ -124,7 +124,8 @@ async function approve(
 function issuerOrigin(issuer: string) {
 	if (typeof issuer !== 'string') return;
 	const url = URL.parse(issuer);
-	if (!url || url.username || url.password || url.href !== url.origin + '/') return;
+	if (!url || url.username || url.password || url.href !== url.origin + '/')
+		return;
 	const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
 	if (url.protocol === 'https:' || (local && url.protocol === 'http:'))
 		return url.origin;
@@ -217,10 +218,7 @@ async function connectAccess<T>(
 	return Ok(connection);
 }
 
-function model(
-	send: Send,
-	info: NonNullable<Grant['intelligence']>,
-): Model {
+function model(send: Send, info: NonNullable<Grant['intelligence']>): Model {
 	async function request(op: string, init: RequestInit) {
 		try {
 			const response = await send(op, { method: 'POST', ...init });
