@@ -4,7 +4,7 @@ import { Ok, type Result } from 'wellcrafted/result';
 import { modelErrors, modelMethods, type Reply } from './model.js';
 import { ConnectionRequired } from './transport.js';
 
-const cloud = 'https://auth.epicenter.so';
+export const cloud = 'https://auth.epicenter.so';
 const accessErrors = defineErrors({
 	InvalidIssuer: () => ({ message: 'Invalid access request.' }),
 	PopupBlocked: () => ({ message: 'Allow the sign-in window to connect.' }),
@@ -48,7 +48,7 @@ type Grant = {
 		audio: boolean;
 	};
 };
-export type Intelligence = ReturnType<typeof modelMethods> & {
+type Model = ReturnType<typeof modelMethods> & {
 	provider: string;
 	dailyLimit: number;
 	transcribe?: (audio: ArrayBuffer, language?: string) => Reply<string>;
@@ -123,7 +123,11 @@ async function approve(
 
 function issuerOrigin(issuer: string) {
 	if (typeof issuer !== 'string') return;
-	return URL.parse(issuer)?.origin;
+	const url = URL.parse(issuer);
+	if (!url || url.username || url.password || url.href !== url.origin + '/') return;
+	const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+	if (url.protocol === 'https:' || (local && url.protocol === 'http:'))
+		return url.origin;
 }
 
 export function connectWith<T>(handles: Open<T>, issuer = cloud) {
@@ -216,7 +220,7 @@ async function connectAccess<T>(
 function model(
 	send: Send,
 	info: NonNullable<Grant['intelligence']>,
-): Intelligence {
+): Model {
 	async function request(op: string, init: RequestInit) {
 		try {
 			const response = await send(op, { method: 'POST', ...init });

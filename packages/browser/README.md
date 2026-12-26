@@ -394,6 +394,10 @@ from that list. The two stores can share a name and remain independent.
 
 Use `remote` for Epicenter Cloud or configure another compatible server once.
 Creating a remote opens no window and transfers no data.
+Pass an HTTPS origin, for example `https://home.example`. Local development
+also accepts HTTP on localhost, 127.0.0.1 or [::1]. Omit credentials, paths,
+queries and fragments. An invalid server returns `InvalidIssuer` when you
+request access. Missing configuration never selects Cloud through this factory.
 
 ```ts
 import { createRemote, remote, type Remote } from '@epicenter/browser'
@@ -413,6 +417,9 @@ await connectJournal(home)
 Call `await home.intelligence()` from a separate button click for model access.
 Each returns the same Result as the corresponding standalone SDK function.
 The methods share a server address. Each approval can select its own account.
+The successful handles are `Account` and `Intelligence`. Both expose `id`,
+`reconnect()` and `disconnect()`. A helper that only generates text can
+accept `Pick<Intelligence, 'text'>`.
 Use `sync` or `pull` explicitly after checking the data Result.
 
 ## Connect an account

@@ -3,8 +3,14 @@
 ## 0.18.0
 
 Use `remote.data()` and `remote.intelligence()` for independent Cloud approvals.
-`createRemote({ server })` points both methods at another server. Existing
-`connect()` and `intelligence()` calls continue to work.
+`createRemote({ server })` points both methods at another server.
+Use `remote` for the default server. Custom servers must be HTTPS origins
+or local HTTP origins. This also applies to `connect(server)` and
+`intelligence(server)`.
+
+Breaking type change. `Intelligence` now includes the approved handle's
+`id`, `reconnect()` and `disconnect()`. Use `Pick<Intelligence, 'text'>`
+for a component that only needs text generation.
 
 ## 0.17.0
 

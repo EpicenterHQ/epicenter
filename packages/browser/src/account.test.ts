@@ -150,6 +150,15 @@ test('remote methods keep their server when passed to a button handler', async (
 			},
 		} as unknown as Window & typeof globalThis;
 		const { data, intelligence } = createRemote({ server: 'https://home.example' });
+		for (const server of [
+			undefined, '', 'invalid', 'file:///journal', 'http://home.example',
+			'https://home.example/subpath', 'https://home.example/?account=1',
+			'https://home.example/#account', 'https://user@home.example',
+		]) {
+			const invalid = createRemote({ server: server as string });
+			expect((await invalid.data()).error?.name).toBe('InvalidIssuer');
+			expect((await invalid.intelligence()).error?.name).toBe('InvalidIssuer');
+		}
 		expect(opened).toEqual([]);
 		for (const request of [data, remote.intelligence, intelligence, remote.data]) {
 			expect((await request()).error?.name).toBe('PopupBlocked');
@@ -161,6 +170,7 @@ test('remote methods keep their server when passed to a button handler', async (
 			'https://auth.epicenter.so/connect',
 		]);
 	} finally {
-		globalThis.window = original;
+		if (original === undefined) Reflect.deleteProperty(globalThis, 'window');
+		else globalThis.window = original;
 	}
 });

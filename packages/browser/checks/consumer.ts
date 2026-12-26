@@ -3,6 +3,7 @@ import {
 	connect,
 	createRemote,
 	field,
+	type Intelligence,
 	intelligence,
 	local,
 	materialize,
@@ -25,6 +26,10 @@ function checked<R extends Result<unknown, { message: string }>>(result: R) {
 }
 
 export function chooseServer(server?: string): Remote {
+	// @ts-expect-error Use remote for the default server.
+	createRemote();
+	// @ts-expect-error A missing setting must never select Cloud.
+	createRemote({ server });
 	const home = server ? createRemote({ server }) : remote;
 	const data: () => ReturnType<typeof connect> = home.data;
 	const model: () => ReturnType<typeof intelligence> = home.intelligence;
@@ -142,7 +147,12 @@ export async function phrasebook() {
 	// @ts-expect-error Connections own their credential lifetime.
 	void library.expires;
 
-	const ai = checked(await intelligence());
+	const ai: Intelligence = checked(await remote.intelligence());
+	ai.id.toUpperCase();
+	const renewedModel: Intelligence = checked(await ai.reconnect());
+	// @ts-expect-error A reconnected model still has no data access.
+	renewedModel.records('cards');
+	renewedModel.disconnect();
 	// @ts-expect-error A translation component cannot access the library.
 	ai.records('cards');
 	const question = {

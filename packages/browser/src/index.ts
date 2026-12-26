@@ -1,6 +1,6 @@
 import type { UnwrapOk } from 'wellcrafted/result';
 
-import { connectWith, intelligence } from './account.js';
+import { cloud, connectWith, intelligence } from './account.js';
 import { handles } from './cloud-client.js';
 
 export { field, type Fields } from '../../core/src/field.js';
@@ -12,7 +12,7 @@ export {
 	read,
 	stringify,
 } from '../../core/src/markdown-api.js';
-export { type Intelligence, intelligence } from './account.js';
+export { intelligence };
 export type { DocumentHandle, DocumentReference, SaveState } from './local.js';
 export { local } from './local.js';
 export {
@@ -32,7 +32,9 @@ export function connect(issuer?: string): DataApproval {
 }
 
 /** Choose a server without opening a popup or starting a session. */
-export function createRemote({ server }: { server?: string } = {}) {
+export function createRemote(options: { server: string }) {
+	// Missing JavaScript configuration must never trigger the standalone Cloud default.
+	const server = options?.server ?? '';
 	return {
 		/** Request data access from a user gesture. Sync stays explicit. */
 		data: (): DataApproval => connect(server),
@@ -44,9 +46,10 @@ export function createRemote({ server }: { server?: string } = {}) {
 export type Remote = ReturnType<typeof createRemote>;
 
 /** Epicenter Cloud. Use createRemote({ server }) for another origin. */
-export const remote: Remote = createRemote();
+export const remote: Remote = createRemote({ server: cloud });
 
 export type Account = UnwrapOk<Awaited<ReturnType<typeof connect>>>;
+export type Intelligence = UnwrapOk<Awaited<ReturnType<typeof intelligence>>>;
 export type { JsonValue } from '../../core/src/json.js';
 export type {
 	Collection as Records,
