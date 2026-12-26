@@ -53,6 +53,9 @@ epicenter serve                    run all apps and declared schedules on loopba
 epicenter serve restart            ask the running serve to check its code and restart
 epicenter serve check              validate the program without running jobs
 epicenter build [<app>]            build every app's UI, or one app's, with Vite
+epicenter login --owner             read all synchronized app data for one hour
+epicenter --account <id> --owner [--json] [apps | collections <app> | records <app> <collection> [cursor] | record <app> <collection> <key> | document <app> <name>]
+epicenter logout --account <id> --owner
 epicenter login --origin <origin> [--access read|edit]
   Request one hour of access to this site. Defaults to read.
 epicenter --account <id> --origin <origin> [--json] [<action> [<input>]]
@@ -499,7 +502,14 @@ async function runCommand(words: string[], remote?: string): Promise<Answer> {
 
 /** Run the command and return its exit code, so the entry point lets stdout drain. */
 export async function runCli(argv: string[], host = hosted) {
-	if (argv.includes('--help') || argv.includes('-h'))
+	// Owner record keys and pagination cursors are opaque positional data.
+	const owner = argv[0] === '--account' && argv[2] === '--owner';
+	const action = argv[3] === '--json' ? 4 : 3;
+	const flags =
+		owner && (argv[action] === 'record' || argv[action] === 'records')
+			? argv.slice(0, action + 3)
+			: argv;
+	if (flags.includes('--help') || flags.includes('-h'))
 		return printAnswer(Ok(HELP));
 	if (argv.length === 1 && (argv[0] === '--version' || argv[0] === '-V'))
 		return printAnswer(Ok(`epicenter ${packageJson.version}`));
@@ -507,8 +517,9 @@ export async function runCli(argv: string[], host = hosted) {
 		argv[0] === '--account' ||
 		(['login', 'logout'].includes(argv[0] ?? '') && argv[1]?.startsWith('--'))
 	) {
-		const json = argv[0] === '--account' && argv[4] === '--json';
-		if (json) argv = [...argv.slice(0, 4), ...argv.slice(5)];
+		const pos = owner ? 3 : 4;
+		const json = argv[0] === '--account' && argv[pos] === '--json';
+		if (json) argv = [...argv.slice(0, pos), ...argv.slice(pos + 1)];
 		let answer: Answer = await cloudCommand(argv, host).catch(() =>
 			ActionError.Unreachable({
 				message:

@@ -5,12 +5,22 @@ import { cloudRequest } from '../cloud-http.js';
 import { isPlainObject, parseJson } from '../json.js';
 import { isName } from '../name.js';
 import { writeErr } from './output.js';
+import { ownerCommand, ownerReads, siteReads } from './owner.js';
 
-export const hosted = {
-	origin: 'https://auth.epicenter.so',
-	secrets: Bun.secrets as Pick<typeof Bun.secrets, 'get' | 'set' | 'delete'>,
+// Keep Bun's ambient types out of the public Cloud declarations.
+type Key = { service: string; name: string };
+type Host = {
+	origin: string;
+	secrets: {
+		get(key: Key): Promise<string | null>;
+		set(entry: Key & { value: string }): Promise<void>;
+		delete(key: Key): Promise<boolean>;
+	};
 };
-type Host = typeof hosted;
+export const hosted: Host = {
+	origin: 'https://auth.epicenter.so',
+	secrets: Bun.secrets,
+};
 const client = 'cli';
 const grantType = 'urn:ietf:params:oauth:grant-type:device_code';
 const refuse = (message: string) => ActionError.NotStarted({ message });
@@ -18,7 +28,7 @@ const refuse = (message: string) => ActionError.NotStarted({ message });
 const needsConnection = () =>
 	Err({
 		name: 'NeedsConnection' as const,
-		message: 'Sign in to this account and site again.',
+		message: 'Sign in again for this destination.',
 	});
 const denied = () =>
 	Err({
@@ -51,25 +61,33 @@ async function revoke(origin: string, token: string) {
 }
 
 export type Destination = { account: string; origin: string };
+const ownerScope = 'owner:read';
+const accountId = (value: unknown): value is string =>
+	typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 const grantKey = (issuer: string, { account, origin }: Destination) => ({
 	service: `epicenter-cli:${issuer}:${account}`,
 	name: origin,
 });
 
-async function readGrant(host: Host, destination: Destination) {
-	const { account, origin } = destination;
-	if (
-		typeof account !== 'string' ||
-		!/^[a-f0-9]{32}$/.test(account) ||
-		!isAppOrigin(origin)
-	)
-		return refuse('Specify a full account ID and an exact app origin.');
-	const key = grantKey(host.origin, destination);
+async function readGrant(
+	host: Host,
+	destination: Destination | { account: string; owner: true },
+) {
+	const { account } = destination;
+	const owner = 'owner' in destination;
+	if (!accountId(account)) return refuse('Specify a full account ID.');
+	if (!owner && !isAppOrigin(destination.origin))
+		return refuse('Specify an exact app origin.');
+	const key = grantKey(host.origin, {
+		account,
+		origin: owner ? ownerScope : destination.origin,
+	});
 	const saved = await host.secrets.get(key);
 	if (!saved) return needsConnection();
 	const grant = parseJson(saved);
 	if (
 		!isPlainObject(grant) ||
+		(owner && (grant.account !== account || grant.scope !== ownerScope)) ||
 		typeof grant.token !== 'string' ||
 		!grant.token ||
 		typeof grant.expires !== 'number' ||
@@ -132,6 +150,22 @@ async function discover(origin: string, token: string, app: string) {
 		access: listing.access as 'read' | 'edit',
 		actions: names.map((name) => ({ name })),
 	});
+}
+
+export async function openHostedOwner(host: Host, account: string) {
+	const result = await readGrant(host, { account, owner: true }).catch(() =>
+		refuse('Could not read the system credential store.'),
+	);
+	if (result.error) return Err(result.error);
+	const { token, expires } = result.data;
+	if (expires <= Date.now() / 1000) return needsConnection();
+	return Ok(ownerReads(host.origin, token, expires));
+}
+
+// Unlike a site grant, opening the owner handle only checks the local login.
+async function verifyOwner(host: Host, account: string) {
+	const owner = await openHostedOwner(host, account);
+	return owner.error ? owner : owner.data.apps();
 }
 
 export async function openHostedGrant(
@@ -238,24 +272,39 @@ export async function openHostedGrant(
 		if (!plan) return new Response(null, { status: 400 });
 		return send(plan, signal);
 	}
-	return Ok({ ...verified, call, requestRecords, requestDocumentRemoval });
+	return Ok({
+		...verified,
+		...siteReads((path) =>
+			send({ path, init: { method: 'GET', redirect: 'error' } }),
+		),
+		call,
+		requestRecords,
+		requestDocumentRemoval,
+	});
 }
 
-/** No refresh token. Every grant is bound to one account and app for its lifetime. */
+/** No refresh token. Owner access requires its own explicit approval and keychain entry. */
 async function login(host: Host, args: string[]): Promise<Answer> {
 	const [flag, app, accessFlag, access = 'read'] = args;
+	const owner = flag === '--owner' && args.length === 1;
 	if (
-		flag !== '--origin' ||
-		!app ||
-		!isAppOrigin(app) ||
-		!(args.length === 2 || (args.length === 4 && accessFlag === '--access')) ||
-		!['read', 'edit'].includes(access)
+		!owner &&
+		(flag !== '--origin' ||
+			!app ||
+			!isAppOrigin(app) ||
+			!(
+				args.length === 2 ||
+				(args.length === 4 && accessFlag === '--access')
+			) ||
+			!['read', 'edit'].includes(access))
 	)
 		return refuse(
-			'Usage: epicenter login --origin <origin> [--access read|edit]',
+			'Usage: epicenter login --owner or epicenter login --origin <origin> [--access read|edit]',
 		);
 	const { origin, secrets } = host;
-	const scope = (access === 'read' ? 'data:read:' : 'data:') + app;
+	const scope = owner
+		? ownerScope
+		: (access === 'read' ? 'data:read:' : 'data:') + app;
 	const start = await exchange(origin, 'device_authorization', { scope });
 	if (!start.ok)
 		return refuse(
@@ -301,7 +350,9 @@ async function login(host: Host, args: string[]): Promise<Answer> {
 			!reply.ok ||
 			!isPlainObject(grant) ||
 			typeof grant.access_token !== 'string' ||
-			grant.capability !== (access === 'read' ? 'data:read' : 'data') ||
+			!grant.access_token ||
+			grant.capability !==
+				(owner ? ownerScope : access === 'read' ? 'data:read' : 'data') ||
 			typeof grant.expires_in !== 'number' ||
 			typeof grant.token_type !== 'string' ||
 			grant.token_type.toLowerCase() !== 'bearer' ||
@@ -314,27 +365,60 @@ async function login(host: Host, args: string[]): Promise<Answer> {
 			);
 		const token = grant.access_token;
 		try {
-			const { data: verified, error: verifyError } = await discover(
-				origin,
-				token,
-				app,
-			);
-			if (verifyError !== null || verified.access !== access) throw Error();
-			const { account, expires } = verified;
-			const key = grantKey(origin, { account, origin: app });
+			let account: string, expires: number;
+			if (owner) {
+				if (
+					!accountId(data.account_id) ||
+					data.app !== null ||
+					!Number.isSafeInteger(grant.expires_in) ||
+					grant.expires_in > 3600
+				)
+					throw Error();
+				account = data.account_id;
+				expires = Math.floor(Date.now() / 1000) + grant.expires_in;
+			} else {
+				const verified = await discover(origin, token, app!);
+				if (verified.error || verified.data.access !== access) throw Error();
+				({ account, expires } = verified.data);
+			}
+			const key = grantKey(origin, {
+				account,
+				origin: owner ? ownerScope : app!,
+			});
 			const existing = await secrets.get(key);
 			if (existing && JSON.parse(existing).expires > Date.now() / 1000) {
-				await revoke(origin, token).catch(() => false);
-				return refuse(
-					'Already signed in for this account and site. Log out before replacing access.',
-				);
+				// A remotely revoked login can outlive its server grant locally.
+				// Only replace it on a definitive rejection, never on a network error.
+				const previous = owner
+					? await verifyOwner(host, account)
+					: await openHostedGrant(host, { account, origin: app! });
+				if (previous.error?.name !== 'NeedsConnection') {
+					await revoke(origin, token).catch(() => false);
+					if (previous.error?.name === 'AccessDenied') {
+						const target = owner
+							? '--owner'
+							: `--origin '${app!.replaceAll("'", "'\\''")}'`;
+						return Err({
+							...previous.error,
+							message: `Cloud denied access with the saved login. Review the destination before approving again. To remove the saved login, run\nepicenter logout --account ${account} ${target}`,
+						});
+					}
+					if (previous.error) return Err(previous.error);
+					return refuse(
+						'Already signed in for this destination. Log out before replacing access.',
+					);
+				}
 			}
 			if ((await secrets.get(key)) !== existing) throw Error();
-			await secrets.set({ ...key, value: JSON.stringify({ token, expires }) });
+			await secrets.set({
+				...key,
+				value: JSON.stringify(
+					owner ? { account, scope, token, expires } : { token, expires },
+				),
+			});
 			return Ok({
 				account,
-				origin: app,
-				access,
+				...(owner ? { access: ownerScope } : { origin: app, access }),
 				expiresAt: new Date(expires * 1000).toISOString(),
 			});
 		} catch {
@@ -353,24 +437,29 @@ export async function cloudCommand(
 ): Promise<Answer> {
 	if (argv[0] === 'login') return login(host, argv.slice(1));
 	const logout = argv[0] === 'logout';
-	const [accountFlag, account, originFlag, origin, ...args] = argv.slice(
+	const [accountFlag, account, originFlag, ...args] = argv.slice(
 		logout ? 1 : 0,
 	);
+	const owner = originFlag === '--owner';
+	const origin = owner ? ownerScope : args.shift();
 	if (
 		accountFlag !== '--account' ||
 		!account ||
-		originFlag !== '--origin' ||
+		(!owner && originFlag !== '--origin') ||
 		!origin ||
-		args.length > (logout ? 0 : 2) ||
+		args.length > (logout ? 0 : owner ? 4 : 2) ||
 		(args[0] !== undefined &&
 			(!isName(args[0]) || ['serve', 'build'].includes(args[0])))
 	)
 		return refuse(
-			'Specify --account <id> --origin <origin> and an optional action and JSON object.',
+			'Specify --account <id> followed by --owner or --origin <origin>.',
 		);
 	const destination = { account, origin };
 	if (logout) {
-		const { data: grant, error } = await readGrant(host, destination);
+		const { data: grant, error } = await readGrant(
+			host,
+			owner ? { account, owner: true } : destination,
+		);
 		if (error) return Err(error);
 		const { key, saved, token, expires } = grant;
 		const revoked =
@@ -382,7 +471,16 @@ export async function cloudCommand(
 				message:
 					'Removed local login. Server revocation unconfirmed. The grant may remain valid until expiry.',
 			});
-		return Ok({ ...destination, revoked: true });
+		return Ok(
+			owner
+				? { account, access: ownerScope, revoked: true }
+				: { ...destination, revoked: true },
+		);
+	}
+	if (owner) {
+		const opened = await openHostedOwner(host, account);
+		if (opened.error) return Err(opened.error);
+		return ownerCommand(opened.data, args);
 	}
 	const [action, input = '{}'] = args;
 	const values = parseJson(input);

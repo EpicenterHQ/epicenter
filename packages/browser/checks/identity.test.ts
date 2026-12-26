@@ -144,11 +144,12 @@ for (const engine of [chromium, webkit]) {
 				const ask = async (tab: typeof page) =>
 					tab.evaluate(async (issuer) => {
 						const url = '/client.js';
-						const { local, connect } = await import(url);
+						const { local, createRemote } = await import(url);
 						const { data: tasks, error } = await local.document('tasks').open();
 						if (error && error.name !== 'DocumentBusy')
 							throw Error(error.message);
-						const account = (await connect(issuer)).data;
+						const account = (await createRemote({ server: issuer }).data())
+							.data;
 						Object.assign(window, { account, tasks });
 						return account.id;
 					}, issuer);
@@ -211,9 +212,12 @@ for (const engine of [chromium, webkit]) {
 				expect(
 					await page.evaluate(async (issuer) => {
 						const url = '/client.js';
-						const { local, connect, pull } = await import(url);
+						const { local, createRemote, pull } = await import(url);
 						const tasks = (await local.document('tasks').open()).data;
-						const { error } = await pull(tasks, (await connect(issuer)).data);
+						const { error } = await pull(
+							tasks,
+							(await createRemote({ server: issuer }).data()).data,
+						);
 						if (error) throw Error(error.message);
 						return tasks.map('tasks').get('one');
 					}, issuer),
@@ -247,10 +251,13 @@ for (const engine of [chromium, webkit]) {
 				expect(
 					await page.evaluate(async (issuer) => {
 						const url = '/client.js';
-						const { local, connect, pull } = await import(url);
+						const { local, createRemote, pull } = await import(url);
 						const tasks = (await local.document('tasks').open()).data;
 						const before = tasks.map('tasks').entries();
-						const { error } = await pull(tasks, (await connect(issuer)).data);
+						const { error } = await pull(
+							tasks,
+							(await createRemote({ server: issuer }).data()).data,
+						);
 						if (error) throw Error(error.message);
 						return [before, tasks.map('tasks').get('one')];
 					}, issuer),

@@ -1,5 +1,11 @@
 # @epicenter/bun
 
+## 0.10.1
+
+Keep document page types independent of internal Browser declarations.
+Existing injected transports need no new read methods. Pin Core 0.12.1
+and Browser 0.19.0.
+
 ## 0.10.0
 
 Breaking change. Handle `NeedsConnection` for missing, expired or revoked

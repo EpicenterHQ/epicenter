@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 
+import { unwrap } from 'wellcrafted/result';
+
 import { cloudCommand, openHostedGrant } from './cloud.js';
 
 test('invalid hosted targets never read credentials or run commands', async () => {
@@ -82,6 +84,26 @@ function fixture() {
 				return Response.redirect(new URL('/wrong', request.url).href, 307);
 			if (url === '/v1/grant') return Response.json(listing);
 			if (mode === 'cut') return new Response('');
+			if (url === '/v1/collections')
+				return Response.json({
+					app: 'site:site_tasks',
+					collections: [{ collection: 'notes', kind: 'records' }],
+				});
+			const row = { key: '水', source: 'water' };
+			if (
+				url === '/v1/records/notes' &&
+				new URL(request.url).search === '?cursor=a%20%26%20b'
+			)
+				return Response.json({ records: [row], nextCursor: null });
+			if (request.method === 'GET' && url.startsWith('/v1/records/notes/'))
+				return Response.json(row);
+			if (url === '/v1/documents/board' && request.method === 'GET')
+				return Response.json({
+					name: 'board',
+					generation: 2,
+					format: 'yjs',
+					state: 'AAA=',
+				});
 			if (url === '/v1/documents/board' && request.method === 'DELETE')
 				return Response.json({ deleted: true, generation: 2 });
 			return Response.json(
@@ -391,6 +413,53 @@ test('an open grant stops expired calls locally across all three transport paths
 		expect(f.calls).toHaveLength(1);
 	} finally {
 		Date.now = now;
+		await f.close();
+	}
+});
+
+test('typed site reads stay on the verified grant and need no library identifier', async () => {
+	const f = fixture();
+	try {
+		f.listing.access = 'read';
+		const opened = await openHostedGrant(f.host, options);
+		if (opened.error) throw opened.error;
+		const site = opened.data;
+		f.saved.token = 'different';
+		expect('apps' in site).toBe(false);
+		expect((await site.collections()).data).toEqual([
+			{ collection: 'notes', kind: 'records' },
+		]);
+		const row = { key: '水', source: 'water' };
+		expect((await site.records('notes', 'a & b')).data).toEqual({
+			records: [row],
+			nextCursor: null,
+		});
+		expect((await site.record('notes', '水')).data).toEqual(row);
+		expect(unwrap(await site.document('board')).generation).toBe(2);
+		expect(f.calls.map((c) => c.url)).toEqual([
+			'/v1/grant',
+			'/v1/collections',
+			'/v1/records/notes',
+			'/v1/records/notes/%E6%B0%B4',
+			'/v1/documents/board',
+		]);
+		expect(f.calls.every((c) => c.authorization === 'Bearer original')).toBe(
+			true,
+		);
+		expect((await site.document('../other')).error?.name).toBe('NotStarted');
+		expect((await site.records('notes', '..')).error?.name).toBe('NotStarted');
+		expect(f.calls).toHaveLength(5);
+		expect((await site.record('notes', 'mismatch')).error?.name).toBe(
+			'Unreachable',
+		);
+		f.setMode('redirect');
+		expect((await site.collections()).error?.name).toBe('Unreachable');
+		expect(f.calls.some((c) => c.url === '/wrong')).toBe(false);
+		f.setMode('denied');
+		expect((await site.document('board')).error?.name).toBe('AccessDenied');
+		f.setMode('revoked');
+		expect((await site.document('board')).error?.name).toBe('NeedsConnection');
+	} finally {
 		await f.close();
 	}
 });

@@ -1,10 +1,12 @@
 // Compile this consumer against the public SDK. Never open an approval window in a type check.
 import {
-	connect,
+	// @ts-expect-error Approval methods belong to a remote.
+	connect as _connect,
 	createRemote,
 	field,
 	type Intelligence,
-	intelligence,
+	// @ts-expect-error Approval methods belong to a remote.
+	intelligence as _intelligence,
 	local,
 	materialize,
 	pull,
@@ -31,15 +33,15 @@ export function chooseServer(server?: string): Remote {
 	// @ts-expect-error A missing setting must never select Cloud.
 	createRemote({ server });
 	const home = server ? createRemote({ server }) : remote;
-	const data: () => ReturnType<typeof connect> = home.data;
-	const model: () => ReturnType<typeof intelligence> = home.intelligence;
+	const data: Remote['data'] = home.data;
+	const model: Remote['intelligence'] = home.intelligence;
 	// @ts-expect-error Configuration alone grants no data access.
 	home.records('cards');
 	return { data, intelligence: model };
 }
 
 export async function phrasebook() {
-	const library = checked(await connect());
+	const library = checked(await remote.data());
 	// @ts-expect-error Markdown is an export format only.
 	local.markdown('words');
 	const reference = local.document('words');
@@ -173,7 +175,7 @@ export async function phrasebook() {
 	await ai.transcribe(new ArrayBuffer(6400));
 	await checked(await ai.reconnect()).text(question);
 
-	const standalone = checked(await intelligence());
+	const standalone = checked(await remote.intelligence());
 	// @ts-expect-error An intelligence-only app has no documents.
 	standalone.document('words');
 	const renewed = checked(await library.reconnect());
@@ -189,7 +191,7 @@ export async function phrasebook() {
 	renewed.openImaginaryCollection();
 	new URL(library.accountURL);
 	// @ts-expect-error Ask for a model through the named method.
-	checked(await connect({ access: 'intelligence' }));
+	checked(await remote.data({ access: 'intelligence' }));
 	// @ts-expect-error Renewal never changes permissions.
 	checked(await library.reconnect({ access: 'intelligence' }));
 }
@@ -218,7 +220,7 @@ export async function exchangeOnce() {
 			error: null,
 		};
 	};
-	const account = checked(await connect());
+	const account = checked(await remote.data());
 	// @ts-expect-error The first argument must be an editable local document.
 	await sync(account, exchange);
 	await sync(doc, exchange);
@@ -254,7 +256,7 @@ export async function drawing() {
 	shapes.set('time', new Date());
 	unwrap(shapes.delete('circle'));
 	unwrap(await board.whenSaved());
-	unwrap(await sync(drawing, checked(await connect())));
+	unwrap(await sync(drawing, checked(await remote.data())));
 	// @ts-expect-error The application decides how to interpret the state.
 	board.entries();
 	return shapes.entries();

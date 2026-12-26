@@ -17,7 +17,12 @@ import {
 } from '@epicenter/browser/internal/document';
 import { openGrant } from '@epicenter/core/cloud';
 import * as Y from '@y/y';
-import { Ok } from 'wellcrafted/result';
+import {
+	Ok,
+	type Result,
+	type UnwrapErr,
+	type UnwrapOk,
+} from 'wellcrafted/result';
 
 const denied = () =>
 	cloudErrors.AccessDenied('Check your account, origin and permission.');
@@ -49,9 +54,17 @@ function mapFailure(error: { name: string; message: string }, push = false) {
 }
 
 export type Destination = Parameters<typeof openGrant>[0];
+// Injected hosts need only the verified transport used by the Bun adapter.
+type Opened = Awaited<ReturnType<typeof openGrant>>;
+type Transport = Pick<
+	UnwrapOk<Opened>,
+	'app' | 'access' | 'call' | 'requestRecords' | 'requestDocumentRemoval'
+>;
 export async function connectWith(
 	destination: Destination,
-	authorize: typeof openGrant,
+	authorize: (
+		destination: Destination,
+	) => Promise<Result<Transport, UnwrapErr<Opened>>>,
 ) {
 	const { data: grant, error } = await authorize(destination);
 	if (error) return mapFailure(error);
@@ -141,7 +154,9 @@ export async function connectWith(
 				if (error) return mapFailure(error);
 				if (!isPage(data))
 					return cloudErrors.ReadFailed('Invalid document page.');
-				return Ok(data);
+				// Infer the public page shape without pulling the internal browser
+				// module and its Yjs declarations into every Bun consumer.
+				return Ok({ ...data });
 			},
 			async documents() {
 				if (signal.aborted) return cloudErrors.Aborted();

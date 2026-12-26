@@ -5,6 +5,13 @@ an Epicenter change something to keep working raises the middle number; those
 changes are listed first, under **Changes you must make**. Each version is
 tagged `@epicenter/core@<version>` at the commit it was packed from.
 
+## 0.12.1
+
+Read a single site's collections, records and documents with `openGrant`.
+Use `epicenter login --owner` and `openOwner` for temporary read-only access
+across apps. A new approval can replace a revoked login. Existing handles
+keep their original credential.
+
 ## 0.12.0 (2026-12-24)
 
 **Changes you must make**
