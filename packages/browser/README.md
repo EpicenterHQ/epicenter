@@ -414,9 +414,8 @@ async function connectJournal(source: Remote = remote) {
 await connectJournal(home)
 ```
 
-Call `await home.intelligence()` from a separate button click for model access.
-Each returns the same Result as the corresponding standalone SDK function.
-The methods share a server address. Each approval can select its own account.
+Use `home.connect` to request either permission or both on that server.
+Separate approvals can select different accounts.
 The successful handles are `Account` and `Intelligence`. Both expose `id`,
 `reconnect()` and `disconnect()`. A helper that only generates text can
 accept `Pick<Intelligence, 'text'>`.
@@ -424,8 +423,25 @@ Use `sync` or `pull` explicitly after checking the data Result.
 
 ## Connect an account
 
-Call `remote.data()` from a button click on HTTPS or localhost. The popup asks for
-data access. Ask for intelligence separately. Use `account.reconnect()` to
+Call `remote.connect` on a button click on HTTPS or localhost. Omitted
+permissions are off. Request at least one permission. Invalid requests
+return an `InvalidRequest` error before opening a window.
+
+```ts
+const result = await remote.connect({ data: true, intelligence: true })
+if (result.error) return result.error.message
+const { data: account, intelligence: model } = result.data
+```
+
+Combined requests require a server that supports both permissions in one
+approval. Success returns both handles for the same app identity. A failed
+request returns neither. If the app works without Intelligence, offer a
+separate button calling `remote.connect({ data: true })`. Never retry with
+different permissions automatically. Connecting transfers no app data
+and makes no model requests.
+
+The existing `remote.data()` and `remote.intelligence()` methods still
+return their individual handles directly inside the Result. Use `account.reconnect()` to
 renew access for the same account and `remote.data()` after reload or to switch
 accounts. The connection's `accountURL` links to the trusted account page.
 

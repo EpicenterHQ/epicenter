@@ -1,5 +1,11 @@
 # @epicenter/bun
 
+## 0.10.2
+
+Pin Browser 0.20.0 so apps using that version and Bun share one document
+registry. Mixing Browser versions can make sync reject a local SQLite
+document. Core stays at 0.12.1.
+
 ## 0.10.1
 
 Keep document page types independent of internal Browser declarations.
