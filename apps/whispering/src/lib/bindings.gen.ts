@@ -714,7 +714,7 @@ export type TextFile =
 "cleanup.md";
 
 /**  What transcribes a recording: a model on this computer, or a server. */
-export type Transcriber = { kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string };
+export type Transcriber = { kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string } | { kind: "fonadalabs" };
 
 /**
  *  A window acts on the recording it displays. Only the CLI and global

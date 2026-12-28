@@ -35,6 +35,7 @@ mod epicenter;
 mod files;
 mod home_dictionary;
 mod keys;
+mod fonadalabs;
 mod local;
 mod logs;
 mod media;

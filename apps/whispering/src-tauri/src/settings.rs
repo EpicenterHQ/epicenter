@@ -161,6 +161,7 @@ pub enum Provider {
 pub enum Transcriber {
     Local { model: String },
     Server { base_url: String, model: String },
+    Fonadalabs,
 }
 
 /// Some settings and the value each is to have, by key. It stays JSON until
@@ -189,6 +190,8 @@ impl Settings {
     /// The settings `held` names. Each key is checked on its own: one this
     /// struct can hold is taken, and any other is left at its default.
     fn of(held: &Map<String, Value>) -> Self {
+        let mut held = held.clone();
+        migrate_fonadalabs(&mut held);
         let defaults = defaults();
         let mut read = defaults.clone();
         // A hand-written file can name a language without choosing a model.
@@ -207,7 +210,7 @@ impl Settings {
         {
             read.insert("cleanup.provider".into(), "server".into());
         }
-        for (key, value) in held {
+        for (key, value) in &held {
             if fits(&defaults, key, value) {
                 read.insert(key.clone(), value.clone());
             }
@@ -220,6 +223,7 @@ impl Settings {
     /// is no setting, or a value its setting cannot hold, changes nothing.
     pub fn update(data: &Path, change: Map<String, Value>) -> Result<Self, String> {
         let mut held = held(data)?;
+        migrate_fonadalabs(&mut held);
         let defaults = defaults();
         for (key, value) in change {
             if !defaults.contains_key(&key) {
@@ -255,12 +259,31 @@ impl Settings {
                 let model = filled(&self.transcription_local_model)?;
                 Some(Transcriber::Local { model })
             }
-            Provider::Server => Some(Transcriber::Server {
-                base_url: filled(&self.transcription_server_base_url)?,
-                model: filled(&self.transcription_server_model)?,
-            }),
+            Provider::Server => {
+                let base_url = filled(&self.transcription_server_base_url)?;
+                if base_url.trim_end_matches('/') == crate::fonadalabs::ENDPOINT {
+                    return Some(Transcriber::Fonadalabs);
+                }
+                Some(Transcriber::Server {
+                    base_url,
+                    model: filled(&self.transcription_server_model)?,
+                })
+            }
         }
     }
+}
+
+/// Move settings saved by the earlier development build to the server preset.
+fn migrate_fonadalabs(held: &mut Map<String, Value>) {
+    if held.get("transcription.provider").and_then(Value::as_str) != Some("fonadalabs") {
+        return;
+    }
+    held.insert("transcription.provider".into(), "server".into());
+    held.insert(
+        "transcription.server.baseUrl".into(),
+        crate::fonadalabs::ENDPOINT.into(),
+    );
+    held.insert("transcription.server.model".into(), "kapture_v3_1".into());
 }
 
 /// Every key at its default, as the file would hold it.
@@ -722,5 +745,41 @@ mod tests {
         ] {
             assert_eq!(unfilled.transcriber(), None);
         }
+    }
+
+    #[test]
+    fn fonadalabs_preset_uses_native_asr_without_changing_other_servers() {
+        let settings = Settings {
+            transcription_provider: Provider::Server,
+            transcription_server_base_url: crate::fonadalabs::ENDPOINT.into(),
+            transcription_server_model: "kapture_v3_1".into(),
+            ..Settings::default()
+        };
+        assert_eq!(settings.transcriber(), Some(Transcriber::Fonadalabs));
+        assert_eq!(
+            Settings {
+                transcription_server_base_url: "https://api.openai.com/v1".into(),
+                ..settings
+            }
+            .transcriber(),
+            Some(Transcriber::Server {
+                base_url: "https://api.openai.com/v1".into(),
+                model: "kapture_v3_1".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn old_fonadalabs_choice_moves_to_the_server_preset() {
+        let dir = folder(r#"{"transcription.provider":"fonadalabs"}"#);
+        let loaded = Settings::read(dir.path()).unwrap();
+        assert_eq!(loaded.transcription_provider, Provider::Server);
+        assert_eq!(loaded.transcriber(), Some(Transcriber::Fonadalabs));
+
+        Settings::update(dir.path(), change(json!({ "output.sounds": true }))).unwrap();
+        let saved: Value =
+            serde_json::from_slice(&std::fs::read(dir.path().join(FILE)).unwrap()).unwrap();
+        assert_eq!(saved["transcription.provider"], "server");
+        assert_eq!(saved["transcription.server.baseUrl"], crate::fonadalabs::ENDPOINT);
     }
 }

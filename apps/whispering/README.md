@@ -6,6 +6,14 @@ You can dictate offline after downloading a local model. You can also
 choose a transcription server and optionally have a chat model clean up
 the text.
 
+To use FonadaLabs Kapture, choose **Settings → Dictation → Custom server**, click
+the **FonadaLabs** preset, save your API key and server settings, then choose
+the language you speak. Whispering sends the completed
+recording to FonadaLabs after you stop. It converts the recording to 16 kHz
+mono WAV and submits at most 60 seconds per request to the v3 ASR endpoint.
+The API key stays in the device's credential store. This provider does not
+show partial words while you are speaking.
+
 Whispering needs no account. Search your recordings in **History**.
 To see the files on this computer, choose **Open folder** and open
 `recordings/`. Each transcript is a Markdown file next to its audio.

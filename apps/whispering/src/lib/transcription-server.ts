@@ -15,8 +15,15 @@ export const PRESETS: { label: string; baseUrl: string; model?: string }[] = [
 		baseUrl: 'https://api.groq.com/openai/v1',
 		model: 'whisper-large-v3-turbo',
 	},
+	{
+		label: 'FonadaLabs',
+		baseUrl: 'https://api.fonada.ai/v3/asr/transcribe',
+		model: 'kapture_v3_1',
+	},
 	{ label: 'Local server', baseUrl: 'http://localhost:8000/v1' },
 ];
+
+export const FONADALABS_URL = 'https://api.fonada.ai/v3/asr/transcribe';
 
 /** The origin of `baseUrl` (`https://api.openai.com`), or undefined when it is not a trusted https:// (or loopback http://) address. */
 export function originOf(baseUrl: string): string | undefined {
