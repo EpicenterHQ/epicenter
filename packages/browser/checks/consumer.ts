@@ -56,12 +56,12 @@ export async function permissions(source: Remote) {
 	// @ts-expect-error No library was requested.
 	model.data;
 	// @ts-expect-error At least one permission is required.
-	source.connect({});
+	await source.connect({});
 	// @ts-expect-error Explicitly disabling both is also empty.
-	source.connect({ data: false, intelligence: false });
+	await source.connect({ data: false, intelligence: false });
 	const typo = { data: true, inteligence: true } as const;
 	// @ts-expect-error Unknown permissions must not be silently dropped.
-	source.connect(typo);
+	await source.connect(typo);
 }
 
 export async function phrasebook() {
