@@ -1,5 +1,17 @@
 # @epicenter/browser
 
+## 0.20.0
+
+Use `remote.connect({ data: true, intelligence: true })` to request both
+permissions in one approval. The same method works on `createRemote({ server })`.
+A successful result contains exactly the requested handles. Each permission
+can be revoked independently. If Intelligence is unavailable, the combined
+request grants neither permission. Offer a separate Data-only request.
+
+Existing `remote.data()` and `remote.intelligence()` calls still work. Custom
+servers need combined approval support before apps request both permissions.
+TypeScript implementations of `Remote` must now provide `connect`.
+
 ## 0.19.0
 
 Breaking change. Replace the standalone `connect()` and `intelligence()`

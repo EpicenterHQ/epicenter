@@ -1,6 +1,13 @@
-import type { UnwrapOk } from 'wellcrafted/result';
+import { Err, Ok, type UnwrapOk } from 'wellcrafted/result';
 
-import { cloud, connectWith, intelligence } from './account.js';
+import {
+	type Approval,
+	both,
+	cloud,
+	connectWith,
+	intelligence,
+	type IntelligenceUnavailable,
+} from './account.js';
 import { handles } from './cloud-client.js';
 
 export { field, type Fields } from '../../core/src/field.js';
@@ -26,11 +33,67 @@ export {
 // Preserve the recursive reconnect type in published declarations.
 type DataApproval = ReturnType<typeof connectWith<ReturnType<typeof handles>>>;
 
+type Request =
+	| { data: true; intelligence?: false }
+	| { data?: false; intelligence: true }
+	| { data: true; intelligence: true };
+
+type Connection<R extends Request> = R extends {
+	data: true;
+	intelligence: true;
+}
+	? { data: Account; intelligence: Intelligence }
+	: R extends { data: true }
+		? { data: Account }
+		: { intelligence: Intelligence };
+
+type InvalidRequest = { name: 'InvalidRequest'; message: string };
+type Outcome<R extends Request> = Approval<
+	Connection<R>,
+	| InvalidRequest
+	| (R extends { data: true; intelligence: true }
+			? IntelligenceUnavailable
+			: never)
+>;
+
 /** Choose a server without opening a popup or starting a session. */
 export function createRemote(options: { server: string }) {
 	// Missing JavaScript configuration must never trigger the standalone Cloud default.
 	const server = options?.server ?? '';
+
+	function connect<R extends Request>(
+		request: R & Record<Exclude<keyof R, keyof Request>, never>,
+	): Outcome<R>;
+	async function connect(request: Request): Outcome<Request> {
+		const data =
+			request && Object.hasOwn(request, 'data') ? request.data : false;
+		const ai =
+			request && Object.hasOwn(request, 'intelligence')
+				? request.intelligence
+				: false;
+		if (
+			typeof data !== 'boolean' ||
+			typeof ai !== 'boolean' ||
+			(!data && !ai) ||
+			Object.keys(request).some(
+				(key) => key !== 'data' && key !== 'intelligence',
+			)
+		)
+			return Err({
+				name: 'InvalidRequest',
+				message: 'Request Data, Intelligence, or both.',
+			});
+		if (data && ai) return both(handles, server);
+		if (data) {
+			const result = await connectWith(handles, server);
+			return result.error ? result : Ok({ data: result.data });
+		}
+		const result = await intelligence(server);
+		return result.error ? result : Ok({ intelligence: result.data });
+	}
 	return {
+		/** Request one or both permissions in one popup. Never syncs or runs a model. */
+		connect,
 		/** Request data access from a user gesture. Sync stays explicit. */
 		data: (): DataApproval => connectWith(handles, server),
 		/** Request model access independently of any data connection. */

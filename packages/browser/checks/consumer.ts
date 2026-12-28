@@ -37,7 +37,31 @@ export function chooseServer(server?: string): Remote {
 	const model: Remote['intelligence'] = home.intelligence;
 	// @ts-expect-error Configuration alone grants no data access.
 	home.records('cards');
-	return { data, intelligence: model };
+	return { data, intelligence: model, connect: home.connect };
+}
+
+export async function permissions(source: Remote) {
+	const both = await source.connect({ data: true, intelligence: true });
+	if (both.error) return both.error.message;
+	await both.data.data.documents();
+	both.data.intelligence satisfies Intelligence;
+	const words = checked(await source.connect({ data: true }));
+	await words.data.documents();
+	// @ts-expect-error No model was requested.
+	words.intelligence;
+	const model = checked(
+		await source.connect({ data: false, intelligence: true }),
+	);
+	model.intelligence satisfies Intelligence;
+	// @ts-expect-error No library was requested.
+	model.data;
+	// @ts-expect-error At least one permission is required.
+	await source.connect({});
+	// @ts-expect-error Explicitly disabling both is also empty.
+	await source.connect({ data: false, intelligence: false });
+	const typo = { data: true, inteligence: true } as const;
+	// @ts-expect-error Unknown permissions must not be silently dropped.
+	await source.connect(typo);
 }
 
 export async function phrasebook() {

@@ -18,6 +18,9 @@ test('requests stay quiet, only explicit reconnect restores the original scope',
 	const calls: string[] = [];
 	let id = user;
 	let provider = 'AI';
+	let dailyLimit = 20;
+	let offerId = 'original';
+	let audio = false;
 	let blocked = false;
 
 	let status = 200;
@@ -54,7 +57,7 @@ test('requests stay quiet, only explicit reconnect restores the original scope',
 								expires: now + 1000,
 								intelligence: data
 									? undefined
-									: { provider, dailyLimit: 20, audio: false },
+									: { id: offerId, provider, dailyLimit, audio },
 							}),
 						);
 					},
@@ -94,12 +97,21 @@ test('requests stay quiet, only explicit reconnect restores the original scope',
 		blocked = true;
 		expect((await cloud.reconnect()).error?.name).toBe('PopupBlocked');
 		blocked = false;
+		dailyLimit = 200;
 		id = 'app-' + 'b'.repeat(32);
+		expect((await ai.reconnect()).error?.name).toBe('AccountMismatch');
 		expect((await cloud.reconnect()).error?.name).toBe('AccountMismatch');
 		id = user;
+		offerId = 'changed';
+		expect((await ai.reconnect()).error?.name).toBe('OfferChanged');
+		offerId = 'original';
+		audio = true;
+		expect((await ai.reconnect()).error?.name).toBe('OfferChanged');
+		audio = false;
 		provider = 'Other';
 		expect((await ai.reconnect()).error?.name).toBe('OfferChanged');
 		expect((await ask()).error?.name).toBe('NeedsConnection');
+		expect(ai.dailyLimit).toBe(20);
 		provider = 'AI';
 		const count = prompts.length;
 		const results = await Promise.all([cloud.reconnect(), cloud.reconnect()]);
@@ -109,6 +121,10 @@ test('requests stay quiet, only explicit reconnect restores the original scope',
 		expect((await cloud.read()).status).toBe(200);
 		expect((await ask()).error?.name).toBe('NeedsConnection');
 		expect((await ai.reconnect()).data).toBe(ai);
+		expect(ai.dailyLimit).toBe(200);
+		dailyLimit = 10;
+		expect((await ai.reconnect()).data).toBe(ai);
+		expect(ai.dailyLimit).toBe(10);
 		expect((await ask()).data).toBe('ok');
 
 		status = 403;
@@ -182,6 +198,129 @@ test('remote methods keep their server when passed to a button handler', async (
 			'https://home.example/connect',
 			'https://auth.epicenter.so/connect',
 		]);
+	} finally {
+		if (original === undefined) Reflect.deleteProperty(globalThis, 'window');
+		else globalThis.window = original;
+	}
+});
+
+test('connect rejects invalid requests before opening UI and keeps the configured issuer', async () => {
+	const original = globalThis.window;
+	const opened: string[] = [];
+	try {
+		globalThis.window = {
+			open(url: string) {
+				opened.push(url);
+				return null;
+			},
+		} as unknown as Window & typeof globalThis;
+		for (const input of [
+			null,
+			{},
+			{ data: false, intelligence: false },
+			{ data: 'true' },
+			{ data: true, inteligence: true },
+			Object.create({ data: true }),
+		]) {
+			expect((await remote.connect(input)).error?.name).toBe('InvalidRequest');
+		}
+		const both = { data: true, intelligence: true } as const;
+		expect(
+			(await createRemote({ server: 'bad' }).connect(both)).error?.name,
+		).toBe('InvalidIssuer');
+		const { connect } = createRemote({ server: 'https://home.example' });
+		expect((await connect(both)).error?.name).toBe('PopupBlocked');
+		expect(opened).toEqual(['https://home.example/connect']);
+	} finally {
+		if (original === undefined) Reflect.deleteProperty(globalThis, 'window');
+		else globalThis.window = original;
+	}
+});
+
+test('connect accepts exactly the requested credentials or returns AccessDenied', async () => {
+	const original = globalThis.window;
+	const origin = 'https://home.example';
+	const { connect } = createRemote({ server: origin });
+	const data = {
+		id: 'app-' + 'a'.repeat(32),
+		grantId: 'd',
+		data: true,
+		token: 'one',
+		expires: Date.now() + 60000,
+	};
+	const intelligence = {
+		...data,
+		grantId: 'i',
+		data: false,
+		token: 'two',
+		intelligence: { provider: 'AI', dailyLimit: 20, audio: false },
+	};
+	const both = { data: true, intelligence: true } as const;
+	const events = new EventTarget();
+	const requests: string[] = [];
+	let reply: object = data;
+	try {
+		globalThis.window = Object.assign(events, {
+			open() {
+				const send = (message: unknown) =>
+					events.dispatchEvent(
+						Object.assign(new Event('message'), {
+							origin,
+							source: popup,
+							data: message,
+						}),
+					);
+				const popup = {
+					postMessage({ access }: { access: string }) {
+						requests.push(access);
+						queueMicrotask(() =>
+							send({ type: 'epicenter:connected', ...reply }),
+						);
+					},
+				};
+				queueMicrotask(() => send('epicenter:ready'));
+				return popup;
+			},
+		}) as unknown as Window & typeof globalThis;
+		expect(Object.keys((await connect({ data: true })).data!)).toEqual([
+			'data',
+		]);
+		reply = intelligence;
+		expect(
+			Object.keys((await connect({ intelligence: true, data: false })).data!),
+		).toEqual(['intelligence']);
+		reply = { grants: { data, intelligence } };
+		const result = await connect(both);
+		expect(result.error).toBeNull();
+		expect(Object.keys(result.data!)).toEqual(['data', 'intelligence']);
+		expect(requests).toEqual(['data', 'intelligence', 'both']);
+		expect((await connect({ data: true })).error?.name).toBe('AccessDenied');
+		reply = data;
+		expect((await connect({ intelligence: true })).error?.name).toBe(
+			'AccessDenied',
+		);
+		expect((await connect(both)).error?.name).toBe('AccessDenied');
+		reply = { type: 'epicenter:intelligence-unavailable' };
+		const unavailable = await connect(both);
+		expect(unavailable.error?.name).toBe('IntelligenceUnavailable');
+		expect(unavailable.data).toBeNull();
+		expect(requests.at(-1)).toBe('both');
+		for (const grants of [
+			{ data },
+			{ intelligence },
+			{ data, intelligence, extra: data },
+			{ data: intelligence, intelligence: data },
+			{ data, intelligence: { ...intelligence, token: data.token } },
+			{ data, intelligence: { ...intelligence, grantId: data.grantId } },
+			{ data, intelligence: { ...intelligence, id: 'app-' + 'b'.repeat(32) } },
+			{ data, intelligence: { ...intelligence, expires: 0 } },
+			{ data, intelligence: { ...intelligence, intelligence: {} } },
+		]) {
+			reply = { grants };
+			const denied = await connect(both);
+			expect(denied.error?.name).toBe('AccessDenied');
+			expect(denied.data).toBeNull();
+		}
 	} finally {
 		if (original === undefined) Reflect.deleteProperty(globalThis, 'window');
 		else globalThis.window = original;
