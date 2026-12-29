@@ -1,5 +1,5 @@
 /**
- * The languages a person can say they dictate in, each with the two-letter
+ * The languages a person can say they dictate in, each with the language
  * code a Whisper model and an OpenAI-compatible server take. An empty code
  * leaves the language to be detected, which is right for someone who
  * switches languages and can guess wrong on a recording of a few words.
@@ -7,6 +7,7 @@
 export const LANGUAGES = [
 	{ code: '', name: 'Detect it' },
 	{ code: 'ar', name: 'Arabic' },
+	{ code: 'yue', name: 'Cantonese' },
 	{ code: 'zh', name: 'Chinese' },
 	{ code: 'cs', name: 'Czech' },
 	{ code: 'da', name: 'Danish' },
