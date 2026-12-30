@@ -18,26 +18,36 @@ place by being worth what it costs to understand. A little repetition can cost
 less than a shared piece everyone has to learn. When something keeps going
 wrong, go back up. The trouble may be the shape, or the intent.
 
-Ask what has to survive a change. Often nothing does. Don't keep a handle
-alive while its setting changes; restart with the new setting. Don't build a
-window that switches folders and cleans up after each switch; open a new
-window. Don't update every component that depends on a setting the whole page
-is built on, like the signed-in account; reload the page. Don't migrate a
-SQLite file that only holds a cache; delete it and sync again. Ending one life
-and starting another can delete everything that kept the old one alive. Just
-make sure nothing the person cares about dies with it.
+**Ask what has to survive a change.** Instead of keeping a handle alive
+while its setting changes, restart it with the new setting. If a window
+belongs to one folder, opening another window can eliminate all the work
+of switching folders and cleaning up after each switch. If the whole page
+depends on the signed-in account, reloading it may be simpler than teaching
+every component to switch accounts. Check what would disappear with the
+old page, especially unsaved work.
 
-Ask which promise you could stop making. If the person can do something
-themselves, the software may not have to do it for them. A full data reset is
-simpler when they clear each device than when the app tracks every device to
-clear it. If they have a coding agent, you may not need migration code: keep
-the data plain and easy to repair, and let their agent migrate it. Say plainly
-what that asks of them.
+**Ask which promise you could stop making.** A one-time operation may not
+need a permanent feature. If the data is plain and easy to inspect, an
+agent might migrate it once. If a SQLite file holds only a cache you can
+rebuild from its source, you may not need a migration at all. Say what
+someone would give up if you dropped the promise.
+
+**Look for the simplest system to own.** When you remove a responsibility
+from the software, ask who picks it up and how often. A little more code
+can be worth it if it means nobody has to notice a failed job and rerun it
+every week.
+
+**Imagine changing your mind.** What could you take with you? What could
+you regenerate? What would you have to do all over again? You can have
+another model analyze a collection of videos. You can't recover which
+cuts someone rejected, or why, from the finished video.
 
 ## Rebuild beside the original
 
-Rethinking doesn't authorize rebuilding; propose first, and rebuild when the
-user says to.
+Starting over in thought doesn't require starting over in code. Sometimes
+the right change is to delete three lines. When the design itself needs
+replacing, build beside the original. Rethinking doesn't authorize a
+rebuild; propose it first and wait for the user's go-ahead.
 
 Don't edit the old version into the new one. Make the new one next to it,
 either `writing-new` beside `writing` or `apps/whispering-old` moved aside so
