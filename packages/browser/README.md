@@ -1,15 +1,15 @@
 # @epicenter/browser
 
-Build a browser app with a local document, then ask for Cloud sync or intelligence when the user chooses it. [Try the single-file example](https://sdk.epicenter.so/example) or [read its HTML](https://sdk.epicenter.so/example.txt). Cloud access is currently invite-only.
-
-```sh
-npm install @epicenter/browser
-```
+Open a local document without an account. Connect to a space for remote data,
+ask for Intelligence independently and decide when to synchronize. This
+unpublished generation uses fresh IndexedDB databases named `epicenter:documents:<name>`
+and worker SQLite directories named `epicenter-sqlite-<name>`. It never imports
+or deletes prior layouts.
 
 | When the app needs… | Open | Value |
 | --- | --- | --- |
 | Collaborative rows | `await local.document(name).open()` | Named collections of fields and text |
-| Independent online records | `account.records(name, fields)` | Typed Markdown |
+| Independent online records | `space.records(name, fields)` | Typed Markdown |
 | Many local rows, indexes or SQL | `await local.sqlite(name)` in the [existing worker entry](#query-a-local-sqlite-file) | SQL rows |
 
 ## Collections
@@ -28,7 +28,7 @@ const shapes = board.collection('shapes')
 const id = crypto.randomUUID()
 unwrap(shapes.set(id, { x: 10, y: 12, width: 40, height: 20, fill: 'red' }))
 unwrap(shapes.text(id).insert(0, 'Entrance'))
-unwrap(shapes.update(id, { x: 30 }))
+unwrap(shapes.patch(id, { x: 30 }))
 unwrap(await board.whenSaved())
 const file = unwrap(materialize(board)).get(`floor-plan/shapes/${id}.md`)
 ```
@@ -38,11 +38,11 @@ const file = unwrap(materialize(board)).get(`floor-plan/shapes/${id}.md`)
 | `get(id)` | Detached `{ fields, body }`, or `undefined` |
 | `entries()` | Detached ID and row pairs, with no guaranteed order |
 | `set(id, fields)` | Create a row or replace all its fields, keeping existing text |
-| `update(id, patch)` | Change only supplied fields on an existing row |
+| `patch(id, fields)` | Change only supplied fields on an existing row |
 | `delete(id)` | Remove the row if present |
 | `text(id)` | Bind to an existing row's body with `read()`, `insert(offset, text)` and `replace(expected, next)` |
 
-Use `update` for edits to individual fields. Different fields merge independently.
+Use `patch` for edits to individual fields. Different fields merge independently.
 A nested JSON value changes as a unit. Assign a unique ID at creation. Two
 offline creations with the same ID compete for one row. Use UTF-16 offsets for
 insertion. A text binding expires on row deletion or replacement. Missing rows
@@ -52,10 +52,6 @@ dedicated to one model. The [drawing app](checks/drawing.ts) uses only collectio
 
 `materialize` writes fields into front matter and the caption into the file
 body for ordinary field names. See the export rules below for JSON fallbacks.
-
-**Breaking change.** Use `local.document(name)` for collaborative data.
-The SDK continues to open the same collection databases. Older Markdown
-databases stay untouched and are no longer accessible through this SDK.
 
 ### Plain text editors
 
@@ -99,13 +95,13 @@ async function finish(key: string) {
   if (openError?.name === 'DocumentBusy') return 'Close the other tab and retry.'
   if (openError) throw Error(openError.message)
   await using tasks = handle
-  const { error } = tasks.collection('items').update(key, { done: true })
+  const { error } = tasks.collection('items').patch(key, { done: true })
   if (error) throw Error(error.message)
 }
 ```
 
 The examples stop on unexpected errors at the outermost boundary. In an app, propagate
-the result or handle specific names like `StorageFailed` and `FilenameConflict`.
+the result or handle specific names like `StorageFailed` and `ExportFailed`.
 
 ## References and handles
 
@@ -135,67 +131,86 @@ made before the call. Later edits may still be saving. Read `saveState` and
 subscribe using `onSaveStateChange` for `saved`, `saving` and `failed` (with
 `error`). Only a successful exchange confirms a peer received changes.
 
-## Exchange once
+## Connect, then exchange once
+
+Register the application's public client ID and exact HTTPS callback at
+`<app origin>/callback`. Serve a quiet same-origin page there. Keep the query
+string intact and allow the opener to read the URL. Start each authorization
+from a user gesture so the popup can open.
 
 ```ts
-import { local, remote, sync } from '@epicenter/browser'
+import { cloud, local, pull, sync } from '@epicenter/browser'
+import { unwrap } from 'wellcrafted/result'
 
+const registration = { clientId: 'your-registered-id', server: 'https://issuer.example' }
 const tasks = local.document('tasks')
 
-// Connect on request. Show the account before enabling the Sync button.
-const accountResult = await remote.data()
-if (accountResult.error) throw Error(accountResult.error.message)
-const account = accountResult.data
-async function syncFromButton() {
-  const { error } = await sync(tasks, account)
-  if (error) return error.message
-  return 'Synced'
-}
+// In the Connect button handler
+const space = unwrap(await cloud(registration).space())
+console.log(space.name, space.spaceId)
+
+// Later, in separate handlers
+const syncNow = () => sync(tasks, space)
+const receiveOnly = () => pull(tasks, space)
 ```
 
-Open by name before login. Use 1–63 lowercase ASCII letters, digits and
-hyphens starting with a letter. The same browser profile and site origin
-share the same copy across paths and accounts. Opening it twice in one
-runtime gives each caller a separate handle to the same live data.
-Closing a handle releases its subscriptions. The last handle closes the store.
+A space is a coarse permission boundary. The application may read, change
+and delete information there, including information created by other apps.
+Connection alone exchanges no documents. The browser holds the OAuth access
+token in memory for at most one hour. There is no persistent refresh.
+`space.disconnect()` ends this handle locally. `space.reconnect()` requests
+interactive approval again for the same identity. Retry operations explicitly.
 
-Connecting grants access without transferring a document.
-`sync(tasks, account)` receives missing changes and sends the local difference once. Retry
-after a lost reply. Edits during a push may need another sync.
-Use `pull(tasks, account)` to merge changes without uploading edits.
+`sync` receives changes then sends the local difference once. `pull` merges
+incoming changes without uploading edits. Both send a state vector. The first
+exchange binds the replica durably to its destination before sending that
+vector. A failed network request still leaves the binding in place. A
+different destination returns `DestinationMismatch`. Direct local peers and
+custom exchange functions use a separate unmanaged binding. A copy used
+with either cannot later sync with a space, or vice versa.
 
-**Choose the peer in your app.** A document remembers no account. Both
-operations merge history immediately, including deletions. A later sync
-to another account can forward everything you pulled. Show the destination
-and explain what will be shared before the user starts. On a shared machine,
-use separate browser profiles. Disconnect leaves the local copy readable.
+Use 1–63 lowercase ASCII letters, digits and hyphens starting with a letter
+for document names. Pages sharing a site origin and browser profile share
+a local copy even after disconnect. Use separate browser profiles to isolate
+local access. `local.removeDocument(name)` erases that device copy, including
+unsent edits. Never erase a copy automatically when a connection changes.
 
-For automatic sync, enable it for the chosen connection after a successful
-manual exchange. Stop on disconnect. A fresh connection needs a fresh choice.
-`account.reconnect()` renews only the same account. Avoid overlapping work
-in your scheduler. The SDK takes no cross-tab lock around network calls.
+Check `result.error` on every exchange. Handle `NeedsConnection`, `AccessDenied`,
+`DocumentTooLarge` and `Aborted` before reporting success. Compare inventory
+using `await local.documents()` and `await space.documents()`. Equal names
+alone say nothing about matching content.
 
-Check the Result from `reference.open()`, `remote.data()` and
-`account.reconnect()` before using the handle in `data`. Check writes,
-deletes, inventory, SQLite operations and online Markdown calls too.
-A resolved promise alone does not confirm success. A stale Markdown
-write returns a `Conflict` error with the current text.
+## One approval for both capabilities
 
-Check `result.error` on every `sync` and
-`pull`, including custom transports. Handle `NeedsConnection`, `AccessDenied`,
-`DocumentTooLarge` and `Aborted` as appropriate.
+Configure the application once. The client ID is a public registration identifier.
+It selects the application's allowed callback. No client secret belongs in the browser.
 
-Use `await local.documents()` and `await account.documents()` for separate
-sorted lists of names. Neither opens a document. Local discovery requires
-IndexedDB database enumeration. A local name can exist before its first
-upload. Neither list tells you whether the contents match.
+```ts
+const client = cloud({ clientId: 'your-registered-id' })
 
-For deliberate replica transfers you can pass another local editor or a
-custom exchange function instead of an account. Your app decides which
-histories to combine. An exchange accepts `{ format: 'yjs', stateVector, update? }` and
-`{ signal }` and returns a Result containing `{ stateVector, update }` after
-persistence. Use base64 Yjs V2 updates and base64 state vectors. Always
-exchange deletion information, even when clocks match.
+// Inside a click handler for an app that needs both permissions
+const { space, model } = unwrap(await client.connect())
+```
+
+One approval uses one account, one space and one access token. Each handle
+can be disconnected or reconnected independently. Revoking a permission
+in the account stops that capability. Revoking the token stops both.
+The app decides whether to sync or send a prompt. If Intelligence is
+unavailable, offer a separate space-only action.
+
+## Intelligence
+
+```ts
+// In a separate user gesture, with the same registered client
+const model = unwrap(await cloud(registration).model())
+const example = unwrap(await model.text('Write one short sentence using 你好.'))
+model.disconnect()
+```
+
+This approval spends the user's model allowance. It grants no space access.
+The application chooses what to send. Both capabilities accept an explicit
+`server` origin or default to Epicenter Cloud. Neither authorizes arbitrary
+actions on a personal runtime.
 
 ## Maps and standalone text
 
@@ -288,8 +303,9 @@ UTF-8 hex. Overlong names fail export. Exported files contain content only, with
 
 ## Typed Markdown records
 
-Browser and Bun share this API on a connected account. Pass the same field
-definitions you use with Core's `defineData`. They infer the TypeScript type
+Browser and Bun share this API on a connected space. Independent records
+have their own storage and do not synchronize with document rows. Pass
+optional field definitions to infer the TypeScript type
 and check records on this client, including conflict values. The schema
 stays local. Other writers can still save different fields.
 
@@ -297,7 +313,7 @@ stays local. Other writers can still save different fields.
 import { field } from '@epicenter/browser'
 
 const noteFields = { pinned: field.boolean() }
-const notes = account.records('notes', noteFields)
+const notes = space.records('notes', noteFields)
 const key = 'shopping'
 const opened = await notes.get(key)
 if (opened.error) throw Error(opened.error.message)
@@ -318,7 +334,7 @@ optional fields. Extra metadata survives reads, so spread the original
 fields when editing. Invalid fields give `InvalidRecord` on read or
 `InvalidWrite` before sending a write.
 
-For generic Markdown tools, `account.records('notes')` accepts any valid
+For generic Markdown tools, `space.records('notes')` accepts any valid
 Markdown fields. Here an empty file gives `{ fields: {}, body: '' }`.
 `entries()` returns a Result containing all `[key, markdown]` pairs.
 An invalid record or failed page fails the listing.
@@ -344,7 +360,7 @@ the key again. Replaying an old create could restore a deleted file.
 
 In your dedicated module worker, import the worker entry. The page entry
 above stays small. A browser profile and site origin own the files. No
-Epicenter sign-in or Cloud grant is required. Use HTTPS or localhost.
+Epicenter sign-in or OAuth approval is required. Use HTTPS or localhost.
 
 ```js
 import { local } from '@epicenter/browser/worker'
@@ -389,151 +405,3 @@ also be cleared or evicted. SQLite has no automatic synchronization.
 
 Use `local.document('tasks').open()` for an editable list. Rebuild a SQLite index
 from that list. The two stores can share a name and remain independent.
-
-## Choose a server
-
-Use `remote` for Epicenter Cloud or configure another compatible server once.
-Creating a remote opens no window and transfers no data.
-Pass an HTTPS origin, for example `https://home.example`. Local development
-also accepts HTTP on localhost, 127.0.0.1 or [::1]. Omit credentials, paths,
-queries and fragments. An invalid server returns `InvalidIssuer` when you
-request access. Missing configuration never selects Cloud through this factory.
-
-```ts
-import { createRemote, remote, type Remote } from '@epicenter/browser'
-
-const home = createRemote({ server: 'https://home.example' })
-
-async function connectJournal(source: Remote = remote) {
-  const { data: account, error } = await source.data()
-  if (error) return error.message
-  return account.id
-}
-
-// In the journal's Connect button handler
-await connectJournal(home)
-```
-
-Use `home.connect` to request either permission or both on that server.
-Separate approvals can select different accounts.
-The successful handles are `Account` and `Intelligence`. Both expose `id`,
-`reconnect()` and `disconnect()`. A helper that only generates text can
-accept `Pick<Intelligence, 'text'>`.
-Use `sync` or `pull` explicitly after checking the data Result.
-
-## Connect an account
-
-Call `remote.connect` on a button click on HTTPS or localhost. Omitted
-permissions are off. Request at least one permission. Invalid requests
-return an `InvalidRequest` error before opening a window.
-
-```ts
-const result = await remote.connect({ data: true, intelligence: true })
-if (result.error) return result.error.message
-const { data: account, intelligence: model } = result.data
-```
-
-Combined requests require a server that supports both permissions in one
-approval. Success returns both handles for the same app identity. A failed
-request returns neither. If the app works without Intelligence, offer a
-separate button calling `remote.connect({ data: true })`. Never retry with
-different permissions automatically. Connecting transfers no app data
-and makes no model requests.
-
-The existing `remote.data()` and `remote.intelligence()` methods still
-return their individual handles directly inside the Result. Use `account.reconnect()` to
-renew access for the same account and `remote.data()` after reload or to switch
-accounts. The connection's `accountURL` links to the trusted account page.
-
-Data and Intelligence are independent. Call `remote.intelligence()` on a click to
-connect a model. An HTTPS site can remember either approval on the account.
-Each handle keeps its own credential in memory. Only explicit connection
-calls open windows, including when a credential expires during a long sync.
-
-When an operation returns `NeedsConnection`, pause work and offer a Reconnect
-button. In its click handler call `await account.reconnect()` or
-`await model.reconnect()`. This opens the approval window, which can reuse
-a remembered permission or ask for fresh consent. The handle stays bound
-to the original account and model offer. Check the result before continuing.
-A successful reconnect transfers no data and never replays a write or prompt.
-Show the user what remains to sync and let them retry. A failed multi-step
-sync may already have applied some changes. Treat `AccessDenied` as a
-refusal of that operation. Do not loop on reconnect.
-
-After reload, connect from a user action. Signing out ends access in that
-session. Use `model.disconnect()` when leaving a model connection.
-
-Call `account.disconnect()` to stop this connection. Revoke permissions
-on the account site. Disconnect, expiry and reload leave local edits
-available to anyone using this browser profile. Use separate profiles for
-different people. Clearing site data or browser eviction can erase a copy.
-
-Offer export and ask separately before `await local.removeDocument('tasks')`.
-This closes handles here and removes local history, including
-unsent edits. Another tab holding the lock prevents removal. Check the Result. On `RemovalPending`, close other tabs before
-reopening the document. Other storage
-and Cloud data remain intact. Use `tasks.collection('items').delete(key)` to delete a single record
-and sync that deletion.
-
-`tasks.encodedSize()` measures current local Yjs state in bytes.
-Cloud limits the merged document to 4 MiB. The limit includes retained history and edits from other replicas.
-On `DocumentTooLarge`, keep the local copy. Use `materialize(board)` for readable files. Split the content into smaller documents.
-Deleting visible content may leave history. A refused merge leaves Cloud unchanged.
-
-## Online features
-
-Use `epicenter.records('notes', fields)` for typed online Markdown records.
-Keys are case-sensitive. A leading dot is valid, but path segments `.`, `..`,
-slashes, backslashes, control characters and keys over 240 UTF-8 bytes are refused.
-Use `read`, `change` and `stringify` only for Markdown content. A record collection can share a name with a document. Use `const { data: model, error } = await remote.intelligence()` to connect a model without asking for data. Call `model.text()` or `model.json()` with the prompt. [See the examples](https://sdk.epicenter.so/).
-
-## Check a release
-
-From the repository root, run `bun run --cwd packages/browser release`.
-Pass the absolute archive path to `sh packages/browser/checks/install.sh`.
-It compiles a clean consumer with strict TypeScript in bundler and NodeNext modes.
-Run `bun run --cwd packages/browser check:browser` with Playwright Chromium
-and WebKit installed to verify persistence across reloads. Follow the
-[release checks](https://github.com/EpicenterHQ/epicenter/tree/main/packages/core#releases) with a home that has exercised
-that archive. Browser publishes under `latest` after the same checks as Core and Bun.
-
-## Cloud over HTTP
-
-Generate types from the [OpenAPI contract](https://auth.epicenter.so/openapi.json).
-
-```sh
-bunx openapi-typescript https://auth.epicenter.so/openapi.json -o cloud.d.ts
-```
-
-Send the grant as a bearer token. Use records for independent values.
-A write includes the previous string as `base` (null for creation) and
-the replacement as `next`. A 409 lets you reconcile a concurrent edit.
-Document sync carries base64 Yjs data. Generated HTTP clients handle the
-JSON envelope. Merging changes still requires a compatible Yjs implementation.
-
-Call `await cloud.changes(after, 100)` starting at zero. Check the Result,
-process `data.documents`, then save `data.cursor` per account and space.
-Repeat while `data.hasMore`. Each document appears at its latest revision,
-including deleted documents. An index document can hold child names so you
-open only the children you need. Each child syncs independently.
-
-With edit access, `await cloud.removeDocument(name)` resets the Cloud copy
-for this app and account. Confirm the destination before calling it. Every
-device keeps its local copy. The request applies to the current document
-under that name, even if another device just edited it.
-
-```ts
-const result = await cloud.removeDocument('board')
-if (result.error) throw Error(result.error.message)
-const { deleted, generation } = result.data
-```
-
-`deleted` is true when the server cleared stored content and advanced the
-generation. An absent document returns false and its current generation.
-If the reply is lost, check Cloud changes before retrying. A blind retry
-could remove a newly created document with the same name.
-
-After deletion, keep the old local copy separate. To reuse the name, open a
-fresh local replica and pass `atGeneration(cloud, name, generation)` as the
-peer to `sync`, using the generation reported by the server. Never retry
-old edits automatically against the new generation.

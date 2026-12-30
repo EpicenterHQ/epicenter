@@ -42,7 +42,20 @@ const jsonErrors = defineErrors({
 export type Reply<T> = Promise<Result<T, InferErrors<typeof modelErrors>>>;
 
 /** Each provider supplies one call that returns only completed text. */
-export function modelMethods(text: (question: Question) => Reply<string>) {
+export function modelMethods(send: (question: Question) => Reply<string>) {
+	function text(prompt: string): Reply<string>;
+	function text(question: Question): Reply<string>;
+	function text(input: string | Question) {
+		return send(
+			typeof input === 'string'
+				? {
+						instructions: '',
+						messages: [{ role: 'user', content: input }],
+						signal: AbortSignal.timeout(65000),
+					}
+				: input,
+		);
+	}
 	/** Check the complete answer against the same TypeBox object that infers its type. */
 	async function json<S extends TObject>(question: Question & { schema: S }) {
 		const answer = await text(question);

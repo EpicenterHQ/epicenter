@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
 	lstat,
 	open,
+	readdir,
 	readFile,
 	rename,
 	stat as inspect,
@@ -10,6 +11,7 @@ import {
 import { basename, dirname, join, resolve } from 'node:path';
 
 import { validRecordKey } from './cloud-http.js';
+import { nameSlot, validKey } from './document/shape.js';
 import type { SourceStore } from './record-store.js';
 import { check, limit, validateProposal } from './record-text.js';
 
@@ -52,17 +54,18 @@ async function replace(path: string, source: string, mode: number) {
 }
 
 /**
- * A fixed collection in trusted, existing directories. All writers and
+ * A fixed mapping or one trusted directory of Markdown files. All writers and
  * adapters for these files must share the same exclusive reservation.
  * The host owns authorization and must never pass request paths here.
  */
 export function fileRecords(
-	files: Readonly<Record<string, string>>,
+	files: Readonly<Record<string, string>> | string,
 	withLock: <T>(run: () => Promise<T>) => Promise<T>,
 ): SourceStore {
 	const paths = new Map<string, string>();
 	const used = new Set<string>();
-	for (const [key, file] of Object.entries(files)) {
+	const directory = typeof files === 'string' ? resolve(files) : undefined;
+	for (const [key, file] of Object.entries(directory ? {} : files)) {
 		const path = resolve(file);
 		if (!validRecordKey(key) || !basename(path) || !file || used.has(path))
 			throw Error('Expected distinct files and valid record keys.');
@@ -70,6 +73,12 @@ export function fileRecords(
 		used.add(path);
 	}
 	function lookup(key: string) {
+		if (directory) {
+			// Use one canonical spelling across case-insensitive filesystems.
+			if (!validKey(key) || nameSlot(key) !== key)
+				throw Error('Expected a lowercase NFC filename stem.');
+			return join(directory, key + '.md');
+		}
 		const path = paths.get(key);
 		if (!path) throw Error('Unknown record key.');
 		return path;
@@ -82,7 +91,13 @@ export function fileRecords(
 		async entries() {
 			return withLock(async () => {
 				const rows: [string, string][] = [];
-				for (const [key, path] of paths) {
+				const keys = directory
+					? (await readdir(directory))
+							.filter((file) => file.endsWith('.md'))
+							.map((file) => file.slice(0, -3))
+					: paths.keys();
+				for (const key of keys) {
+					const path = lookup(key);
 					const current = await read(path);
 					if (current) rows.push([key, current.source]);
 				}

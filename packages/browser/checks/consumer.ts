@@ -1,23 +1,15 @@
-// Compile this consumer against the public SDK. Never open an approval window in a type check.
 import {
-	// @ts-expect-error Approval methods belong to a remote.
-	connect as _connect,
-	createRemote,
+	cloud,
 	field,
-	type Intelligence,
-	// @ts-expect-error Approval methods belong to a remote.
-	intelligence as _intelligence,
 	local,
 	materialize,
+	type Model,
 	pull,
-	type Remote,
-	remote,
-	// @ts-expect-error Open by name offline. A saved account ID is unnecessary.
-	resume as _resume,
+	// @ts-expect-error No implicit grant-based remote.
+	remote as _removed,
+	type Space,
 	sync,
 } from '@epicenter/browser';
-// @ts-expect-error Destinations are no longer part of local identity.
-import type { RemoteDocument as _RemoteDocument } from '@epicenter/browser';
 import Type from 'typebox';
 import { type Result, unwrap } from 'wellcrafted/result';
 
@@ -27,45 +19,32 @@ function checked<R extends Result<unknown, { message: string }>>(result: R) {
 	return result.data as Extract<R, { error: null }>['data'];
 }
 
-export function chooseServer(server?: string): Remote {
-	// @ts-expect-error Use remote for the default server.
-	createRemote();
-	// @ts-expect-error A missing setting must never select Cloud.
-	createRemote({ server });
-	const home = server ? createRemote({ server }) : remote;
-	const data: Remote['data'] = home.data;
-	const model: Remote['intelligence'] = home.intelligence;
-	// @ts-expect-error Configuration alone grants no data access.
-	home.records('cards');
-	return { data, intelligence: model, connect: home.connect };
-}
-
-export async function permissions(source: Remote) {
-	const both = await source.connect({ data: true, intelligence: true });
-	if (both.error) return both.error.message;
-	await both.data.data.documents();
-	both.data.intelligence satisfies Intelligence;
-	const words = checked(await source.connect({ data: true }));
-	await words.data.documents();
-	// @ts-expect-error No model was requested.
-	words.intelligence;
-	const model = checked(
-		await source.connect({ data: false, intelligence: true }),
+const clientId = 'registered';
+export async function approvals() {
+	const configured = cloud({ clientId });
+	const pair: { space: Space; model: Model } = checked(
+		await configured.connect(),
 	);
-	model.intelligence satisfies Intelligence;
-	// @ts-expect-error No library was requested.
-	model.data;
-	// @ts-expect-error At least one permission is required.
-	await source.connect({});
-	// @ts-expect-error Explicitly disabling both is also empty.
-	await source.connect({ data: false, intelligence: false });
-	const typo = { data: true, inteligence: true } as const;
-	// @ts-expect-error Unknown permissions must not be silently dropped.
-	await source.connect(typo);
+	pair.model.disconnect();
+	pair.space.disconnect();
+	// @ts-expect-error An application must identify itself.
+	await cloud();
+	// @ts-expect-error A registration cannot change the requested permissions.
+	await cloud({ clientId, intelligence: true }).space();
+	const space: Space = checked(
+		await cloud({ clientId, server: 'https://personal.example' }).space(),
+	);
+	const renewed = checked(await space.reconnect());
+	renewed.name satisfies string;
+	renewed.spaceId satisfies string;
+	// @ts-expect-error No Intelligence privilege on data.
+	renewed.text('question');
+	const model = checked(await cloud({ clientId }).model());
+	// @ts-expect-error A model has no access to records.
+	model.records('lessons');
 }
-
 export async function phrasebook() {
-	const library = checked(await remote.data());
+	const library = checked(await cloud({ clientId }).space());
 	// @ts-expect-error Markdown is an export format only.
 	local.markdown('words');
 	const reference = local.document('words');
@@ -173,9 +152,9 @@ export async function phrasebook() {
 	// @ts-expect-error Connections own their credential lifetime.
 	void library.expires;
 
-	const ai: Intelligence = checked(await remote.intelligence());
+	const ai: Model = checked(await cloud({ clientId }).model());
 	ai.id.toUpperCase();
-	const renewedModel: Intelligence = checked(await ai.reconnect());
+	const renewedModel: Model = checked(await ai.reconnect());
 	// @ts-expect-error A reconnected model still has no data access.
 	renewedModel.records('cards');
 	renewedModel.disconnect();
@@ -199,7 +178,7 @@ export async function phrasebook() {
 	await ai.transcribe(new ArrayBuffer(6400));
 	await checked(await ai.reconnect()).text(question);
 
-	const standalone = checked(await remote.intelligence());
+	const standalone = checked(await cloud({ clientId }).model());
 	// @ts-expect-error An intelligence-only app has no documents.
 	standalone.document('words');
 	const renewed = checked(await library.reconnect());
@@ -213,9 +192,9 @@ export async function phrasebook() {
 	checked(await local.removeDocument(name));
 	// @ts-expect-error A renewed library must still reject unknown operations.
 	renewed.openImaginaryCollection();
-	new URL(library.accountURL);
+	new URL(library.server);
 	// @ts-expect-error Ask for a model through the named method.
-	checked(await remote.data({ access: 'intelligence' }));
+	checked(await cloud({ clientId, access: 'intelligence' }).space());
 	// @ts-expect-error Renewal never changes permissions.
 	checked(await library.reconnect({ access: 'intelligence' }));
 }
@@ -244,7 +223,7 @@ export async function exchangeOnce() {
 			error: null,
 		};
 	};
-	const account = checked(await remote.data());
+	const account = checked(await cloud({ clientId }).space());
 	// @ts-expect-error The first argument must be an editable local document.
 	await sync(account, exchange);
 	await sync(doc, exchange);
@@ -269,7 +248,7 @@ export async function drawing() {
 	unwrap(caption.replace(caption.read(), 'A circle'));
 	const shapes = board.collection('shapes');
 	unwrap(shapes.set('box', { x: 0, y: 0 }));
-	unwrap(shapes.update('box', { x: 5 }));
+	unwrap(shapes.patch('box', { x: 5 }));
 	unwrap(shapes.text('box').insert(0, 'Exit'));
 	unwrap(shapes.text('box').replace('Exit', [{ from: 0, to: 1, insert: 'e' }]));
 	board.signal.throwIfAborted();
@@ -280,7 +259,7 @@ export async function drawing() {
 	shapes.set('time', new Date());
 	unwrap(shapes.delete('circle'));
 	unwrap(await board.whenSaved());
-	unwrap(await sync(drawing, checked(await remote.data())));
+	unwrap(await sync(drawing, checked(await cloud({ clientId }).space())));
 	// @ts-expect-error The application decides how to interpret the state.
 	board.entries();
 	return shapes.entries();

@@ -1,10 +1,21 @@
 export { type StaticFilesOptions, staticFiles } from './command/files.js';
-import { collection } from './collection.js';
+import { type Collection, collection } from './collection.js';
+import type { Fields } from './field.js';
 import { fileRecords as mappedFiles } from './file-records.js';
-import type { FieldValues } from './markdown.js';
+import { recordValidator, type RecordValues } from './record-fields.js';
 
-export function fileRecords<F extends FieldValues = FieldValues>(
-	...args: Parameters<typeof mappedFiles>
+type Mapping = Parameters<typeof mappedFiles>;
+export function fileRecords(...args: Mapping): Collection;
+export function fileRecords<const F extends Fields>(
+	...args: [...Mapping, fields: F]
+): Collection<RecordValues<F>>;
+export function fileRecords(
+	files: Mapping[0],
+	lock: Mapping[1],
+	fields?: Fields,
 ) {
-	return collection<F>(mappedFiles(...args));
+	return collection(
+		mappedFiles(files, lock),
+		fields && recordValidator(fields),
+	);
 }

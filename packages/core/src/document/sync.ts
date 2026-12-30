@@ -9,7 +9,11 @@ import {
 	type StorageError,
 } from './errors.js';
 import { documentLimit } from './limits.js';
-import type { DocumentHandle, DocumentReference } from './local.js';
+import type {
+	Destination,
+	DocumentHandle,
+	DocumentReference,
+} from './local.js';
 import {
 	checkedBytes,
 	complete,
@@ -46,6 +50,7 @@ export type AccountPeer = {
 		readonly signal: AbortSignal;
 		readonly exchange: (name: string) => Exchange<SyncError>;
 		readonly readOnly: boolean;
+		readonly destination?: Destination;
 	};
 };
 
@@ -53,8 +58,11 @@ export function accountPeer(
 	signal: AbortSignal,
 	exchange: (name: string) => Exchange<SyncError>,
 	readOnly = false,
+	destination?: Destination,
 ): AccountPeer {
-	return { [endpoint]: Object.freeze({ signal, exchange, readOnly }) };
+	return {
+		[endpoint]: Object.freeze({ signal, exchange, readOnly, destination }),
+	};
 }
 
 /**
@@ -77,6 +85,7 @@ export function atGeneration(
 			return (input, options) => exchange({ ...input, generation }, options);
 		},
 		target.readOnly,
+		target.destination,
 	);
 }
 
@@ -196,6 +205,31 @@ async function withHandle(
 	return closed.error ? closed : result;
 }
 
+// Wrap the transport, not the whole sync: a push must recheck the binding
+// after the pull. A custom exchange or another local handle has no identity.
+function guarded(
+	local: Local,
+	send: Exchange,
+	target?: AccountPeer[typeof endpoint],
+): Exchange {
+	const { store } = localStore(local);
+	if (!store.destination && !target?.destination) return send;
+	return async (input, options) => {
+		if (!store.destination) return errors.AccessDenied();
+		try {
+			const checked = await store.destination(
+				target?.destination,
+				input.update === undefined ? 'claim' : 'check',
+			);
+			if (checked.error) return checked;
+		} catch {
+			return documentErrors.StorageFailed();
+		}
+		options.signal.throwIfAborted();
+		return send(input, options);
+	};
+}
+
 function exchangeOnce<P extends Peer>(
 	local: Source,
 	peer: P,
@@ -222,16 +256,16 @@ async function exchangeOnce(
 		if (lifetime.aborted) return errors.Aborted();
 		if (push) complete(store.doc);
 		let exchange: Exchange;
-		if (typeof peer === 'function') exchange = peer;
+		if (typeof peer === 'function') exchange = guarded(local, peer);
 		else if (endpoint in peer) {
 			const target = peer[endpoint];
 			if (push && target.readOnly) return errors.AccessDenied();
 			if (push && local.encodedSize() > documentLimit)
 				return errors.DocumentTooLarge();
 			signal = AbortSignal.any([signal, target.signal]);
-			exchange = target.exchange(local.name);
+			exchange = guarded(local, target.exchange(local.name), target);
 		} else {
-			exchange = transport(peer);
+			exchange = guarded(local, guarded(peer, transport(peer)));
 		}
 		signal = AbortSignal.any([signal, lifetime]);
 		const { error } = push
@@ -279,6 +313,12 @@ export function follow(
 	actions: { sync: Exchange; watch?: Watch },
 	onSync?: (result: Result<void, PeerError>) => void,
 ) {
+	const page =
+		'document' in globalThis
+			? (Reflect.get(globalThis, 'document') as EventTarget & {
+					hidden: boolean;
+				})
+			: undefined;
 	const doc = localDoc(local);
 	const lifetime = new AbortController();
 	const { signal } = lifetime;
@@ -299,7 +339,7 @@ export function follow(
 				try {
 					const result = await reconcile(
 						local,
-						actions.sync,
+						guarded(local, actions.sync),
 						AbortSignal.any([signal, AbortSignal.timeout(interval)]),
 						peer,
 					);
@@ -333,10 +373,15 @@ export function follow(
 		stream?.abort();
 		streaming = false;
 		stream = undefined;
-		if (!actions.watch || signal.aborted || globalThis.document?.hidden) return;
+		if (!actions.watch || signal.aborted || page?.hidden) return;
 		const mine = new AbortController();
 		stream = mine;
 		try {
+			const check = await localStore(local).store.destination?.(
+				undefined,
+				'claim',
+			);
+			if (check?.error || mine.signal.aborted) return;
 			await actions.watch(
 				{ stateVector: vector(doc) },
 				{
@@ -372,18 +417,18 @@ export function follow(
 	}
 
 	function reconnect() {
-		if (!globalThis.document?.hidden) void send();
+		if (!page?.hidden) void send();
 		void listen();
 	}
 	doc.on('updateV2', changed);
 	globalThis.addEventListener?.('online', reconnect, { signal });
-	globalThis.document?.addEventListener('visibilitychange', reconnect, {
+	page?.addEventListener('visibilitychange', reconnect, {
 		signal,
 	});
 	const timer = setInterval(() => {
 		// A healthy stream already catches up on reopen. Poll only when a
 		// stream is missing or the last exchange failed.
-		if ((!streaming || !peer) && !globalThis.document?.hidden) void send();
+		if ((!streaming || !peer) && !page?.hidden) void send();
 		void listen();
 	}, interval);
 	const owner = localStore(local).lifetime;

@@ -14,6 +14,7 @@ import { Database, SQLiteError } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
+import { claimDestination, type Store } from '@epicenter/core/adapter';
 import * as Y from '@y/y';
 
 const UPDATES_PER_COMPACTION = 1024;
@@ -57,7 +58,18 @@ export async function openStored(
 			doc.off('updateV2', changed);
 		}
 
+		// Only a brand new document may claim a destination. Never synthesize
+		// missing ownership metadata for an existing snapshot.
 		const squash = db.transaction(() => {
+			if (
+				!rows.length &&
+				!db.query("SELECT 1 FROM sqlite_master WHERE name='metadata'").get()
+			) {
+				db.run(
+					'CREATE TABLE metadata (id INTEGER PRIMARY KEY CHECK (id = 1), destination TEXT)',
+				);
+				db.run('INSERT INTO metadata VALUES (1, NULL)');
+			}
 			db.run('DELETE FROM updates');
 			db.run('INSERT INTO updates (bytes) VALUES (?)', [
 				Y.encodeStateAsUpdateV2(doc),
@@ -82,8 +94,30 @@ export async function openStored(
 		};
 		doc.on('updateV2', keep);
 
+		const destination: NonNullable<Store['destination']> = async (
+			target,
+			action,
+		) => {
+			if (failed) throw Error('Storage unavailable');
+			const row = db
+				.query<{ destination: string | null }, []>(
+					'SELECT destination FROM metadata WHERE id = 1',
+				)
+				.get();
+			const prior = row?.destination;
+			return claimDestination(
+				typeof prior === 'string' ? JSON.parse(prior) : prior,
+				target,
+				action,
+				(value) =>
+					db.run('UPDATE metadata SET destination = ? WHERE id = 1', [
+						JSON.stringify(value),
+					]),
+			);
+		};
 		return {
 			doc,
+			destination,
 			get storageFailed() {
 				return failed;
 			},

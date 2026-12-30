@@ -16,8 +16,8 @@ test('two offline editors move and repaint one rectangle and merge its caption',
 	);
 	unwrap(shapes.text('door').insert(0, 'door'));
 	unwrap(await sync(left, right));
-	unwrap(shapes.update('door', { x: 30 }));
-	unwrap(other.update('door', { fill: 'blue' }));
+	unwrap(shapes.patch('door', { x: 30 }));
+	unwrap(other.patch('door', { fill: 'blue' }));
 	unwrap(shapes.text('door').insert(0, 'Front '));
 	unwrap(other.text('door').insert(4, ' opens'));
 	unwrap(await sync(left, right));
@@ -44,14 +44,14 @@ test('fields are detached, replacements retain text and late edits cannot recrea
 	const label = shapes.text('a');
 	unwrap(label.insert(0, '🚪'));
 	expect(label.insert(1, 'x').error?.name).toBe('InvalidUpdate');
-	expect(shapes.update('a', { x: 10, y: NaN }).error?.name).toBe(
+	expect(shapes.patch('a', { x: 10, y: NaN }).error?.name).toBe(
 		'InvalidUpdate',
 	);
 	expect(shapes.get('a')?.fields).toEqual({ points: [1, 2] });
 	unwrap(shapes.set('a', { x: 4 }));
 	expect(shapes.entries()).toEqual([['a', { fields: { x: 4 }, body: '🚪' }]]);
 	unwrap(shapes.delete('a'));
-	expect(shapes.update('a', { x: 9 }).error?.name).toBe('InvalidUpdate');
+	expect(shapes.patch('a', { x: 9 }).error?.name).toBe('InvalidUpdate');
 	expect(shapes.get('a')).toBeUndefined();
 	unwrap(shapes.set('a', { x: 5 }));
 	expect(label.insert(0, 'late').error?.name).toBe('InvalidUpdate');
@@ -66,7 +66,7 @@ test('closing one editor cancels its listeners and revokes collection writes', a
 	unwrap(shapes.set('a', { x: 2 }));
 	const label = shapes.text('a');
 	const events = new EventTarget();
-	events.addEventListener('move', () => shapes.update('a', { x: 4 }), {
+	events.addEventListener('move', () => shapes.patch('a', { x: 4 }), {
 		signal: a.signal,
 	});
 	const closing = a.close();

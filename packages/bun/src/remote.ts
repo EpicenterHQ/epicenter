@@ -1,178 +1,66 @@
-import { type Exchange, type SyncError } from '@epicenter/browser';
-import {
-	accountPeer,
-	checkName,
-	cloudErrors,
-	complete,
-	documentErrors,
-	documentLimit,
-	documentNames,
-	encodedLimit,
-	isChange,
-	isInventory,
-	isPage,
-	remoteRecords,
-	remoteRemoval,
-	validName,
-} from '@epicenter/browser/internal/document';
-import { openGrant } from '@epicenter/core/cloud';
-import * as Y from '@y/y';
-import {
-	Ok,
-	type Result,
-	type UnwrapErr,
-	type UnwrapOk,
-} from 'wellcrafted/result';
+import { oauthClient, type Registration } from '@epicenter/core/oauth';
+export type { Space, Model } from '@epicenter/core/oauth';
 
-const denied = () =>
-	cloudErrors.AccessDenied('Check your account, origin and permission.');
+// The application's registered loopback callback must use this exact port.
+// The caller decides how to present the authorization URL to a person.
+type NativeRegistration = Registration & {
+	port: number;
+	present: (url: string) => void | Promise<void>;
+};
 
-function mapFailure(error: { name: string; message: string }, push = false) {
-	switch (error.name) {
-		case 'NeedsConnection':
-			return cloudErrors.NeedsConnection();
-		case 'NotStarted':
-		case 'AccessDenied':
-			return denied();
-		case 'DocumentTooLarge':
-			return cloudErrors.DocumentTooLarge();
-		case 'DocumentInvalid':
-			return cloudErrors.DocumentInvalid(
-				'key' in error && typeof error.key === 'string' ? error.key : null,
-			);
-		case 'Refused':
-			return cloudErrors.Refused(
-				'status' in error && typeof error.status === 'number'
-					? error.status
-					: error.message,
-			);
-		default:
-			return push
-				? cloudErrors.SyncFailed(error.message)
-				: cloudErrors.ReadFailed(error.message);
-	}
-}
-
-export type Destination = Parameters<typeof openGrant>[0];
-// Injected hosts need only the verified transport used by the Bun adapter.
-type Opened = Awaited<ReturnType<typeof openGrant>>;
-type Transport = Pick<
-	UnwrapOk<Opened>,
-	'app' | 'access' | 'call' | 'requestRecords' | 'requestDocumentRemoval'
->;
-export async function connectWith(
-	destination: Destination,
-	authorize: (
-		destination: Destination,
-	) => Promise<Result<Transport, UnwrapErr<Opened>>>,
-) {
-	const { data: grant, error } = await authorize(destination);
-	if (error) return mapFailure(error);
-	if (!/^app-[a-f0-9]{32}$/.test(grant.app)) return denied();
-	const { access, call } = grant;
-	function exchange(name: string): Exchange<SyncError> {
-		checkName(name);
-		return async (input, { signal }) => {
-			signal.throwIfAborted();
-			const push = input.update !== undefined;
-			if (push && access !== 'edit') return denied();
-			const { data, error } = await call(push ? 'sync' : 'pull', {
-				...input,
-				collection: name,
+export const cloud = oauthClient<NativeRegistration>(({ port, present }) => {
+	if (
+		!Number.isInteger(port) ||
+		port < 1024 ||
+		port > 65535 ||
+		typeof present !== 'function'
+	)
+		throw Error('Expected a registered loopback port and presenter');
+	const origin = 'http://127.0.0.1:' + port;
+	const redirect = origin + '/callback';
+	let close = () => {};
+	return {
+		redirect,
+		receive(url, signal) {
+			return new Promise<URL | null>((resolve, reject) => {
+				const server = Bun.serve({
+					hostname: '127.0.0.1',
+					port,
+					fetch(request) {
+						const incoming = new URL(request.url);
+						if (
+							request.method !== 'GET' ||
+							incoming.origin + incoming.pathname !== redirect ||
+							incoming.searchParams.get('state') !==
+								new URL(url).searchParams.get('state')
+						)
+							return new Response(null, { status: 400 });
+						resolve(incoming);
+						return new Response('Return to the application to finish.', {
+							headers: {
+								'Content-Type': 'text/plain; charset=utf-8',
+								'Cache-Control': 'no-store',
+								'Referrer-Policy': 'no-referrer',
+								Connection: 'close',
+							},
+						});
+					},
+				});
+				const cancel = () => resolve(null);
+				const timer = setTimeout(cancel, 600000);
+				close = () => {
+					clearTimeout(timer);
+					signal.removeEventListener('abort', cancel);
+					void server.stop();
+					close = () => {};
+				};
+				if (signal.aborted) return cancel();
+				signal.addEventListener('abort', cancel, { once: true });
+				Promise.resolve(present(url)).catch(reject);
 			});
-			signal.throwIfAborted();
-			if (error) return mapFailure(error, push);
-			if (!isChange(data))
-				return push
-					? cloudErrors.SyncFailed()
-					: cloudErrors.ReadFailed('Could not read the document.');
-			return Ok({ stateVector: data.stateVector, update: data.update });
-		};
-	}
-	const controller = new AbortController();
-	const { signal } = controller;
-	// Read the remote generation without opening or merging a local draft.
-	async function snapshot(name: string) {
-		if (signal.aborted) return cloudErrors.Aborted();
-		if (!validName(name)) return documentErrors.InvalidDocumentName();
-		const { data, error } = await call('document', { collection: name });
-		if (signal.aborted) return cloudErrors.Aborted();
-		if (error) return mapFailure(error);
-		if (
-			!data ||
-			typeof data !== 'object' ||
-			!('name' in data) ||
-			data.name !== name ||
-			!('format' in data) ||
-			data.format !== 'yjs' ||
-			!('state' in data) ||
-			typeof data.state !== 'string' ||
-			!('generation' in data) ||
-			typeof data.generation !== 'number' ||
-			!Number.isSafeInteger(data.generation) ||
-			data.generation < 1
-		)
-			return cloudErrors.ReadFailed('Expected a Yjs snapshot.');
-		if (data.state.length > encodedLimit) return cloudErrors.DocumentTooLarge();
-		try {
-			const state = Buffer.from(data.state, 'base64');
-			if (state.length > documentLimit) return cloudErrors.DocumentTooLarge();
-			if (!state.length || state.toString('base64') !== data.state)
-				throw Error('Invalid snapshot.');
-			const doc = Y.createDocFromUpdateV2(state);
-			try {
-				complete(doc);
-			} finally {
-				doc.destroy();
-			}
-			return Ok({
-				name,
-				generation: data.generation,
-				state: state as Uint8Array,
-			});
-		} catch {
-			return cloudErrors.ReadFailed('Invalid Yjs snapshot.');
-		}
-	}
-	return Ok(
-		Object.assign(accountPeer(signal, exchange, access !== 'edit'), {
-			access,
-			records: remoteRecords(grant.requestRecords, signal),
-			removeDocument: remoteRemoval(
-				access === 'edit'
-					? grant.requestDocumentRemoval
-					: async () => new Response(null, { status: 403 }),
-				signal,
-			),
-			disconnect() {
-				controller.abort();
-			},
-			async changes(after = 0, limit = 100) {
-				if (signal.aborted) return cloudErrors.Aborted();
-				const { data, error } = await call('documents', { after, limit });
-				if (signal.aborted) return cloudErrors.Aborted();
-				if (error) return mapFailure(error);
-				if (!isPage(data))
-					return cloudErrors.ReadFailed('Invalid document page.');
-				// Infer the public page shape without pulling the internal browser
-				// module and its Yjs declarations into every Bun consumer.
-				return Ok({ ...data });
-			},
-			async documents() {
-				if (signal.aborted) return cloudErrors.Aborted();
-				const { data, error } = await call('collections', {});
-				if (signal.aborted) return cloudErrors.Aborted();
-				if (error) return mapFailure(error);
-				if (!isInventory(data))
-					return cloudErrors.ReadFailed('Invalid document inventory.');
-				return Ok(documentNames(data));
-			},
-			snapshot,
-		}),
-	);
-}
-
-/** Verify the CLI grant once. Connecting performs no document I/O. */
-export function connect(destination: Destination) {
-	return connectWith(destination, openGrant);
-}
+		},
+		close() {
+			close();
+		},
+	};
+});

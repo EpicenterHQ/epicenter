@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.13.0 (2026-12-30, unpublished)
+
+**Breaking changes.**
+
+Configure the registered client once with `const client = cloud(registration)`.
+Use `client.connect()` for a space and Intelligence together. Use
+`client.space()` or `client.model()` when only one permission is needed.
+
+Browser and Bun share the same document, synchronization and OAuth engines.
+The file adapter supports Markdown directories and optional validated fields.
+This generation uses new storage and independently revocable access to data and
+Intelligence. There is no automatic conversion of earlier stores or grants.
+
+## 0.12.2-rc.1 (unpublished)
+
+Pin Wellcrafted to 0.52.0 for consistent public result types.
+
 Each version of `@epicenter/core` on npm, newest first. A version that makes
 an Epicenter change something to keep working raises the middle number; those
 changes are listed first, under **Changes you must make**. Each version is

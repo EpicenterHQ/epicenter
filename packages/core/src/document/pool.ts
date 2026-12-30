@@ -1,3 +1,4 @@
+import type { DocumentReference } from './local.js';
 import { messageOf } from 'wellcrafted/error';
 import { Ok, type Result } from 'wellcrafted/result';
 
@@ -54,7 +55,7 @@ export function yjsPool(
 		}
 	}
 	return {
-		document(name: string) {
+		document(name: string): DocumentReference {
 			return Object.freeze({ name, open: () => open(name) });
 		},
 		async remove(name: string) {

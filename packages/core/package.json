@@ -1,6 +1,6 @@
 {
 	"name": "@epicenter/core",
-	"version": "0.12.1",
+	"version": "0.13.0",
 	"description": "Epicenter: what a home's epicenter.ts imports to define its data, apps and actions, the client a page calls actions through, and the epicenter command that serves them. A home depends on it and runs it with Bun.",
 	"homepage": "https://epicenter.so",
 	"license": "AGPL-3.0-or-later",
@@ -31,10 +31,6 @@
 			"types": "./dist/markdown-api.d.ts",
 			"default": "./dist/markdown-api.js"
 		},
-		"./cloud": {
-			"types": "./dist/cloud.d.ts",
-			"default": "./dist/cloud.js"
-		},
 		"./browser": {
 			"types": "./dist/browser.d.ts",
 			"default": "./dist/browser.js"
@@ -46,6 +42,26 @@
 		"./mcp": {
 			"types": "./dist/mcp-api.d.ts",
 			"default": "./dist/mcp-api.js"
+		},
+		"./document": {
+			"types": "./dist/document/index.d.ts",
+			"default": "./dist/document/index.js"
+		},
+		"./adapter": {
+			"types": "./dist/document/adapter.d.ts",
+			"default": "./dist/document/adapter.js"
+		},
+		"./sqlite": {
+			"types": "./dist/document/sqlite.d.ts",
+			"default": "./dist/document/sqlite.js"
+		},
+		"./oauth": {
+			"types": "./dist/oauth.d.ts",
+			"default": "./dist/oauth.js"
+		},
+		"./database": {
+			"types": "./dist/document/database.d.ts",
+			"default": "./dist/document/database.js"
 		}
 	},
 	"publishConfig": {
@@ -60,9 +76,12 @@
 	},
 	"dependencies": {
 		"@modelcontextprotocol/sdk": "catalog:",
+		"@y/y": "14.0.0-rc.31",
+		"lib0": "1.0.0-rc.37",
 		"nanoid": "catalog:",
 		"typebox": "catalog:",
-		"wellcrafted": "catalog:"
+		"wellcrafted": "catalog:",
+		"oauth4webapi": "3.8.9"
 	},
 	"devDependencies": {
 		"@tanstack/query-core": "catalog:",

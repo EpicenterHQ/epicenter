@@ -19,6 +19,10 @@ const storageErrors = defineErrors({
 });
 
 const exchangeErrors = defineErrors({
+	DestinationMismatch: () => ({
+		message:
+			'This copy belongs to another destination. Reconnect to the original server and space.',
+	}),
 	InvalidUpdate: (message: string) => ({ message }),
 	Unacknowledged: () => ({
 		message: 'Peer did not acknowledge the sent changes.',

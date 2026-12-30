@@ -3,8 +3,8 @@ import { expect, test } from 'bun:test';
 import * as Y from '@y/y';
 import { expectOk } from 'wellcrafted/testing';
 
+import { localDoc } from '../../core/dist/document/replica.js';
 import { local, materialize, read } from './index';
-import { localDoc } from './replica';
 
 test('sessions share changes without exposing a document or raw update methods', async () => {
 	const notebook = local.document('private');

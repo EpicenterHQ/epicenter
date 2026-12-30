@@ -1,8 +1,3 @@
-import init, {
-	type Database,
-	type PreparedStatement,
-} from '@sqlite.org/sqlite-wasm';
-
 import {
 	checkBindings,
 	type Connection,
@@ -10,7 +5,11 @@ import {
 	type Row,
 	synchronous,
 	type Work,
-} from './sqlite.js';
+} from '@epicenter/core/sqlite';
+import init, {
+	type Database,
+	type PreparedStatement,
+} from '@sqlite.org/sqlite-wasm';
 
 let runtime: ReturnType<typeof init> | undefined;
 

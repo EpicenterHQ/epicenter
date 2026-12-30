@@ -1,12 +1,10 @@
 import { expect, test } from 'bun:test';
 
+import { ConnectionRequired, handles, yjsPool } from '@epicenter/core/adapter';
 import * as Y from '@y/y';
 import { expectOk } from 'wellcrafted/testing';
 
-import { handles } from './cloud-client';
 import { field, local, pull, sync } from './index';
-import { yjsPool } from './pool';
-import { ConnectionRequired } from './transport';
 
 const value = 'Before connecting';
 
