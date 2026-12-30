@@ -79,9 +79,9 @@
 		"@y/y": "14.0.0-rc.31",
 		"lib0": "1.0.0-rc.37",
 		"nanoid": "catalog:",
+		"oauth4webapi": "3.8.9",
 		"typebox": "catalog:",
-		"wellcrafted": "catalog:",
-		"oauth4webapi": "3.8.9"
+		"wellcrafted": "catalog:"
 	},
 	"devDependencies": {
 		"@tanstack/query-core": "catalog:",

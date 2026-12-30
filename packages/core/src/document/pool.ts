@@ -1,8 +1,8 @@
-import type { DocumentReference } from './local.js';
 import { messageOf } from 'wellcrafted/error';
 import { Ok, type Result } from 'wellcrafted/result';
 
 import { documentErrors, type OpenError } from './errors.js';
+import type { DocumentReference } from './local.js';
 import { type Store, yjsHandle } from './replica.js';
 
 export const validName = (name: unknown): name is string =>

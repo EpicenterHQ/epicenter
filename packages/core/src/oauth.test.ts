@@ -1,5 +1,7 @@
-import { test, expect, afterEach } from 'bun:test';
+import { afterEach, expect, test } from 'bun:test';
+
 import { unwrap } from 'wellcrafted/result';
+
 import { oauthClient, type Registration } from './oauth.js';
 
 const original = globalThis.fetch;

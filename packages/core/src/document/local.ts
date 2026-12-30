@@ -1,14 +1,13 @@
 import { Ok, type Result } from 'wellcrafted/result';
 
+import type { JsonValue } from '../json.js';
 import {
 	documentErrors,
-	type StorageError,
 	type ExchangeError,
 	type OpenError,
+	type StorageError,
 } from './errors.js';
 import { validName } from './pool.js';
-
-import type { JsonValue } from '../json.js';
 export type Destination = { readonly server: string; readonly id: string };
 
 // Null is written once, when the store is born. Missing metadata fails closed.

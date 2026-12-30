@@ -227,7 +227,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 		await page.evaluate(
 			({ issuer, clientId, reconnect }) => {
 				window.pending = reconnect
-					? account.reconnect()
+					? window.account.reconnect()
 					: sdk.cloud({ server: issuer, clientId }).space();
 			},
 			{ issuer, clientId, reconnect },
@@ -244,7 +244,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 		else if (choice) await consent.fill('#name', choice);
 		await consent.click(choice ? '#yes' : '#no');
 		const result = await page.evaluate(async () => {
-			const { data, error } = await pending;
+			const { data, error } = await window.pending;
 			if (data) window.account = data;
 			return error?.name ?? null;
 		});
@@ -256,7 +256,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 	assert.equal(await page.evaluate(() => typeof sdk.cloud), 'function');
 	await approve(page, null, 'ApprovalCancelled');
 	await approve(page, 'Mandarin');
-	assert.equal(await page.evaluate(() => account.name), 'Mandarin');
+	assert.equal(await page.evaluate(() => window.account.name), 'Mandarin');
 	const edit = async (page, value) =>
 		page.evaluate(
 			async ({ name, value }) => {
@@ -270,7 +270,8 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 	const exchange = (page, op = 'sync') =>
 		page.evaluate(
 			async ({ name, op }) =>
-				(await sdk[op](sdk.local.document(name), account)).error?.name ?? null,
+				(await sdk[op](sdk.local.document(name), window.account)).error?.name ??
+				null,
 			{ name, op },
 		);
 	const read = (page, key) =>
@@ -298,15 +299,15 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 			assert.equal(await exchange(page, op), error, op);
 		assert.equal(documents, before);
 	};
-	const original = await page.evaluate(() => account.id);
-	await page.evaluate(() => account.disconnect());
+	const original = await page.evaluate(() => window.account.id);
+	await page.evaluate(() => window.account.disconnect());
 	await denied(page, 'Aborted');
 	await edit(page, '离线');
 	await page.evaluate(() => localStorage.clear());
 	await page.reload();
 	await session(page.context(), bob);
 	await approve(page, 'Mandarin');
-	assert.notEqual(await page.evaluate(() => account.id), original);
+	assert.notEqual(await page.evaluate(() => window.account.id), original);
 	await denied(page);
 	assert.equal(await read(page, '离线'), '离线');
 	const tab = await page.context().newPage();
@@ -317,7 +318,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 		window.held = (await sdk.local.document(name).open()).data;
 	}, name);
 	await denied(page, 'DocumentBusy');
-	await tab.evaluate(() => held.close());
+	await tab.evaluate(() => window.held.close());
 	await denied(page);
 	assert.equal(await exchange(tab, 'pull'), null);
 	await tab.close();
@@ -325,17 +326,17 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 		'local disconnect, offline edit, localStorage clear, reload, account change and competing tab',
 	);
 	await page.evaluate(() => {
-		window.bobAccount = account;
+		window.bobAccount = window.account;
 	});
 	await approve(page, 1, 'AccountMismatch', true);
 	await denied(page);
 	await approve(page, 1);
-	assert.equal(await page.evaluate(() => account.id), original);
+	assert.equal(await page.evaluate(() => window.account.id), original);
 	let before = documents;
 	const race = await page.evaluate(async () => {
 		const { data: handle } = await sdk.local.document('race').open();
 		const outcomes = await Promise.all(
-			[account, bobAccount].map((peer) => sdk.pull(handle, peer)),
+			[window.account, window.bobAccount].map((peer) => sdk.pull(handle, peer)),
 		);
 		await handle.close();
 		return outcomes.map((r) => r.error?.name ?? 'ok').sort();
@@ -348,7 +349,10 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 		await page.evaluate(
 			(name) =>
 				sdk
-					.pull(sdk.local.document(name), sdk.atGeneration(account, name, 1))
+					.pull(
+						sdk.local.document(name),
+						sdk.atGeneration(window.account, name, 1),
+					)
 					.then((r) => r.error?.name),
 			name,
 		),
@@ -390,8 +394,8 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 				return result;
 			};
 			try {
-				return (await sdk.sync(sdk.local.document('aborted'), account)).error
-					?.name;
+				return (await sdk.sync(sdk.local.document('aborted'), window.account))
+					.error?.name;
 			} finally {
 				IDBObjectStore.prototype.put = put;
 			}
@@ -443,7 +447,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 	await page.context().clearCookies();
 	await session(page.context(), home.alice, home.issuer);
 	await approve(page, 'Mandarin', null, false, home);
-	assert.equal(await page.evaluate(() => account.server), home.issuer);
+	assert.equal(await page.evaluate(() => window.account.server), home.issuer);
 	await denied(page);
 	// Even the same opaque id on a different service is a different destination.
 	await page.route(home.issuer + '/v1/me', async (route) => {
@@ -461,7 +465,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 		});
 	});
 	await approve(page, 1, null, false, home);
-	assert.equal(await page.evaluate(() => account.id), original);
+	assert.equal(await page.evaluate(() => window.account.id), original);
 	await denied(page);
 	assert.equal(
 		await page.evaluate(

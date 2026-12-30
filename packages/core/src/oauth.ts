@@ -105,7 +105,10 @@ async function authorize(
 			code_challenge_method: 'S256',
 			code_challenge: await oauth.calculatePKCECodeChallenge(verifier),
 		});
-		const url = await callback.receive(base + 'authorize?' + query, signal);
+		const url = await callback.receive(
+			base + 'authorize?' + query.toString(),
+			signal,
+		);
 		if (!url) return null;
 		if (
 			url.origin + url.pathname !== redirect_uri ||

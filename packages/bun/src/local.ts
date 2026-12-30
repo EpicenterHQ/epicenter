@@ -1,4 +1,3 @@
-import { sql, type Connection, database } from '@epicenter/core/database';
 import { Database, SQLiteError } from 'bun:sqlite';
 import { mkdirSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -9,6 +8,7 @@ import {
 	validName,
 	yjsPool,
 } from '@epicenter/core/adapter';
+import { type Connection, database, sql } from '@epicenter/core/database';
 import type {
 	Fields,
 	Records,
