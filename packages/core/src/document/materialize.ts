@@ -2,7 +2,7 @@ import * as Y from '@y/y';
 import { messageOf } from 'wellcrafted/error';
 import { Ok, type Result } from 'wellcrafted/result';
 
-import { isMarkdown, stringify } from '../../core/src/markdown-api.js';
+import { isMarkdown, stringify } from '../markdown-api.js';
 import { documentErrors } from './errors.js';
 import type { DocumentHandle } from './local.js';
 import { localStore } from './replica.js';

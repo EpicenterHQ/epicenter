@@ -121,7 +121,7 @@ for (const engine of [chromium, webkit]) {
 			// A second worker can clear storage after the owner releases it.
 			await page.evaluate(async () => {
 				const root = await navigator.storage.getDirectory();
-				const dir = await root.getDirectoryHandle('sqlite-tasks');
+				const dir = await root.getDirectoryHandle('epicenter-sqlite-tasks');
 				await dir.getFileHandle('unrelated.txt', { create: true });
 			});
 			assert.equal(await run('otherWorker', 'clear'), 'ok');
@@ -129,7 +129,7 @@ for (const engine of [chromium, webkit]) {
 			assert.deepEqual(await run('freshWorker', 'queue'), { id: 42 });
 			await page.evaluate(async () => {
 				const root = await navigator.storage.getDirectory();
-				const dir = await root.getDirectoryHandle('sqlite-tasks');
+				const dir = await root.getDirectoryHandle('epicenter-sqlite-tasks');
 				await dir.getFileHandle('unrelated.txt');
 			});
 		},

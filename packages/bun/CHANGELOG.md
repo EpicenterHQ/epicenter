@@ -1,5 +1,23 @@
 # @epicenter/bun
 
+## 0.11.0 (2026-12-30)
+
+**Breaking changes.**
+
+Configure the registered client once with `const client = cloud(registration)`.
+Use `client.connect()` for a space and Intelligence together. Use
+`client.space()` or `client.model()` when only one permission is needed.
+
+Bun now depends directly on Core. Use `localFor(home)` to choose an isolated
+root, `local.records(name)` for independent Markdown files and `patch` to
+edit document fields. SQLite persists document destinations. Use registered
+loopback OAuth clients with a fixed callback port. Host adapters
+import `@epicenter/bun/adapter`.
+
+## 0.11.0-rc.1 (unpublished)
+
+Use the OAuth-capable Browser candidate and matching Core with Wellcrafted 0.52.0.
+
 ## 0.10.2
 
 Pin Browser 0.20.0 so apps using that version and Bun share one document

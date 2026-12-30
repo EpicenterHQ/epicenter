@@ -10,11 +10,11 @@ await $`tsc -p tsconfig.json`;
 // The URL import stands alone. Installed callers share the same engine
 // even when a page imports both the browser client and the host adapter.
 const installed = await Bun.build({
-	entrypoints: ['src/index.ts', 'src/internal.ts'],
+	entrypoints: ['src/index.ts', 'src/adapter.ts'],
 	target: 'browser',
 	minify: true,
 	splitting: true,
-	external: ['@y/y', 'lib0', 'typebox', 'wellcrafted'],
+	external: ['@epicenter/core', '@y/y', 'lib0', 'typebox', 'wellcrafted'],
 	outdir: 'dist',
 });
 if (!installed.success) throw new AggregateError(installed.logs);
@@ -49,6 +49,7 @@ const notices = [await Bun.file('LICENSE').text()];
 for (const name of [
 	'@y/y',
 	'lib0',
+	'oauth4webapi',
 	'typebox',
 	'wellcrafted',
 	'@sqlite.org/sqlite-wasm',
@@ -56,11 +57,13 @@ for (const name of [
 	const dir = 'node_modules/' + name;
 	const { version, license } = await Bun.file(dir + '/package.json').json();
 	const file =
-		name === 'typebox'
-			? 'license'
-			: name === '@sqlite.org/sqlite-wasm'
-				? 'dist/LICENSE.md'
-				: 'LICENSE';
+		name === 'oauth4webapi'
+			? 'LICENSE.md'
+			: name === 'typebox'
+				? 'license'
+				: name === '@sqlite.org/sqlite-wasm'
+					? 'dist/LICENSE.md'
+					: 'LICENSE';
 	const terms =
 		name === 'wellcrafted'
 			? 'https://github.com/wellcrafted-dev/wellcrafted — MIT (same terms as above)'

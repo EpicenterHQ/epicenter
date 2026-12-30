@@ -1,7 +1,8 @@
 import { defineErrors, type InferErrors } from 'wellcrafted/error';
 import { Ok } from 'wellcrafted/result';
 
-import { cloudRequest } from '../../core/src/cloud-http.js';
+import { cloudRequest } from '../cloud-http.js';
+import { isPlainObject } from '../json.js';
 import { documentTooLarge } from './limits.js';
 import type { Change } from './sync.js';
 
@@ -57,6 +58,13 @@ export const errors = {
 		}),
 	}),
 };
+
+async function errorDetail(response: Response) {
+	const data: unknown = await response.json();
+	return isPlainObject(data) && isPlainObject(data.error)
+		? data.error
+		: undefined;
+}
 
 const hasKey = (value: unknown): value is { key: string } =>
 	!!value &&
@@ -131,12 +139,12 @@ export function operations(
 			const { status } = response;
 			if (status === 403) return errors.AccessDenied();
 			if (operation === 'get' && status === 404) {
-				const missing = (await response.json())?.error?.code === 'NotFound';
+				const missing = (await errorDetail(response))?.code === 'NotFound';
 				signal?.throwIfAborted();
 				return missing ? errors.MissingRecord() : failure();
 			}
 			if (status === 409) {
-				const detail = (await response.json())?.error;
+				const detail = await errorDetail(response);
 				signal?.throwIfAborted();
 				if (operation === 'sync' && detail?.code === 'format_mismatch')
 					return errors.SyncFailed(
@@ -168,14 +176,16 @@ export function operations(
 					if (status !== 204) return failure();
 				} else if (status !== 200 && status !== 201) return failure();
 			}
-			let data = status === 204 ? { ok: true } : await response.json();
-			if (operation === 'write' && data?.ok !== true) return failure();
-			if (operation === 'collections') data = data.collections;
+			let data: unknown = status === 204 ? { ok: true } : await response.json();
+			if (operation === 'write' && (!isPlainObject(data) || data.ok !== true))
+				return failure();
+			if (operation === 'collections')
+				data = isPlainObject(data) ? data.collections : undefined;
 			if (operation === 'list') {
 				const rows: CloudRecord[] = [];
 				const seen = new Set<string>();
 				for (;;) {
-					if (!isList(data.records)) return failure();
+					if (!isPlainObject(data) || !isList(data.records)) return failure();
 					for (const row of data.records) rows.push(row);
 					if (data.nextCursor === null) break;
 					if (

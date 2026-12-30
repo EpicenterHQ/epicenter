@@ -171,7 +171,7 @@ test('check the package identity, release notes and shipped files inside the arc
 		);
 		await pack();
 		await expect(verify(path, 'bun')).rejects.toThrow(
-			'exact @epicenter/browser',
+			'must not depend on Browser',
 		);
 		await write(
 			'package.json',

@@ -3,8 +3,8 @@ import { expect, test } from 'bun:test';
 import * as Y from '@y/y';
 import { expectOk } from 'wellcrafted/testing';
 
+import { yjsHandle } from '../../core/dist/document/replica.js';
 import { pull, sync } from './index';
-import { yjsHandle } from './replica';
 
 test('a failed device commit is visible to the editor and prevents later writes', async () => {
 	const store = {
@@ -56,7 +56,7 @@ test('4 MiB syncs exactly, larger offline edits stay editable until reduced', as
 		doc: new Y.Doc(),
 		storageFailed: false,
 	});
-	const { handles } = await import('./cloud-client');
+	const { handles } = await import('@epicenter/core/adapter');
 	const server = new Y.Doc();
 	const remote = handles(async (_, init) => {
 		const { stateVector, update } = JSON.parse(String(init.body));

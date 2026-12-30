@@ -1,15 +1,13 @@
 import { fromBase64 } from 'lib0/buffer';
 import { Err, Ok } from 'wellcrafted/result';
 
-import { type Collection, collection } from '../../core/src/collection.js';
-import type { Fields } from '../../core/src/field.js';
-import {
-	recordValidator,
-	type RecordValues,
-} from '../../core/src/record-fields.js';
-import type { ApplyResult } from '../../core/src/record-store.js';
+import { type Collection, collection } from '../collection.js';
+import type { Fields } from '../field.js';
+import { recordValidator, type RecordValues } from '../record-fields.js';
+import type { ApplyResult } from '../record-store.js';
 import { documentErrors } from './errors.js';
 import { documentLimit, encodedLimit } from './limits.js';
+import type { Destination } from './local.js';
 import { validName } from './pool.js';
 import { accountPeer } from './sync.js';
 import {
@@ -129,31 +127,38 @@ export function remoteRemoval(
 export function handles(
 	send: (url: string, init: RequestInit) => Promise<Response>,
 	lifetime = new AbortController().signal,
+	destination?: Destination,
 ) {
 	const call = requests(send);
-	const account = accountPeer(lifetime, (name) => async (input, { signal }) => {
-		if (
-			input.update &&
-			(input.update.length > encodedLimit ||
-				fromBase64(input.update).length > documentLimit)
-		)
-			return errors.DocumentTooLarge();
-		const result = await call(name, 'sync', input, isChange, { signal });
-		if (
-			result.error?.name === 'MissingRecord' ||
-			result.error?.name === 'Unconfirmed'
-		)
-			return errors.SyncFailed();
-		if (result.error) return Err(result.error);
-		if (
-			result.data &&
-			(result.data.update.length > encodedLimit ||
-				result.data.stateVector.length > encodedLimit ||
-				fromBase64(result.data.update).length > documentLimit)
-		)
-			return errors.DocumentTooLarge();
-		return result;
-	});
+	const account = accountPeer(
+		lifetime,
+		(name) =>
+			async (input, { signal }) => {
+				if (
+					input.update &&
+					(input.update.length > encodedLimit ||
+						fromBase64(input.update).length > documentLimit)
+				)
+					return errors.DocumentTooLarge();
+				const result = await call(name, 'sync', input, isChange, { signal });
+				if (
+					result.error?.name === 'MissingRecord' ||
+					result.error?.name === 'Unconfirmed'
+				)
+					return errors.SyncFailed();
+				if (result.error) return Err(result.error);
+				if (
+					result.data &&
+					(result.data.update.length > encodedLimit ||
+						result.data.stateVector.length > encodedLimit ||
+						fromBase64(result.data.update).length > documentLimit)
+				)
+					return errors.DocumentTooLarge();
+				return result;
+			},
+		false,
+		destination,
+	);
 	async function documents() {
 		const { data, error } = await call(
 			undefined,

@@ -3,13 +3,13 @@ import { expect, test } from 'bun:test';
 import * as Y from '@y/y';
 import { chromium, webkit } from 'playwright';
 
-import type { Account, DocumentHandle } from '../src/index.js';
+import type { DocumentHandle, Space } from '../src/index.js';
 
 declare global {
 	interface Window {
 		tasks: DocumentHandle;
 		stale: DocumentHandle;
-		account: Account;
+		account: Space;
 	}
 }
 const site = 'https://document.example';
@@ -38,17 +38,20 @@ for (const engine of [chromium, webkit]) {
 								: { contentType: 'text/html', body: '<title>Test</title>' },
 						);
 					if (origin !== issuer) return route.abort();
-					if (pathname === '/connect')
+					if (pathname === '/api/auth/oauth2/authorize') {
+						const params = new URL(req.url()).searchParams;
+						const location = new URL('/callback', site);
+						location.searchParams.set('state', params.get('state')!);
+						location.searchParams.set('code', 'test-code');
+						location.searchParams.set('iss', issuer + '/api/auth');
 						return route.fulfill({
 							contentType: 'text/html',
-							body: `<script>
- addEventListener('message',e=>{
- opener.postMessage({type:'epicenter:connected',id:'app-${user.repeat(32)}',token:'test',expires:Date.now()+600000,data:true},e.origin)
- window.close()
- })
- opener.postMessage('epicenter:ready','${site}')
- </script>`,
+							body:
+								'<script>location.replace(' +
+								JSON.stringify(location.href) +
+								')</script>',
 						});
+					}
 					const headers = {
 						'access-control-allow-origin': site,
 						'access-control-allow-headers': 'content-type, authorization',
@@ -56,8 +59,28 @@ for (const engine of [chromium, webkit]) {
 					};
 					if (req.method() === 'OPTIONS')
 						return route.fulfill({ headers, status: 204 });
-					if (req.headers().authorization !== 'Bearer test')
+					if (pathname === '/api/auth/oauth2/token')
+						return route.fulfill({
+							headers,
+							json: {
+								access_token: 'ec_at_test',
+								token_type: 'Bearer',
+								scope: 'data',
+								expires_in: 3600,
+							},
+						});
+					if (req.headers().authorization !== 'Bearer ec_at_test')
 						return route.fulfill({ headers, status: 403 });
+					if (pathname === '/v1/me')
+						return route.fulfill({
+							headers,
+							json: {
+								id: 'app-' + user.repeat(32),
+								spaceId: user,
+								space: 'Personal',
+								scopes: ['data'],
+							},
+						});
 					if (req.method() === 'GET' && pathname === '/v1/collections')
 						return route.fulfill({
 							headers,
@@ -144,12 +167,13 @@ for (const engine of [chromium, webkit]) {
 				const ask = async (tab: typeof page) =>
 					tab.evaluate(async (issuer) => {
 						const url = '/client.js';
-						const { local, createRemote } = await import(url);
+						const { local, cloud } = await import(url);
 						const { data: tasks, error } = await local.document('tasks').open();
 						if (error && error.name !== 'DocumentBusy')
 							throw Error(error.message);
-						const account = (await createRemote({ server: issuer }).data())
-							.data;
+						const account = (
+							await cloud({ server: issuer, clientId: 'tasks' }).space()
+						).data;
 						Object.assign(window, { account, tasks });
 						return account.id;
 					}, issuer);
@@ -212,18 +236,25 @@ for (const engine of [chromium, webkit]) {
 				expect(
 					await page.evaluate(async (issuer) => {
 						const url = '/client.js';
-						const { local, createRemote, pull } = await import(url);
+						const { local, cloud, pull } = await import(url);
 						const tasks = (await local.document('tasks').open()).data;
 						const { error } = await pull(
 							tasks,
-							(await createRemote({ server: issuer }).data()).data,
+							(await cloud({ server: issuer, clientId: 'tasks' }).space()).data,
 						);
 						if (error) throw Error(error.message);
 						return tasks.map('tasks').get('one');
 					}, issuer),
 				).toBe('after disconnect');
 				user = 'b';
-				await ask(other);
+				await ask(page);
+				expect(
+					await page.evaluate(async () => {
+						const url = '/client.js';
+						const { pull } = await import(url);
+						return (await pull(window.tasks, window.account)).error?.name;
+					}),
+				).toBe('DestinationMismatch');
 				expect(requests).toEqual([
 					'tasks:pull',
 					'tasks:push',
@@ -251,17 +282,45 @@ for (const engine of [chromium, webkit]) {
 				expect(
 					await page.evaluate(async (issuer) => {
 						const url = '/client.js';
-						const { local, createRemote, pull } = await import(url);
+						const { local, cloud, pull } = await import(url);
 						const tasks = (await local.document('tasks').open()).data;
 						const before = tasks.map('tasks').entries();
 						const { error } = await pull(
 							tasks,
-							(await createRemote({ server: issuer }).data()).data,
+							(await cloud({ server: issuer, clientId: 'tasks' }).space()).data,
 						);
 						if (error) throw Error(error.message);
 						return [before, tasks.map('tasks').get('one')];
 					}, issuer),
 				).toEqual([[], 'offline']);
+				// Missing metadata must never make an existing replica claimable again.
+				expect(
+					await page.evaluate(async () => {
+						const url = '/client.js';
+						const { local, pull } = await import(url);
+						const db = await new Promise<IDBDatabase>((resolve, reject) => {
+							const open = indexedDB.open('epicenter:documents:tasks');
+							open.onsuccess = () => resolve(open.result);
+							open.onerror = () => reject(open.error);
+						});
+						try {
+							await new Promise<void>((resolve, reject) => {
+								const tx = db.transaction('metadata', 'readwrite');
+								tx.objectStore('metadata').delete('destination');
+								tx.oncomplete = () => resolve();
+								tx.onabort = () => reject(tx.error);
+							});
+						} finally {
+							db.close();
+						}
+						let contacted = false;
+						const result = await pull(local.document('tasks'), async () => {
+							contacted = true;
+							throw Error('Should not exchange');
+						});
+						return [result.error?.name, contacted];
+					}),
+				).toEqual(['DestinationMismatch', false]);
 				// An unmanaged connection cannot be forced closed by the SDK.
 				const blocked = await page.evaluate(async () => {
 					const url = '/client.js';

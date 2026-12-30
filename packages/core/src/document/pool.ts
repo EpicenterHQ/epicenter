@@ -2,6 +2,7 @@ import { messageOf } from 'wellcrafted/error';
 import { Ok, type Result } from 'wellcrafted/result';
 
 import { documentErrors, type OpenError } from './errors.js';
+import type { DocumentReference } from './local.js';
 import { type Store, yjsHandle } from './replica.js';
 
 export const validName = (name: unknown): name is string =>
@@ -54,7 +55,7 @@ export function yjsPool(
 		}
 	}
 	return {
-		document(name: string) {
+		document(name: string): DocumentReference {
 			return Object.freeze({ name, open: () => open(name) });
 		},
 		async remove(name: string) {

@@ -1,14 +1,17 @@
 /**
  * One IndexedDB store of Yjs updates. Each owner replaces the snapshot
- * under a Web Lock and checks for writes from older clients.
+ * under a Web Lock and checks for writes outside the SDK.
  */
 
+import {
+	claimDestination,
+	complete,
+	documentErrors,
+	type Store,
+} from '@epicenter/core/adapter';
+import type { SaveState } from '@epicenter/core/document';
 import * as Y from '@y/y';
 import { Ok } from 'wellcrafted/result';
-
-import { documentErrors } from './errors.js';
-import type { SaveState } from './local.js';
-import { complete } from './replica.js';
 
 /** Use the exact database name chosen by the host. Never fall back to RAM. */
 export async function browserStore(name: string) {
@@ -16,6 +19,7 @@ export async function browserStore(name: string) {
 	const open = indexedDB.open(name, 1);
 	open.onupgradeneeded = () => {
 		open.result.createObjectStore('updates', { autoIncrement: true });
+		open.result.createObjectStore('metadata').put(null, 'destination');
 	};
 	const db = await read(open);
 	let lastKey: IDBValidKey | undefined;
@@ -44,7 +48,7 @@ export async function browserStore(name: string) {
 	db.onclose = close;
 	try {
 		// Reopening a saved document is a read. The next edit replaces the
-		// whole log anyway. Remember its last key to detect a legacy writer.
+		// whole log anyway. Remember its last key to detect a competing writer.
 		await commit(db.transaction('updates', 'readonly'), async (tx) => {
 			const updates = tx.objectStore('updates');
 			const [rows, last] = await Promise.all([
@@ -64,8 +68,7 @@ export async function browserStore(name: string) {
 	// Transactions on the same object store commit in order. Only the
 	// newest promise can clear saving. Any failed append stays failed.
 	let pending = Promise.resolve();
-	// New named documents have a single writer. Keep the original object
-	// store readable by older SDKs and refuse to overwrite a legacy writer.
+	// Refuse to overwrite a competing writer.
 	async function write(bytes: Uint8Array) {
 		lastKey = await commit(
 			db.transaction('updates', 'readwrite'),
@@ -110,7 +113,31 @@ export async function browserStore(name: string) {
 	});
 	void navigator.storage?.persist?.().catch(() => {});
 
+	// The binding is local, not a Yjs field. Commit before releasing any
+	// state vector. A lost network reply must not reopen the choice.
+	const destination: NonNullable<Store['destination']> = async (
+		target,
+		action,
+	) => {
+		if (closed || state.status === 'failed') throw Error('Storage unavailable');
+		return commit(
+			db.transaction(
+				'metadata',
+				action === 'check' ? 'readonly' : 'readwrite',
+				{ durability: 'strict' },
+			),
+			async (tx) => {
+				const meta = tx.objectStore('metadata');
+				const prior = await read(meta.get('destination'));
+				return claimDestination(prior, target, action, (value) =>
+					meta.put(value, 'destination'),
+				);
+			},
+		);
+	};
+
 	return {
+		destination,
 		doc,
 		close,
 		get storageFailed() {

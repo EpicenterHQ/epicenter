@@ -176,7 +176,7 @@ for (const engine of [chromium, webkit]) {
 						const reopened = (await ref.open()).data;
 						const text = reopened.map('notes').get('note').body;
 						await new Promise<void>((resolve, reject) => {
-							const open = indexedDB.open('epicenter:yjs:retry');
+							const open = indexedDB.open('epicenter:documents:retry');
 							open.onsuccess = () => {
 								const db = open.result;
 								const tx = db.transaction('updates', 'readwrite');
@@ -294,7 +294,10 @@ for (const engine of [chromium, webkit]) {
 				await page.addInitScript(() => {
 					const transaction = IDBDatabase.prototype.transaction;
 					IDBDatabase.prototype.transaction = function (stores, mode, options) {
-						if (this.name === 'epicenter:yjs:board' && mode === 'readwrite')
+						if (
+							this.name === 'epicenter:documents:board' &&
+							mode === 'readwrite'
+						)
 							document.documentElement.dataset.written = 'yes';
 						return transaction.call(this, stores, mode, options);
 					};

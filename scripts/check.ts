@@ -80,7 +80,7 @@ const postBuild: Check[] = [
 			'--types',
 			'bun',
 			'packages/bun/dist/bun/src/index.d.ts',
-			'packages/bun/dist/bun/src/internal.d.ts',
+			'packages/bun/dist/bun/src/adapter.d.ts',
 		],
 	},
 	...(process.argv.includes('--without-site-build')

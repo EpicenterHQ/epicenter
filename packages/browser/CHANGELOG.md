@@ -1,5 +1,22 @@
 # @epicenter/browser
 
+## 0.21.0 (2026-12-30)
+
+**Breaking changes.**
+
+Configure the registered client once with `const client = cloud(registration)`.
+Use `client.connect()` for a space and Intelligence together. Use
+`client.space()` or `client.model()` when only one permission is needed.
+
+Start sync explicitly. The first
+exchange binds its destination. Documents and SQLite use new local namespaces.
+Replace collection `update` calls with `patch`. The shared engine lives in
+Core. Host adapters import `@epicenter/browser/adapter`.
+
+## 0.21.0-rc.3 (unpublished)
+
+Use the same Wellcrafted 0.52.0 as Core and Bun. Apps using the SDK result types must update to 0.52.0. Includes opt-in OAuth data access and document destination binding.
+
 ## 0.20.0
 
 Use `remote.connect({ data: true, intelligence: true })` to request both

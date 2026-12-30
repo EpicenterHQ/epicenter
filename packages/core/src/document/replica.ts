@@ -3,13 +3,13 @@ import { fromBase64, toBase64 } from 'lib0/buffer';
 import { createDecoder, hasContent } from 'lib0/decoding';
 import { Ok, type Result, unwrap } from 'wellcrafted/result';
 
-import { isPlainObject, type JsonValue } from '../../core/src/json.js';
+import { isPlainObject, type JsonValue } from '../json.js';
 import {
 	documentErrors,
 	type ExchangeError,
 	type StorageError,
 } from './errors.js';
-import type { SaveState } from './local.js';
+import type { Destination, SaveState } from './local.js';
 import { plainText, prepareRanges, replaceText } from './text.js';
 
 export type Store = {
@@ -18,6 +18,10 @@ export type Store = {
 	readonly saveState?: SaveState;
 	onSaveStateChange?(listener: (state: SaveState) => void): () => void;
 	committed?(): Promise<void>;
+	destination?(
+		target: Destination | undefined,
+		action: 'claim' | 'check',
+	): Promise<Result<void, ExchangeError>>;
 	retrySave?(): void;
 	close?(): void | Promise<void>;
 };
@@ -381,7 +385,7 @@ export function yjsHandle(
 			set(id: string, fields: Record<string, JsonValue>) {
 				return write(id, fields, false);
 			},
-			update(id: string, patch: Record<string, JsonValue>) {
+			patch(id: string, patch: Record<string, JsonValue>) {
 				return write(id, patch, true);
 			},
 			delete(id: string) {

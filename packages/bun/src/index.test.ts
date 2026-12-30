@@ -4,17 +4,16 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { follow, handles, yjsPool } from '@epicenter/core/adapter';
 import {
 	type DocumentReference,
-	sync as browserSync,
-} from '@epicenter/browser';
-import { yjsPool } from '@epicenter/browser/internal/document';
-import * as Y from '@y/y';
+	sync as engineSync,
+} from '@epicenter/core/document';
 import { Err, Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 
+import { localFor } from './adapter.js';
 import { field, pull, read, stringify, sync } from './index.js';
-import { connectWith, localFor } from './internal.js';
 import { openStored } from './storage.js';
 
 function opened(result: Awaited<ReturnType<DocumentReference['open']>>) {
@@ -52,8 +51,8 @@ test('one editor per file, exchange both ways, pull without sending and reopen a
 	const other = b.collection('tasks');
 	expectOk(tasks.set('one', { done: false }));
 	expectOk(tasks.text('one').insert(0, 'Local'));
-	expectOk(await browserSync(a, b));
-	expectOk(tasks.update('one', { done: true }));
+	expectOk(await engineSync(a, b));
+	expectOk(tasks.patch('one', { done: true }));
 	expectOk(other.text('one').replace('Local', 'Remote'));
 	expectOk(await pull(b, a));
 	expect(tasks.get('one')?.body).toBe('Local');
@@ -73,104 +72,6 @@ test('one editor per file, exchange both ways, pull without sending and reopen a
 	expect((await sync(reopened, b)).error).toBeNull();
 	expect(other.get('one')).toBeUndefined();
 });
-test('connecting does no document I/O and a read grant cannot see or upload a script draft', async () => {
-	using home = temporary();
-	const destination = {
-		account: 'a'.repeat(32),
-		origin: 'https://tasks.example',
-	};
-	let expired = false;
-	const calls: string[] = [];
-	const server = new Y.Doc();
-	const app = 'app-' + 'b'.repeat(32);
-	const client = (access: 'read' | 'edit') =>
-		connectWith(destination, async () => ({
-			data: {
-				app,
-				access,
-				account: destination.account,
-				actions: [],
-				expires: Date.now() / 1000 + 3600,
-				async requestDocumentRemoval() {
-					throw Error('Unexpected document removal');
-				},
-				async requestRecords() {
-					throw Error('Unexpected record request');
-				},
-				async call(action, input) {
-					calls.push(action);
-					if (expired)
-						return Err({ name: 'NeedsConnection', message: 'Grant expired' });
-					if (action === 'collections')
-						return {
-							error: null,
-							data: [
-								{ kind: 'records', collection: 'files' },
-								{ kind: 'document', collection: 'tasks' },
-							],
-						};
-					expect(input?.collection).toBe('tasks');
-					if (action === 'document')
-						return Ok({
-							name: 'tasks',
-							generation: 1,
-							format: 'yjs',
-							state: Buffer.from(Y.encodeStateAsUpdateV2(server)).toString(
-								'base64',
-							),
-						});
-					if (typeof input?.update === 'string')
-						Y.applyUpdateV2(server, Buffer.from(input.update, 'base64'));
-					return {
-						error: null,
-						data: {
-							stateVector: Buffer.from(Y.encodeStateVector(server)).toString(
-								'base64',
-							),
-							update: Buffer.from(Y.encodeStateAsUpdateV2(server)).toString(
-								'base64',
-							),
-						},
-					};
-				},
-			},
-			error: null,
-		}));
-	const account = expectOk(await client('edit'));
-	const draft = opened(await home.local.document('tasks').open());
-	expectOk(await draft.map('drafts').set('one', 'unsent'));
-	const reader = expectOk(await client('read'));
-	expect((await reader.removeDocument('tasks')).error?.name).toBe(
-		'AccessDenied',
-	);
-	expect(calls).toEqual([]);
-	expect(expectOk(await reader.documents())).toEqual(['tasks']);
-	const empty = Buffer.from(Y.encodeStateAsUpdateV2(server));
-	const snapshot = expectOk(await reader.snapshot('tasks'));
-	expect(snapshot.state).toEqual(empty);
-	expect('set' in snapshot).toBe(false);
-	expect('node' in snapshot).toBe(false);
-	expect((await sync(draft, reader)).error?.name).toBe('AccessDenied');
-	expect((await pull(draft, reader)).error).toBeNull();
-	expect(calls).toEqual(['collections', 'document', 'pull']);
-	expectOk(await draft.close());
-	await using reopened = opened(await home.local.document('tasks').open());
-	expect(reopened.map('drafts').get('one')).toBe('unsent');
-	expect((await sync(reopened, account)).error).toBeNull();
-	const current = expectOk(await reader.snapshot('tasks'));
-	expect(current.state).toEqual(Buffer.from(Y.encodeStateAsUpdateV2(server)));
-	expect(current.state).not.toEqual(empty);
-	expect(snapshot.state).toEqual(empty);
-	expect(expectOk(await home.local.documents())).toEqual(['tasks']);
-	expired = true;
-	expect((await reader.documents()).error?.name).toBe('NeedsConnection');
-	expect((await reader.snapshot('tasks')).error?.name).toBe('NeedsConnection');
-	expect((await sync(reopened, account)).error?.name).toBe('NeedsConnection');
-	reader.disconnect();
-	expect((await reader.snapshot('tasks')).error).not.toBeNull();
-	server.destroy();
-});
-
 test('SQL failures roll back the full transaction and leave the connection usable', () => {
 	using home = temporary();
 	expect(home.local.sqlite('../outside').error?.name).toBe('SqliteFailed');
@@ -234,9 +135,7 @@ test('a rejected SQLite append leaves text recoverable and blocks exchange', asy
 	using home = temporary();
 	const source = home.local.document('broken');
 	expectOk(await opened(await source.open()).close());
-	const db = new Database(
-		join(home.dir, '.epicenter/documents/yjs/broken.sqlite'),
-	);
+	const db = new Database(join(home.dir, '.epicenter/documents/broken.sqlite'));
 	try {
 		// Opening compacts into an empty log. Only reject subsequent appends.
 		db.run(
@@ -320,53 +219,6 @@ test('two offline drawing apps merge arbitrary roots and reopen SQLite without M
 	}
 });
 
-test('read-only Yjs snapshot uses the current generation without a local editor', async () => {
-	using home = temporary();
-	const scene = new Y.Doc();
-	scene.get('dots', 'dots').setAttr('x', 25);
-	const state = Buffer.from(Y.encodeStateAsUpdateV2(scene)).toString('base64');
-	const response = { name: 'board', format: 'yjs', state, generation: 3 };
-	const dest = { origin: 'https://canvas.example', account: 'a'.repeat(32) };
-	const connection = await connectWith(dest, async () =>
-		Ok({
-			app: 'app-' + 'b'.repeat(32),
-			access: 'read' as const,
-			account: dest.account,
-			actions: [],
-			expires: Date.now() / 1000 + 300,
-			async requestDocumentRemoval() {
-				throw Error('Unexpected document removal');
-			},
-			async requestRecords() {
-				throw Error('Unexpected record request');
-			},
-			async call(action, input) {
-				expect(action).toBe('document');
-				expect(input).toEqual({ collection: 'board' });
-				return Ok(response);
-			},
-		}),
-	);
-	if (connection.error) throw Error(connection.error.message);
-	const remote = connection.data;
-	const result = await remote.snapshot('board');
-	if (result.error) throw Error(result.error.message);
-	expect(result.data.generation).toBe(3);
-	expect('materialize' in result.data).toBe(false);
-	const copy = Y.createDocFromUpdateV2(result.data.state);
-	expect(copy.get('dots', 'dots').getAttr('x')).toBe(25);
-	expect(expectOk(await home.local.documents())).toEqual([]);
-	response.state = '!';
-	expect((await remote.snapshot('board')).error?.name).toBe('ReadFailed');
-	response.state = state;
-	response.format = 'markdown';
-	expect((await remote.snapshot('board')).error?.name).toBe('ReadFailed');
-	remote.disconnect();
-	expect((await remote.snapshot('board')).error?.name).toBe('Aborted');
-	scene.destroy();
-	copy.destroy();
-});
-
 test('reopening one snapshot keeps its row and exclusive lock, and persists a deletion-only fill', async () => {
 	using home = temporary();
 	const path = join(home.dir, 'board.sqlite');
@@ -414,7 +266,7 @@ test.each(['map', 'text', 'collection'])(
 		}
 		expectOk(await (await open()).close());
 		const db = new Database(
-			join(home.dir, '.epicenter/documents/yjs/board.sqlite'),
+			join(home.dir, '.epicenter/documents/board.sqlite'),
 		);
 		try {
 			db.run(
@@ -483,62 +335,130 @@ test('a collection persists in SQLite and syncs by reference without keeping an 
 	});
 });
 
-test('Bun keeps typed Markdown through list, get, write and conflicts', async () => {
-	const destination = {
-		account: 'a'.repeat(32),
-		origin: 'https://notes.example',
-	};
-	let source = '---\npinned: true\n---\nBuy milk';
-	const account = expectOk(
-		await connectWith(destination, async () =>
-			Ok({
-				app: 'app-' + 'b'.repeat(32),
-				account: destination.account,
-				access: 'edit' as const,
-				actions: [],
-				expires: Date.now() / 1000 + 60,
-				async call() {
-					throw Error('Unexpected document operation');
-				},
-				async requestDocumentRemoval(name, signal) {
-					expect(name).toBe('board');
-					signal.throwIfAborted();
-					return Response.json({ deleted: true, generation: 4 });
-				},
-				async requestRecords(action, input) {
-					const row = { key: 'shop', source };
-					if (action === 'list')
-						return Response.json({ records: [row], nextCursor: null });
-					if (action === 'get') return Response.json(row);
-					if (input.base !== source || typeof input.next !== 'string')
-						return new Response(null, { status: 400 });
-					source = input.next;
-					return Response.json({ ok: true });
-				},
-			}),
-		),
-	);
-	expect(expectOk(await account.removeDocument('board'))).toEqual({
-		deleted: true,
-		generation: 4,
-	});
-	const notes = account.records('notes', { pinned: field.boolean() });
-	const base = expectOk(await notes.get('shop'));
-	if (!base) throw Error('Missing note');
-	expect(base.fields.pinned).toBe(true);
-	expect(expectOk(await notes.entries())).toEqual([['shop', base]]);
-	const next = { fields: { ...base.fields, pinned: false }, body: base.body };
-	expectOk(await notes.write('shop', { base, next }));
-	expect(source).toBe('---\npinned: false\n---\nBuy milk');
-	const result = await notes.write('shop', { base, next: null });
-	if (result.error?.name !== 'Conflict') throw Error('Expected conflict');
-	expect(result.error.current?.fields.pinned).toBe(false);
-	source = '---\npinned: "false"\n---\nBuy milk';
-	expect((await notes.get('shop')).error?.name).toBe('InvalidRecord');
-	expect((await notes.entries()).error?.name).toBe('InvalidRecord');
+test('Markdown files support validated, independent reads, compare-and-swap writes and conflicts', async () => {
+	using home = temporary();
+	const schema = { title: field.text({ minLength: 1 }) };
+	const records = home.local.records('lessons', schema);
+	const other = localFor(home.dir).records('lessons', schema);
+	const lesson = { fields: { title: 'First' }, body: '你好' };
+	const edited = { ...lesson, body: 'Hello' };
+	expect(expectOk(await records.get('today'))).toBeNull();
+	expectOk(await records.write('today', { base: null, next: lesson }));
 	expect(
-		expectOk(await account.records('notes').get('shop'))?.fields.pinned,
-	).toBe('false');
-	account.disconnect();
-	expect((await notes.get('shop')).error?.name).toBe('Aborted');
+		read(
+			await Bun.file(
+				join(home.dir, '.epicenter/records/lessons/today.md'),
+			).text(),
+		),
+	).toMatchObject(lesson);
+	expect(expectOk(await other.entries())).toEqual([['today', lesson]]);
+	expectOk(await other.write('today', { base: lesson, next: edited }));
+	expect(
+		(await records.write('today', { base: lesson, next: null })).error,
+	).toMatchObject({ name: 'Conflict', current: edited });
+	expect(
+		(
+			await records.write('today', {
+				base: edited,
+				next: { fields: { title: '' }, body: '' },
+			})
+		).error?.name,
+	).toBe('InvalidWrite');
+	expect((await other.get('../today')).error).not.toBeNull();
+	expect((await other.get('Today')).error).not.toBeNull();
+	expect(() => home.local.records('..')).toThrow();
+	expectOk(await records.write('today', { base: edited, next: null }));
+	expect(expectOk(await other.entries())).toEqual([]);
+	expect(expectOk(await home.local.documents())).toEqual([]);
+});
+
+test('a failed first request binds before sending and survives reopening, even across account switches', async () => {
+	using home = temporary();
+	const original = home.local.document('vocab');
+	let sent = 0;
+	const peer = (id: string, server = 'https://issuer.example') =>
+		handles(
+			async () => {
+				sent++;
+				return new Response(null, { status: 403 });
+			},
+			new AbortController().signal,
+			{ server, id },
+		);
+	expect((await pull(original, peer('a'))).error?.name).toBe('AccessDenied');
+	expect(sent).toBe(1);
+	const reopened = localFor(home.dir).document('vocab');
+	expect((await sync(reopened, peer('b'))).error?.name).toBe(
+		'DestinationMismatch',
+	);
+	expect(
+		(await pull(reopened, peer('a', 'https://other.example'))).error?.name,
+	).toBe('DestinationMismatch');
+	const unmanaged = home.local.document('offline');
+	expect((await sync(reopened, unmanaged)).error?.name).toBe(
+		'DestinationMismatch',
+	);
+	const handle = opened(await reopened.open());
+	const result = Promise.withResolvers<string | undefined>();
+	const stop = follow(
+		handle,
+		{
+			async sync() {
+				sent++;
+				throw Error('Unexpected exchange');
+			},
+			async watch() {
+				sent++;
+				throw Error('Unexpected stream');
+			},
+		},
+		({ error }) => result.resolve(error?.name),
+	);
+	try {
+		expect(await result.promise).toBe('DestinationMismatch');
+	} finally {
+		stop();
+	}
+	expectOk(await handle.close());
+	expect(sent).toBe(1);
+	expect((await pull(reopened, peer('a'))).error?.name).toBe('AccessDenied');
+	expect(sent).toBe(2);
+	const db = new Database(join(home.dir, '.epicenter/documents/vocab.sqlite'));
+	db.run('DELETE FROM metadata');
+	db.close();
+	expect((await sync(reopened, peer('a'))).error?.name).toBe(
+		'DestinationMismatch',
+	);
+	expect(sent).toBe(2);
+});
+
+test('an unmanaged replica cannot later send local history to an OAuth space', async () => {
+	using home = temporary();
+	const a = home.local.document('first');
+	const b = home.local.document('second');
+	expectOk(await sync(a, b));
+	const peer = handles(
+		async () => {
+			throw Error('Unexpected exchange');
+		},
+		new AbortController().signal,
+		{ server: 'https://issuer.example', id: 'a' },
+	);
+	for (const doc of [a, b])
+		expect((await sync(doc, peer)).error?.name).toBe('DestinationMismatch');
+});
+
+test('independent roots race safely on a single new Markdown record', async () => {
+	using home = temporary();
+	const create = (body: string) =>
+		localFor(home.dir)
+			.records('recipes')
+			.write('tea', { base: null, next: { fields: {}, body } });
+	const results = await Promise.all([create('mint'), create('ginger')]);
+	expect(results.filter((result) => !result.error)).toHaveLength(1);
+	const winner = expectOk(await home.local.records('recipes').get('tea'));
+	expect(results.find((result) => result.error)?.error).toMatchObject({
+		name: 'Conflict',
+		current: winner,
+	});
 });

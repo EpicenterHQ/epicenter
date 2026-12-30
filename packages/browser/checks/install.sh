@@ -7,7 +7,19 @@ consumer=$(mktemp -d)
 trap 'rm -r "$consumer"' EXIT
 cp checks/consumer.ts "$consumer/index.ts"
 cd "$consumer"
-printf '{"private":true,"type":"module","dependencies":{"@epicenter/browser":"%s"}}' "${1:?absolute archive path or registry version}" > package.json
+# Use the matching unreleased archives, never the registry's current SDK.
+bun -e '
+const [browser, core] = process.argv.slice(1)
+for (const path of [browser, core]) {
+  if (!path?.startsWith("/") || !await Bun.file(path).exists())
+    throw Error("Pass absolute paths to the Browser and Core archives")
+}
+await Bun.write("package.json", JSON.stringify({
+  private: true, type: "module",
+  dependencies: {"@epicenter/browser": browser, "@epicenter/core": core},
+  overrides: {"@epicenter/core": core}
+}))
+' "${1:?Browser archive}" "${2:?Core archive}"
 bun install --ignore-scripts
 for mode in esnext nodenext; do
   "$tsc" --pretty false --strict --noEmit --target esnext --module "$mode" index.ts

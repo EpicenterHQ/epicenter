@@ -1,4 +1,5 @@
-import { type Connection, filename } from './sqlite.js';
+import { type Connection, filename } from '@epicenter/core/sqlite';
+
 import { sqliteWasm, wasmSqlite } from './wasm.js';
 
 // Lock creation across workers until OPFS has granted exclusive file handles.

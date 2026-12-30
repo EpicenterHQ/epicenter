@@ -1,14 +1,13 @@
 import { expect, spyOn, test } from 'bun:test';
 
+import { follow, handles } from '@epicenter/core/adapter';
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Err, Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 
-import { handles } from './cloud-client';
+import { localDoc, yjsHandle } from '../../core/dist/document/replica.js';
 import { local, pull, sync } from './index';
-import { localDoc, yjsHandle } from './replica';
-import { follow } from './sync';
 
 function replica() {
 	const doc = new Y.Doc();

@@ -11,10 +11,19 @@
 			"entry": ["release.ts", "scripts/*.ts", ".agents/skills/*/scripts/*.ts"],
 		},
 		"packages/bun": {
-			"entry": ["src/index.ts", "src/internal.ts", "src/**/*.test.ts"],
+			"entry": ["src/index.ts", "src/adapter.ts", "src/**/*.test.ts"],
 		},
 		"packages/browser": {
-			"entry": ["src/**/*.test.ts", "checks/*"],
+			"entry": [
+				"src/index.ts",
+				"src/adapter.ts",
+				"src/**/*.test.ts",
+				"checks/*",
+			],
+			// build.ts reads the bundled OAuth library license for NOTICE.txt.
+			"ignoreDependencies": ["oauth4webapi"],
+			// The local OAuth fixture generates a temporary TLS certificate.
+			"ignoreBinaries": ["openssl"],
 		},
 		"packages/ui": {
 			// The gallery build gives main.ts to Vite, loads examples by glob,
@@ -32,7 +41,11 @@
 				"src/browser.ts",
 				"src/markdown-api.ts",
 				"src/files-api.ts",
-				"src/cloud.ts",
+				"src/oauth.ts",
+				"src/document/index.ts",
+				"src/document/adapter.ts",
+				"src/document/sqlite.ts",
+				"src/document/database.ts",
 				"src/record-api.ts",
 				"src/**/*.test.ts",
 				"starter/epicenter.ts",

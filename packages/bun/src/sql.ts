@@ -11,7 +11,7 @@ import {
 	synchronous,
 	type Value,
 	type Work,
-} from '../../browser/src/sqlite.js';
+} from '@epicenter/core/sqlite';
 
 // Match SQLite WASM, which returns bigint only outside the safe number range.
 function normalize(row: Row) {

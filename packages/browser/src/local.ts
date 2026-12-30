@@ -1,16 +1,18 @@
+import {
+	claimDestination,
+	documentErrors,
+	type Store,
+	validName,
+	yjsPool,
+} from '@epicenter/core/adapter';
 import * as Y from '@y/y';
 import { messageOf } from 'wellcrafted/error';
-import { Ok, type UnwrapOk } from 'wellcrafted/result';
+import { Ok } from 'wellcrafted/result';
 
-import { documentErrors, type StorageError } from './errors.js';
-import { validName, yjsPool } from './pool.js';
 import { browserStore, removeStore } from './storage.js';
 
-const prefix = 'epicenter:yjs:';
-export function checkName(name: string) {
-	if (!validName(name)) throw Error('Invalid document name.');
-}
-
+const prefix = 'epicenter:documents:';
+const bindings = new Map<string, unknown>();
 // Only headless runtimes use memory. A blocked IndexedDB is a save failure.
 const browser =
 	typeof window !== 'undefined' || 'WorkerGlobalScope' in globalThis;
@@ -67,11 +69,20 @@ async function openBrowser(name: string) {
 async function load(key: string) {
 	const name = prefix + key;
 	if (browser) return openBrowser(name);
+	if (!memory.has(name)) bindings.set(name, null);
+	const destination: NonNullable<Store['destination']> = async (
+		target,
+		action,
+	) =>
+		claimDestination(bindings.get(name), target, action, (value) =>
+			bindings.set(name, value),
+		);
 	const prior = memory.get(name);
 	const doc = prior ? Y.createDocFromUpdateV2(prior) : new Y.Doc();
 	memory.set(name, Y.encodeStateAsUpdateV2(doc));
 	return {
 		doc,
+		destination,
 		get storageFailed() {
 			return doc.isDestroyed;
 		},
@@ -120,6 +131,7 @@ async function removeDocument(name: string) {
 	try {
 		await pool.remove(name);
 		memory.delete(key);
+		bindings.delete(key);
 		if (!browser) return Ok(undefined);
 		const release = await acquire(key);
 		try {
@@ -138,15 +150,3 @@ export const local = {
 	documents,
 	removeDocument,
 };
-export type SaveState =
-	| { status: 'saved' }
-	| { status: 'saving' }
-	| {
-			status: 'failed';
-			error: StorageError;
-	  };
-
-export type DocumentReference = ReturnType<typeof local.document>;
-export type DocumentHandle = UnwrapOk<
-	Awaited<ReturnType<DocumentReference['open']>>
->;

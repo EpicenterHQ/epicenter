@@ -8,11 +8,9 @@ import { join } from 'node:path';
 import { $ } from 'bun';
 
 import { workspaces } from '../package.json';
-import { version as browserVersion } from '../packages/browser/package.json';
 import { version as coreVersion } from '../packages/core/package.json';
 
 export const bunDependencies = {
-	'@epicenter/browser': browserVersion,
 	'@epicenter/core': coreVersion,
 };
 
@@ -51,7 +49,10 @@ export async function verify(path: string, expected?: string) {
 	);
 	const name = packages.find((n) => manifest.name === `@epicenter/${n}`);
 	assert(name && !manifest.private, `Unexpected public package in ${path}`);
-	assert.match(manifest.version, /^0\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
+	assert.match(
+		manifest.version,
+		/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-alpha\.[1-9]\d*)?$/,
+	);
 	if (expected) {
 		assert.equal(name, expected, 'Packed the wrong package');
 		const changes = await $`tar -xOzf ${path} package/CHANGELOG.md`.text();
@@ -62,12 +63,16 @@ export async function verify(path: string, expected?: string) {
 		);
 	}
 	// Workspace resolution can hide incompatible pins until a consumer installs Bun.
-	if (name === 'bun') {
+	if (name === 'bun' || name === 'browser') {
+		assert(
+			!manifest.dependencies?.['@epicenter/browser'],
+			'Runtime adapters must not depend on Browser',
+		);
 		for (const [dependency, version] of Object.entries(bunDependencies)) {
 			assert.equal(
 				manifest.dependencies?.[dependency],
 				version,
-				`Pin the exact ${dependency} version used to build Bun`,
+				`Pin the exact ${dependency} version used to build ${name}`,
 			);
 		}
 	}
