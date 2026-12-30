@@ -150,6 +150,21 @@ static CATALOG: &[CatalogEntry] = &[
         supports_language: false,
         streaming: true,
     },
+    CatalogEntry {
+        id: "sensevoice-small-q8_0",
+        coord: ModelCoord {
+            repo_id: "handy-computer/SenseVoiceSmall-gguf",
+            commit: "ff8f085a8fa2e5ccae0e849ef19ebc6dc18e608b",
+            filename: "SenseVoiceSmall-Q8_0.gguf",
+            sha256: "6c759ee4c9748c9b3f7a5a60ca74f0f7e685fb9d45d1378fce7cfd62f59adf29",
+        },
+        name: "SenseVoice Small",
+        description: "Short dictation in Mandarin, Cantonese, English, Japanese and Korean",
+        size_bytes: 252_684_608,
+        // The shared language picker also offers languages this model cannot take.
+        supports_language: false,
+        streaming: false,
+    },
 ];
 
 impl CatalogEntry {
@@ -501,6 +516,7 @@ mod id_tests {
                 "handy-computer/parakeet-tdt-0.6b-v3-gguf@main/parakeet-tdt-0.6b-v3-Q4_K_M.gguf",
                 "parakeet-unified-en-0.6b-q8_0",
                 "nemotron-labs-unified-asr-0.6b-q8_0",
+                "sensevoice-small-q8_0",
             ]
         );
     }

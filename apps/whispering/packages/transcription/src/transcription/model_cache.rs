@@ -464,20 +464,20 @@ fn init_transcribe_cpp_backends() {
     });
 }
 
-/// The GGU compute backend to request per target. transcribe.cpp appends a CPU
-/// fallback, so a GPU-init failure degrades to CPU rather than failing the load.
+/// Called after backend discovery. An explicit Vulkan request fails when
+/// no Vulkan device is registered, even if the CPU backend is available.
 fn default_backend() -> Backend {
     #[cfg(target_os = "macos")]
     {
         Backend::Metal
     }
-    #[cfg(all(windows, target_arch = "x86_64"))]
+    #[cfg(any(target_os = "linux", all(windows, target_arch = "x86_64")))]
     {
-        Backend::Vulkan
-    }
-    #[cfg(target_os = "linux")]
-    {
-        Backend::Vulkan
+        if transcribe_cpp::backend_available(Backend::Vulkan) {
+            Backend::Vulkan
+        } else {
+            Backend::Cpu
+        }
     }
     #[cfg(not(any(
         target_os = "macos",
@@ -560,6 +560,16 @@ fn disk_identity(path: &Path) -> Option<DiskIdentity> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(target_os = "linux", all(windows, target_arch = "x86_64")))]
+    #[test]
+    fn local_models_only_request_vulkan_when_available() {
+        init_transcribe_cpp_backends();
+        assert_eq!(
+            default_backend() == Backend::Vulkan,
+            transcribe_cpp::backend_available(Backend::Vulkan)
+        );
+    }
 
     #[test]
     fn preview_batches_pcm_and_discards_backlog_on_stop_or_overflow() {
@@ -713,6 +723,31 @@ mod explicit_inference_evidence {
         assert_eq!(model_id, id);
         assert_eq!(applied.language.as_deref(), Some("en"));
         assert!(applied.vocabulary);
+    }
+
+    #[test]
+    #[ignore = "requires EPICENTER_NATIVE_AUDIO and cached SenseVoice Small"]
+    fn sensevoice_detects_the_language_instead_of_using_a_saved_server_hint() {
+        let id = "sensevoice-small-q8_0";
+        let audio = std::fs::read(std::env::var("EPICENTER_NATIVE_AUDIO").unwrap()).unwrap();
+        let hints = TranscriptionHints {
+            language: Some("fr".into()),
+            ..Default::default()
+        };
+        let TranscriptionOutcome::Transcribed {
+            text,
+            model_id,
+            applied,
+        } = ModelCache::new()
+            .transcribe_bytes(id.into(), &audio, hints)
+            .unwrap()
+        else {
+            panic!("expected speech")
+        };
+        eprintln!("SenseVoice: {text}");
+        assert!(!text.is_empty());
+        assert_eq!(model_id, id);
+        assert_eq!(applied.language, None);
     }
 
     #[test]
