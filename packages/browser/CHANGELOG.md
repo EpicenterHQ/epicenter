@@ -1,6 +1,6 @@
 # @epicenter/browser
 
-## 0.21.0 (2026-12-30, unpublished)
+## 0.21.0 (2026-12-30)
 
 **Breaking changes.**
 

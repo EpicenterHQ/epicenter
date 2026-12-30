@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.0 (2026-12-30, unpublished)
+## 0.13.0 (2026-12-30)
 
 **Breaking changes.**
 

@@ -1,6 +1,6 @@
 # @epicenter/bun
 
-## 0.11.0 (2026-12-30, unpublished)
+## 0.11.0 (2026-12-30)
 
 **Breaking changes.**
 

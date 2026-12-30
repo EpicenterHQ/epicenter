@@ -2,7 +2,7 @@
 
 Open a local document without an account. Connect to a space for remote data,
 ask for Intelligence independently and decide when to synchronize. This
-unpublished generation uses fresh IndexedDB databases named `epicenter:documents:<name>`
+generation uses fresh IndexedDB databases named `epicenter:documents:<name>`
 and worker SQLite directories named `epicenter-sqlite-<name>`. It never imports
 or deletes prior layouts.
 
