@@ -1,6 +1,9 @@
 import { Ok, type Result } from 'wellcrafted/result';
 
+import type { InvalidRecord } from '../collection.js';
+import type { Fields as Schema } from '../field.js';
 import type { JsonValue } from '../json.js';
+import type { RecordValues } from '../record-fields.js';
 import {
 	documentErrors,
 	type ExchangeError,
@@ -61,11 +64,31 @@ type TextEditor = {
 		next: string | readonly { from: number; to: number; insert: string }[],
 	): Edit;
 };
-export type DocumentReference = Readonly<{
+export type DocumentSchema = Record<string, Schema>;
+type Snapshot<F> = { key: string; fields: F; body: string };
+
+export type DocumentCollection<F> = {
+	/** A detached snapshot. Only an absent key yields Ok(null). */
+	get(key: string): Result<Snapshot<F> | null, InvalidRecord>;
+	entries(): Result<Snapshot<F>, InvalidRecord>[];
+	/** Reject an occupied key instead of replacing a row or its text. */
+	create(key: string, fields: F): Edit;
+	patch(key: string, changes: Partial<F>): Edit;
+	delete(key: string): Edit;
+	text(key: string): TextEditor;
+	subscribe(notify: () => void): () => void;
+	/** Watch the key across creation, edits, deletion and reuse. */
+	subscribe(key: string, notify: () => void): () => void;
+};
+
+export type DocumentReference<S extends DocumentSchema = {}> = Readonly<{
 	name: string;
-	open(): Promise<Result<DocumentHandle, OpenError>>;
+	open(): Promise<Result<DocumentHandle<S>, OpenError>>;
 }>;
-export type DocumentHandle = {
+export type DocumentHandle<S extends DocumentSchema = {}> = {
+	readonly collections: {
+		readonly [K in keyof S]: DocumentCollection<RecordValues<S[K]>>;
+	};
 	readonly name: string;
 	readonly signal: AbortSignal;
 	readonly storageFailed: boolean;

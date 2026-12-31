@@ -43,6 +43,31 @@ export async function approvals() {
 	// @ts-expect-error A model has no access to records.
 	model.records('lessons');
 }
+export async function notebook() {
+	const ref = local.document('notebook', {
+		notes: { edited: field.datetime(), pinned: Type.Optional(field.boolean()) },
+		folders: { name: field.text() },
+	});
+	await using doc = unwrap(await ref.open());
+	const id = crypto.randomUUID();
+	unwrap(
+		doc.collections.notes.create(id, { edited: new Date().toISOString() }),
+	);
+	const row = unwrap(doc.collections.notes.get(id));
+	if (row) {
+		row.fields.pinned satisfies boolean | undefined;
+		// @ts-expect-error A snapshot is not an untyped metadata dictionary.
+		row.fields.name;
+	}
+	// @ts-expect-error Only declared collections are available here.
+	doc.collections.tasks;
+	// @ts-expect-error Names belong to folders, not notes.
+	doc.collections.notes.patch(id, { name: 'Inbox' });
+	const stop = doc.collections.notes.subscribe(id, () => {});
+	unwrap(doc.collections.notes.patch(id, { pinned: true }));
+	stop();
+}
+
 export async function phrasebook() {
 	const library = checked(await cloud({ clientId }).space());
 	// @ts-expect-error Markdown is an export format only.

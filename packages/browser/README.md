@@ -18,6 +18,50 @@ Start with a document for the data you open and sync together. A collection
 holds rows keyed by stable string IDs. Each row has JSON fields and one
 collaborative plain-text body. Browser and Bun share the same API.
 
+### Typed collections
+
+Declare the fields this reader understands. Two readers can open the same
+document with different declarations. Neither declaration changes what sync
+stores or sends.
+
+```ts
+import { field, local } from '@epicenter/browser'
+import { partitionResults, unwrap } from 'wellcrafted/result'
+
+const notebook = local.document('notebook', {
+  notes: { edited: field.datetime(), pinned: field.boolean() },
+})
+await using doc = unwrap(await notebook.open())
+const id = crypto.randomUUID()
+unwrap(doc.collections.notes.create(id, {
+  edited: new Date().toISOString(), pinned: false,
+}))
+unwrap(doc.collections.notes.text(id).insert(0, 'First line'))
+const stop = doc.collections.notes.subscribe(id, () => {
+  console.log(doc.collections.notes.get(id))
+})
+unwrap(doc.collections.notes.patch(id, { pinned: true }))
+stop()
+const { oks, errs } = partitionResults(doc.collections.notes.entries())
+unwrap(await doc.whenSaved())
+```
+
+- `get(id)` returns a detached `Ok({ key, fields, body })`, `Ok(null)` for a
+  missing row or `Err(InvalidRecord)` for an incompatible row. Each entry
+  has its own Result: read `oks[i].data` or inspect `errs[i].error.key`.
+- `create` requires an unused local ID. `patch` requires an existing row.
+  Both validate the resulting fields before writing. Patch only declared
+  fields; other metadata survives. Use `delete(id)` to remove the whole row.
+- `subscribe(notify)` watches this collection. `subscribe(id, notify)` follows a
+  key even before creation and across deletion and reuse. Both signal when
+  to read again and stop on close. Unlike subscriptions, `text(id)` binds to
+  one existing row and expires when it is removed or replaced.
+
+### Collections without a schema
+
+Use `doc.collection(name)` to work with raw rows, including those that don't
+match a declaration. Its reads are direct and `set` replaces **all** fields.
+
 ```ts
 import { local, materialize } from '@epicenter/browser'
 import { unwrap } from 'wellcrafted/result'
@@ -85,7 +129,7 @@ for a local two-replica example.
 Fallible operations return Wellcrafted `{ data, error }` results. Check
 `error` before using `data`, including after writes. A successful delete
 can return `false`, and a successful online read can return `null`.
-Local lookups, subscriptions and Markdown conversion stay direct.
+Untyped local lookups, subscriptions and Markdown conversion stay direct.
 
 ```ts
 import { local } from '@epicenter/browser'
