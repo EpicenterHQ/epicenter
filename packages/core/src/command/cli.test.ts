@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { expectErr, expectOk } from 'wellcrafted/testing';
 
 import { fetchServe } from '../call.js';
-import { serveSocket } from '../paths.js';
+import { runDirectory, serveSocket } from '../paths.js';
 import { restartServe } from './cli.js';
 
 const servers: Server[] = [];
@@ -20,7 +20,7 @@ afterEach(async () => {
 
 /**
  * A stand-in for serve that speaks just enough HTTP on TCP (`/actions/`) and
- * on the local Unix socket (`.epicenter/serve.sock`, `POST /restart`):
+ * on the local Unix socket (`.epicenter/run/serve.sock`, `POST /restart`):
  * `answer` is given each request's first line and returns the JSON to send,
  * `'cut'` to drop the connection, or `'silent'` to hold it open and say nothing.
  */
@@ -29,7 +29,7 @@ async function fakeServe(
 ) {
 	const folder = await mkdtemp(join(tmpdir(), 'epicenter-cli-'));
 	folders.push(folder);
-	await mkdir(join(folder, '.epicenter'), { recursive: true });
+	await mkdir(runDirectory(folder), { recursive: true });
 	const handle = (socket: import('node:net').Socket) => {
 		socket.on('error', () => undefined);
 		async function respond(data: string | Buffer) {
@@ -120,7 +120,7 @@ test('a listing from the serve that was asked is not taken for the new one', asy
 test('restart classifies a 403 exactly like another command', async () => {
 	const folder = await mkdtemp(join(tmpdir(), 'epicenter-cli-'));
 	folders.push(folder);
-	await mkdir(join(folder, '.epicenter'), { recursive: true });
+	await mkdir(runDirectory(folder), { recursive: true });
 	const httpServer = Bun.serve({
 		hostname: '127.0.0.1',
 		port: 0,

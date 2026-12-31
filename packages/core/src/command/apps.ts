@@ -1,6 +1,6 @@
 /**
  * `/apps/<app>/<file>`: each registered app's built UI, read from
- * `.epicenter/ui/<app>/` on every request so a rebuild shows without a
+ * `.epicenter/build/<app>/` on every request so a rebuild shows without a
  * restart.
  *
  * Only registered app UIs can run scripts on serve's origin, and each UI's
