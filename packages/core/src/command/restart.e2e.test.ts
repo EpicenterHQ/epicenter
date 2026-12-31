@@ -257,6 +257,24 @@ test('a restart keeps the pid and loads the changed program; a broken program is
 	);
 });
 
+test('a slow restart check still reports why the new program was refused', async () => {
+	const { home, listing, start, restart } = await makeHome();
+	await start();
+	const before = await waitFor('the listing', listing);
+	await writeFile(
+		join(home, 'epicenter.ts'),
+		// Wait past Bun's default 10-second idle timeout.
+		'await Bun.sleep(15_000); throw new Error("slow configuration error");\n',
+	);
+
+	expect(await restart()).toEqual({
+		restarting: false,
+		problem:
+			'serve did not restart and is still running.\nepicenter.ts did not load: slow configuration error',
+	});
+	expect(await listing()).toEqual(before);
+});
+
 test('serve starts from a subfolder, moves to the home, and reads no .env, before or after a restart', async () => {
 	const { home, epicenter, probe, start } = await makeHome();
 	await mkdir(join(home, 'apps'));
