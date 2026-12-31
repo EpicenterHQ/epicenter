@@ -69,6 +69,11 @@
 <dialog
 	bind:this={dialog}
 	aria-label="Command palette"
+	oncancel={() => {
+		// Release keyboard ownership on Escape, before the next keydown.
+		// The browser can defer the close event until the next frame.
+		open = false;
+	}}
 	onclose={() => {
 		if (!dialog.open) open = false;
 	}}
