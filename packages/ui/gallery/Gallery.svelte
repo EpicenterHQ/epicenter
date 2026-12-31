@@ -9,8 +9,6 @@
 	} from '@epicenter/ui';
 	import {
 		ArrowUpRight,
-		Check,
-		Copy,
 		Layers,
 		Moon,
 		RotateCcw,
@@ -108,8 +106,10 @@
 			>GitHub <ArrowUpRight size={15} /></a
 		>
 		<IconButton
-			label={dark ? 'Use light mode' : 'Use dark mode'}
-			onclick={() => (dark = !dark)}
+			command={{
+				label: dark ? 'Use light mode' : 'Use dark mode',
+				run: () => (dark = !dark),
+			}}
 			>{#if dark}<Sun />{:else}<Moon />{/if}</IconButton
 		>
 	</div>
@@ -186,10 +186,12 @@
 				a message.
 			</p>
 			<div class="mt-6 flex gap-3">
-				<Button href="#/Installation">Get started</Button><Button
+				<Button
+					command={{ label: 'Get started', href: '#/Installation' }}
+				/><Button
 					variant="outline"
-					href="#/Card">Explore Card</Button
-				>
+					command={{ label: 'Explore Card', href: '#/Card' }}
+				/>
 			</div>
 		{:else if name === 'Installation'}
 			<p class="mt-5">
@@ -211,7 +213,7 @@
   import &#123; Button &#125; from "@epicenter/ui";
 &lt;/script&gt;
 
-&lt;Button&gt;Save&lt;/Button&gt;</pre>
+&lt;Button command=&#123;save&#125; /&gt;</pre>
 			<a class="underline" href={root + '#using-it-from-an-app'}
 				>Full setup guide</a
 			>
@@ -290,7 +292,7 @@
 				<h2 class="type-heading">
 					{name === selected.name ? 'Preview' : selected.name}
 				</h2>
-				<IconButton label="Reset example" onclick={() => reset++}
+				<IconButton command={{ label: 'Reset example', run: () => reset++ }}
 					><RotateCcw /></IconButton
 				>
 			</div>
@@ -310,10 +312,8 @@
 					<div class="mt-3 flex items-center justify-between">
 						<code>{selected.name}.svelte</code><Button
 							variant="ghost"
-							onclick={copy}
-							>{#if copied}<Check />{:else}<Copy />{/if}{copied ||
-								'Copy code'}</Button
-						>
+							command={{ label: copied || 'Copy code', run: copy }}
+						/>
 					</div>
 					<pre class="code"><code>{code.trim()}</code></pre>
 				</details>

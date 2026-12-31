@@ -198,15 +198,21 @@
 					window closed.
 				{/if}
 			</div>
-			<Button variant="outline" disabled={!!pending} onclick={refresh}>
-				{pending === 'refresh' ? 'Refreshing…' : 'Refresh'}
-			</Button>
+			<Button
+				variant="outline"
+				command={{
+					label: pending === 'refresh' ? 'Refreshing…' : 'Refresh',
+					disabled: !!pending,
+					run: refresh,
+				}}
+			/>
 		</div>
 
 		{#each FIELDS as field, index (field.key)}
 			{@const draft = drafts[field.key]}
 			{@const serverVal = confirmedValue(field.key)}
-			{@const cannotSave = !!pending || !confirmed}
+			{@const saving = pending === field.key}
+			{@const cannotSave = !confirmed || (!!pending && !saving)}
 			<div
 				class="flex flex-col gap-2"
 				class:border-t={index > 0}
@@ -248,20 +254,23 @@
 						<div class="flex flex-wrap justify-end gap-2">
 							<Button
 								variant="outline"
-								disabled={pending === field.key}
-								onclick={() => keep(field.key)}
-							>
-								Discard my draft
-							</Button>
+								command={{
+									label: 'Discard my draft',
+									disabled: saving,
+									run: () => keep(field.key),
+								}}
+							/>
 							<Button
-								pending={pending === field.key}
-								disabled={cannotSave}
-								onclick={() => save(field, draft.text, serverVal)}
-							>
-								{draft.text === null
-									? 'Delete the latest version'
-									: 'Replace with my draft'}
-							</Button>
+								command={{
+									label:
+										draft.text === null
+											? 'Delete the latest version'
+											: 'Replace with my draft',
+									pending: saving,
+									disabled: cannotSave,
+									run: () => save(field, draft.text, serverVal),
+								}}
+							/>
 						</div>
 					</div>
 				{:else}
@@ -269,27 +278,31 @@
 						{#if draft}
 							<Button
 								variant="outline"
-								disabled={pending === field.key}
-								onclick={() => keep(field.key)}
-							>
-								Discard draft
-							</Button>
+								command={{
+									label: 'Discard draft',
+									disabled: saving,
+									run: () => keep(field.key),
+								}}
+							/>
 							<Button
-								pending={pending === field.key}
-								disabled={cannotSave}
-								onclick={() => save(field, draft.text, draft.base)}
-							>
-								{draft.text === null ? field.clearLabel : field.saveLabel}
-							</Button>
+								command={{
+									label:
+										draft.text === null ? field.clearLabel : field.saveLabel,
+									pending: saving,
+									disabled: cannotSave,
+									run: () => save(field, draft.text, draft.base),
+								}}
+							/>
 						{:else if serverVal !== null}
 							<Button
 								variant="outline"
-								pending={pending === field.key}
-								disabled={cannotSave}
-								onclick={() => save(field, null, serverVal)}
-							>
-								{field.clearLabel}
-							</Button>
+								command={{
+									label: field.clearLabel,
+									pending: saving,
+									disabled: cannotSave,
+									run: () => save(field, null, serverVal),
+								}}
+							/>
 						{/if}
 					</div>
 				{/if}

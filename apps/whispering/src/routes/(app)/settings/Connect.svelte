@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { Button } from '@epicenter/ui';
+	import { Button, buttonStyles } from '@epicenter/ui';
 	import { createQuery, useIsMutating } from '@tanstack/svelte-query';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
@@ -38,17 +38,26 @@
 </script>
 
 {#if inline && pending}
-	<Button variant="link" href={sectionHref('account')}>View approval</Button>
+	<a
+		href={sectionHref('account')}
+		data-slot="button"
+		class={buttonStyles({ variant: 'link' })}
+	>
+		View approval
+	</a>
 {:else if grant?.state !== 'active'}
-	<Button disabled={disabled || pending || busy.current > 0} onclick={connect}>
-		{!capability
-			? 'Connect Epicenter'
-			: grant
-				? 'Reconnect'
-				: 'Connect'}{inline && capability
-			? capability === 'data'
-				? ' shared preferences'
-				: ' Intelligence'
-			: ''}
-	</Button>
+	{@const action = grant ? 'Reconnect' : 'Connect'}
+	{@const permission =
+		capability === 'data' ? 'shared preferences' : 'Intelligence'}
+	<Button
+		command={{
+			label: !capability
+				? 'Connect Epicenter'
+				: inline
+					? `${action} ${permission}`
+					: action,
+			disabled: disabled || pending || busy.current > 0,
+			run: connect,
+		}}
+	/>
 {/if}

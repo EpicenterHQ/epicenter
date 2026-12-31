@@ -5,7 +5,7 @@
 	pill. The words come from `showResult`, as the pill's do.
 -->
 <script lang="ts">
-	import { Button, cn, IconButton } from '@epicenter/ui';
+	import { buttonStyles, cn, IconButton } from '@epicenter/ui';
 	import XIcon from '@lucide/svelte/icons/x';
 
 	import type { Shown } from '#lib/result.ts';
@@ -54,12 +54,12 @@
 			class="col-start-3 row-span-2 row-start-1 flex items-center gap-1 self-center"
 		>
 			{#if shown.fix}
-				<Button variant="outline" href={shown.fix.href}
-					>{shown.fix.label}</Button
-				>
+				<a class={buttonStyles({ variant: 'outline' })} href={shown.fix.href}>
+					{shown.fix.label}
+				</a>
 			{/if}
 			{#if ondismiss}
-				<IconButton label="Dismiss" onclick={ondismiss}>
+				<IconButton command={{ label: 'Dismiss', run: ondismiss }}>
 					<XIcon />
 				</IconButton>
 			{/if}

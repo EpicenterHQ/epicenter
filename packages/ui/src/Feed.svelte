@@ -7,7 +7,8 @@
 	import type { Snippet } from 'svelte';
 	import { setContext } from 'svelte';
 
-	import Button, { type Load } from './Button.svelte';
+	import Button from './Button.svelte';
+	import type { Command } from './commands.js';
 	import { createCursor } from './cursor.svelte.js';
 	import { feedContextKey } from './feed-context.js';
 	import { useKeyboard } from './keyboard.svelte.js';
@@ -25,7 +26,7 @@
 		/** The feed's name to a screen reader. */
 		label: string;
 		/** The foot button that loads more posts. */
-		more?: Load;
+		more?: Command;
 		/** The `value` of the post the keyboard is on. */
 		cursor?: string;
 		children?: Snippet;
@@ -159,9 +160,7 @@
 	</div>
 	{#if more}
 		<div class="feed-load">
-			<Button variant="ghost" pending={more.busy} onclick={more.onclick}>
-				{more.label ?? 'Show more'}
-			</Button>
+			<Button variant="ghost" command={more} />
 		</div>
 	{/if}
 </section>

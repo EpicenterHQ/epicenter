@@ -1,7 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
-	import { type Command, Palette, Shortcut, useKeyboard } from '@epicenter/ui';
+	import {
+		type Command,
+		type IdentifiedCommand,
+		Palette,
+		useCommands,
+	} from '@epicenter/ui';
 
 	import { recordingCommands } from '#lib/actions.ts';
 	import { commands as native } from '#lib/bindings.gen.ts';
@@ -11,72 +15,73 @@
 
 	import { DEV_PAGES, MAIN_PAGES } from './navigation';
 
-	const destinations = [
-		...MAIN_PAGES,
-		...DEV_PAGES,
-		...SETTINGS_SECTIONS.map(({ id, label }) => ({
-			label,
-			href: sectionHref(id),
-		})),
-	].map(({ label, href }) => ({
-		id: href,
-		href,
-		title: label,
-		searchText:
-			href === sectionHref('dictation')
-				? 'Settings Dictation Transcription Model Cleanup Clean up Shared preferences'
-				: href.includes('#')
-					? `Settings ${label}`
-					: label,
-	}));
-
 	let {
 		local = [],
-		scope = '',
+		shortcuts = [],
 		onopening,
 	}: {
-		local?: Command[];
-		scope?: string;
+		local?: IdentifiedCommand[];
+		shortcuts?: Command[];
 		onopening?: () => void;
 	} = $props();
 
+	// Whispering uses SvelteKit paths, not the kit's hash router.
+	const pages = [...MAIN_PAGES, ...DEV_PAGES].map(({ label, href }) => ({
+		id: href,
+		label,
+		run: () => goto(href),
+	}));
+	const settings = SETTINGS_SECTIONS.map(({ id, label }) => ({
+		id: sectionHref(id),
+		label:
+			id === 'dictation'
+				? 'Dictation · Transcription model and cleanup'
+				: label,
+		run: () => goto(sectionHref(id)),
+	}));
+
 	const dictation = getDictation();
-	const microphone = $derived(dictation.microphone());
-	const kind = $derived(microphone.kind);
-	const id = $derived(
-		microphone.kind === 'listening' ? microphone.id : undefined,
-	);
-	const recorder = $derived(
-		recordingCommands(microphone, native.microphonePress),
-	);
-	const commands = $derived([
-		...local,
-		...Object.values(recorder),
-		copies.latest,
+	const recording = $derived.by(() => {
+		const { start, stop, cancel } = recordingCommands(
+			dictation.microphone(),
+			native.microphonePress,
+		);
+		const actions: IdentifiedCommand[] = [];
+		const action = start ?? stop;
+		if (action) {
+			const keys = dictation.shortcut();
+			actions.push({
+				...action,
+				label: keys ? `${action.label} · ${keys}` : action.label,
+				disabled:
+					!!start &&
+					dictation.needs().some(({ need }) => need === 'microphone'),
+			});
+		}
+		if (cancel) actions.push(cancel);
+		actions.push(copies.latest);
+		return actions;
+	});
+	const groups = $derived([
+		{ label: 'History', commands: local },
+		{ label: 'Recording', commands: recording },
+		{ label: 'Pages', commands: pages },
+		{ label: 'Settings', commands: settings },
 	]);
 
 	let open = $state(false);
-	useKeyboard({
-		'mod+k': () => {
-			if (!open) onopening?.();
-			open = true;
+	// Rust owns the global recording shortcut and Escape while listening.
+	useCommands(() => [
+		{
+			label: 'Search pages and commands',
+			shortcut: 'mod+k',
+			run: () => {
+				onopening?.();
+				open = true;
+			},
 		},
-	});
+		...shortcuts,
+	]);
 </script>
 
-<Palette
-	bind:open
-	label="Search pages and commands"
-	shortcut="mod+k"
-	group="Pages"
-	{destinations}
-	{commands}
-	scope={JSON.stringify([page.url.pathname, kind, id, scope])}
-	onselect={({ href }) => void goto(href)}
->
-	{#snippet commandCorner(command)}
-		{#if (command.id === 'start' || command.id === 'stop') && dictation.shortcut()}
-			<Shortcut label={dictation.shortcut()} />
-		{/if}
-	{/snippet}
-</Palette>
+<Palette {groups} bind:open />

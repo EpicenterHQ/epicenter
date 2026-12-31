@@ -1,7 +1,7 @@
-<!-- The shared table owns layout, ticks and focus. Whispering supplies the transcript
-     or the reason it is missing, and one action that works without opening it. -->
+<!-- History owns selection; the shared table owns layout and focus. -->
 <script lang="ts">
-	import { IconButton, Row, Spinner } from '@epicenter/ui';
+	import { goto } from '$app/navigation';
+	import { Checkbox, IconButton, Row, Spinner } from '@epicenter/ui';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
@@ -17,17 +17,17 @@
 		item,
 		search,
 		opened,
-		selecting,
+		checked,
 		travel,
-		onopen,
+		onpress,
 		ontranscribe,
 	}: {
 		item: Listed;
 		search: string;
 		opened: boolean;
-		selecting: boolean;
+		checked?: boolean;
 		travel: boolean;
-		onopen: () => void;
+		onpress: () => void;
 		ontranscribe: () => void;
 	} = $props();
 
@@ -38,7 +38,7 @@
 	);
 	const time = $derived(
 		item.at === null
-			? ''
+			? 'Unknown'
 			: new Date(item.at).toLocaleTimeString(undefined, {
 					hour: 'numeric',
 					minute: '2-digit',
@@ -46,20 +46,24 @@
 	);
 </script>
 
+{#snippet checkbox({ tabindex }: { tabindex: number | undefined })}
+	<Checkbox
+		{tabindex}
+		aria-label={`Select recording at ${time}`}
+		{checked}
+		onCheckedChange={onpress}
+	/>
+{/snippet}
+
 <Row
-	value={item.id}
-	data-recording=""
-	tickable
+	command={{ id: item.id, label: time, run: onpress }}
+	start={checked === undefined ? undefined : checkbox}
 	current={opened}
-	onclick={onopen}
-	style={travel
-		? `view-transition-name: ${CSS.escape(travelName(item.id))}`
-		: undefined}
 >
-	<span class="text-muted-foreground tabular-nums">{time}</span>
 	{#snippet detail()}
+		{@const name = travel ? travelName(item.id) : undefined}
 		{#if instead}
-			<span class="flex items-center gap-2">
+			<span class="flex items-center gap-2" style:view-transition-name={name}>
 				{#if busy}<Spinner />{:else}<ToneIcon
 						tone={instead.tone}
 						outline
@@ -69,7 +73,8 @@
 			</span>
 		{:else}
 			<span
-				class="text-foreground @max-lg:line-clamp-2 @max-lg:whitespace-normal"
+				class="text-foreground block truncate @max-lg:line-clamp-2 @max-lg:whitespace-normal"
+				style:view-transition-name={name}
 			>
 				{#each excerpt(item.text, search, 160) as part}
 					{#if part.hit}<mark class="rounded-sm bg-yellow-500/30 text-inherit"
@@ -80,19 +85,26 @@
 		{/if}
 	{/snippet}
 	{#snippet end({ tabindex })}
-		{#if !selecting && !busy}
+		{#if checked === undefined && !busy}
 			{#if item.text}
 				<IconButton {tabindex} command={copies.text(item)}
 					><CopyIcon /></IconButton
 				>
 			{:else if instead?.fix}
-				<IconButton {tabindex} label={instead.fix.label} href={instead.fix.href}
-					><SettingsIcon /></IconButton
+				{@const fix = instead.fix}
+				<IconButton
+					{tabindex}
+					command={{ label: fix.label, run: () => goto(fix.href) }}
 				>
+					<SettingsIcon />
+				</IconButton>
 			{:else if item.audio}
-				<IconButton {tabindex} label="Transcribe" onclick={ontranscribe}
-					><RotateCwIcon /></IconButton
+				<IconButton
+					{tabindex}
+					command={{ label: 'Transcribe', run: ontranscribe }}
 				>
+					<RotateCwIcon />
+				</IconButton>
 			{/if}
 		{/if}
 	{/snippet}

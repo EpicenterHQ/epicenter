@@ -1,6 +1,6 @@
 <script lang="ts">
 	import {
-		Button,
+		buttonStyles,
 		DropdownMenu,
 		InputGroup,
 		Label,
@@ -28,11 +28,11 @@
 			bind:value={filter}
 		/>
 		<InputGroup.Addon><Search aria-hidden="true" /></InputGroup.Addon>
-		<InputGroup.Addon align="inline-end"
-			><InputGroup.Button onclick={() => (filter = '')} disabled={!filter}
-				>Clear</InputGroup.Button
-			></InputGroup.Addon
-		>
+		<InputGroup.Addon align="inline-end">
+			<InputGroup.Button onclick={() => (filter = '')} disabled={!filter}>
+				Clear
+			</InputGroup.Button>
+		</InputGroup.Addon>
 	</InputGroup.Root>
 	<Separator />
 	<Tooltip.Provider>
@@ -40,13 +40,14 @@
 			<Table.Caption
 				>Sample transfers. Use the menu to change progress.</Table.Caption
 			>
-			<Table.Header
-				><Table.Row
-					><Table.Head>Title</Table.Head><Table.Head>Progress</Table.Head
-					><Table.Head><span class="sr-only">Actions</span></Table.Head
-					></Table.Row
-				></Table.Header
-			>
+			<Table.Header>
+				<Table.Row>
+					<Table.Head>Title</Table.Head><Table.Head>Progress</Table.Head
+					><Table.Head>
+						<span class="sr-only">Actions</span>
+					</Table.Head>
+				</Table.Row>
+			</Table.Header>
 			<Table.Body>
 				{#each files.filter((file) => file.name
 						.toLowerCase()
@@ -70,31 +71,33 @@
 						<Table.Cell>
 							<DropdownMenu.Root>
 								<DropdownMenu.Trigger>
-									{#snippet child({ props })}<Button
+									{#snippet child({ props })}<button
+											type="button"
 											{...props}
-											variant="ghost"
+											class={buttonStyles({ variant: 'ghost', size: 'icon' })}
 											aria-label={'Actions for ' + file.name}
-											><Ellipsis /></Button
-										>{/snippet}
+										>
+											<Ellipsis />
+										</button>{/snippet}
 								</DropdownMenu.Trigger>
 								<DropdownMenu.Content align="end" class="w-44">
 									<DropdownMenu.Item
 										disabled={file.value === 100}
 										onSelect={() => (file.value = 100)}
-										>Finish download</DropdownMenu.Item
 									>
-									<DropdownMenu.Item onSelect={() => (file.value = 0)}
-										>Reset progress</DropdownMenu.Item
-									>
+										Finish download
+									</DropdownMenu.Item>
+									<DropdownMenu.Item onSelect={() => (file.value = 0)}>
+										Reset progress
+									</DropdownMenu.Item>
 								</DropdownMenu.Content>
 							</DropdownMenu.Root>
 						</Table.Cell>
 					</Table.Row>
 				{:else}
-					<Table.Row
-						><Table.Cell colspan={3}>No matching recordings.</Table.Cell
-						></Table.Row
-					>
+					<Table.Row>
+						<Table.Cell colspan={3}>No matching recordings.</Table.Cell>
+					</Table.Row>
 				{/each}
 			</Table.Body>
 		</Table.Root>

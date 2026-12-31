@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { Button, Separator, SimpleSelect } from '@epicenter/ui';
+	import { buttonStyles, cn, Separator, SimpleSelect } from '@epicenter/ui';
 	import { type Component, onMount } from 'svelte';
 
 	import { getDictation } from '#lib/dictation-view.ts';
@@ -86,7 +86,11 @@
 		>
 			{#each SETTINGS_SECTIONS as section (section.id)}
 				{@const href = sectionHref(section.id)}
-				<Button variant="ghost" {href} class="justify-between">
+				<a
+					{href}
+					data-slot="button"
+					class={cn(buttonStyles({ variant: 'ghost' }), 'justify-between')}
+				>
 					{section.label}
 					{#if marked.has(href)}
 						<span class="text-destructive font-semibold" aria-hidden="true"
@@ -94,7 +98,7 @@
 						>
 						<span class="sr-only">(needs attention)</span>
 					{/if}
-				</Button>
+				</a>
 			{/each}
 		</nav>
 		<div class="flex max-w-2xl min-w-0 flex-1 flex-col gap-10">

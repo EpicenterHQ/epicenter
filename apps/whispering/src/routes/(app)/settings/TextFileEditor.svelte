@@ -121,9 +121,11 @@
 			onblur={save}
 		/>
 		{#if resetLabel && (file.data != null || text.trim() !== fallback.trim())}
-			<Button variant="ghost" class="self-start" onclick={reset}
-				>{resetLabel}</Button
-			>
+			<Button
+				variant="ghost"
+				class="self-start"
+				command={{ label: resetLabel, run: reset }}
+			/>
 		{/if}
 	</div>
 </SettingsSection>

@@ -70,8 +70,8 @@ export function useKeyboard(
 }
 
 /** Register a screen's current command set in its existing keyboard scope. */
-export function useCommands(
-	commands: () => readonly Command[],
+export function useCommands<T extends Command>(
+	commands: () => readonly T[],
 	options: KeyboardOptions = {},
 ) {
 	const bindings = $derived(commandBindings(commands(), followCommandLink));

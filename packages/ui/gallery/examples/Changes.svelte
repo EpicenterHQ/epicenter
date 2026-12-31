@@ -22,9 +22,13 @@
 				</dl>
 			{/if}
 		</div>
-		<Button variant="ghost" onclick={() => (undone = !undone)}
-			>{undone ? 'Reset sample' : 'Undo'}</Button
-		>
+		<Button
+			variant="ghost"
+			command={{
+				label: undone ? 'Reset sample' : 'Undo',
+				run: () => (undone = !undone),
+			}}
+		/>
 	</div>
 	{#if !undone && edit === 'Long edit'}
 		<div class="mt-2 border-t">

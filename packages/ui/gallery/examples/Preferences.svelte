@@ -90,13 +90,18 @@
 		</span>
 		<Button
 			variant="outline"
-			disabled={!dirty}
-			onclick={() => (draft = { ...saved })}
-		>
-			Reset
-		</Button>
-		<Button disabled={!dirty} onclick={() => (saved = { ...draft })}
-			>Save</Button
-		>
+			command={{
+				label: 'Reset',
+				disabled: !dirty,
+				run: () => (draft = { ...saved }),
+			}}
+		/>
+		<Button
+			command={{
+				label: 'Save',
+				disabled: !dirty,
+				run: () => (saved = { ...draft }),
+			}}
+		/>
 	</div>
 </Field.Group>

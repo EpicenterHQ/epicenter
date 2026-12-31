@@ -4,6 +4,7 @@
 	something set there; Home says what.
 -->
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { List, Row } from '@epicenter/ui';
 
@@ -12,6 +13,7 @@
 
 	import { MAIN_PAGES } from './navigation';
 
+	let { close }: { close: () => void } = $props();
 	const dictation = getDictation();
 
 	const unmet = $derived(dictation.needs().length > 0);
@@ -33,9 +35,18 @@
 			item.href === '/'
 				? page.url.pathname === '/'
 				: page.url.pathname.startsWith(item.href)}
-		<Row href={item.href} value={item.href} {current}>
+		<Row
+			command={{
+				id: item.href,
+				label: item.label,
+				run: async () => {
+					await goto(item.href);
+					close();
+				},
+			}}
+			{current}
+		>
 			{#snippet start()}<item.icon class="size-4" />{/snippet}
-			{item.label}
 			{#snippet corner()}
 				{#if item.href === '/settings' && unmet}
 					<span class="text-destructive font-semibold" aria-hidden="true"
