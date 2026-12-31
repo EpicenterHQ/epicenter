@@ -132,14 +132,16 @@ can return `false`, and a successful online read can return `null`.
 Untyped local lookups, subscriptions and Markdown conversion stay direct.
 
 ```ts
-import { local } from '@epicenter/browser'
+import { field, local } from '@epicenter/browser'
+
+const board = local.document('tasks', { items: { done: field.boolean() } })
 
 async function finish(key: string) {
-  const { data: handle, error: openError } = await local.document('tasks').open()
+  const { data: handle, error: openError } = await board.open()
   if (openError?.name === 'DocumentBusy') return 'Close the other tab and retry.'
   if (openError) throw Error(openError.message)
   await using tasks = handle
-  const { error } = tasks.collection('items').patch(key, { done: true })
+  const { error } = tasks.collections.items.patch(key, { done: true })
   if (error) throw Error(error.message)
 }
 ```
@@ -213,9 +215,11 @@ different destination returns `DestinationMismatch`. Direct local peers and
 custom exchange functions use a separate unmanaged binding. A copy used
 with either cannot later sync with a space, or vice versa.
 
-To keep an open document in sync, start `follow` explicitly. It exchanges
-immediately while visible, sends local edits as they happen and checks for
-remote changes every 30 seconds while visible.
+Use `subscribe` to redraw a view without sending anything. Use `follow` only
+when the user wants two-way sync for as long as the editor is open. Starting
+it on a visible page can upload edits made before you connected. It sends
+new edits as they happen and checks a space for remote changes every 30
+seconds while visible. For a Sync button, use `sync` instead.
 
 ```ts
 const editor = unwrap(await tasks.open())
