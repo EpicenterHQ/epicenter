@@ -41,7 +41,9 @@
 			openedFor = undefined;
 			dialog.close();
 			picker.query = '';
-		} else if (!dialog.open) {
+		} else if (openedFor === undefined) {
+			// Escape clears dialog.open before the queued close event. A route
+			// change in that gap must not start a second modal session.
 			openedFor = route.hash;
 			dialog.showModal();
 			dialog.querySelector('input')?.focus();
