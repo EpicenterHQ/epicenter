@@ -1,5 +1,11 @@
 # @epicenter/browser
 
+## 0.22.0 (2026-12-31)
+
+Declare collections with `local.document(name, schema)`. Read independently validated snapshots, edit fields with `create` and `patch`, and subscribe to one key or a collection.
+
+Request space or model access with `cloud.connect`. Use `pull`, `sync` or `follow` with a space, Home actions or a custom exchange. Approval alone never syncs.
+
 ## 0.21.0 (2026-12-30)
 
 **Breaking changes.**
