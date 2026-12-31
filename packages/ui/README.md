@@ -45,7 +45,7 @@ file that runs it. The gallery builds from the public package and
 | `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (`variant="menu"` `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (16rem); narrower, a modal sheet that `<SidebarButton />`, put in a `Head`'s `start`, slides over the window |
 | `route` | Where a screen is, from the address's hash: `route.hash` (raw reactive hash), `route.params` (`URLSearchParams` after `?`), `route.segments` (decoded path segments, excluding `?query`), `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href(...segments)` for a link (`route.href('t', id)`, `route.href('ideas', name, 'edit')`), `route.go(href)` and `route.replace(href)` (typed as `HashHref` and normalized so a missing `#` can never overwrite `location.pathname`). A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
 | `Command`, `useCommands`, `Shortcut` | Give a button and a keyboard shortcut the same action and availability. `<Shortcut keys="mod+k" />` displays a key without binding it. |
-| `Palette` | Search destinations and available screen commands together. A leading `>` shows commands only. Give a destination `passages` to also find it by longer text, such as messages. Those matches come last, under `passageGroup`, each with an excerpt. `note` says what a search covers. |
+| `Palette` | Pass `<Palette {groups} bind:open />` labeled groups of identified commands. It searches labels in order. Use the arrows to choose, then Enter to invoke. |
 | `createPicker` | Keep keyboard selection on a result while focus stays in the search field. |
 | `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > `view` > `screen` > `collection`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns available chip digits (optionally after `r`) and `i`; `List` owns `x`/`Esc` ticking; `Feed` owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
 | `Avatar`, `Badge` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Badge` is a small filled label, and the pill in a row's corner |
@@ -613,8 +613,7 @@ give an icon both a tooltip and a popover.
   changes identity. Only opt into `preselect` for safe first results.
 
 - **The screen binds a command once.** Share command objects between `useCommands`, buttons
-  and Palette. Omit inapplicable commands. Disabled commands reserve their keys. Only actions
-  can be pending. Help and search omit blocked commands. Equivalent shortcuts must be unique.
+  and Palette. Omit inapplicable commands. Disabled commands reserve their keys. Blocked commands cannot run. Equivalent shortcuts must be unique.
   Use `shortcut` for a single visible control and the shared parser for hints.
 
 - **The caller finds results. The picker tracks selection by ID.** Filter and rank in
@@ -622,20 +621,10 @@ give an icon both a tooltip and a popover.
   show `picker.shown`. Honour `preselect` and require a fresh selection when the chosen ID
   disappears.
 
-- **The screen chooses what its palette can do.** Use the screen’s live actions. Destinations
-  provide id, title, href, searchText and optional when and passages. Show three matches
-  before commands, up to 37 more after, then up to 40 found only through a passage. Keep commands and destinations distinct. Display native shortcuts
-  verbatim with `commandCorner`.
-
-- **A prompt asks for one missing value inside Palette.** Include a Prompt with unique ID,
-  label, placeholder, empty message and `choices(query)`. Choices have stable IDs. Require an
-  explicit pick for an empty query. Back or Escape restores search. If a prompt disappears,
-  clear the cursor and return to search. Apps validate values.
-
-- **Search must preserve the intended target.** Scope Palette to the view and record. Close on
-  scope change. Include changing targets in IDs and resolve them again at activation. In `>`
-  mode only links, prompts and safe opted-in actions can be preselected. Hover cannot arm
-  Enter. Escape dismisses before the browser clears search.
+- **Palette searches labels.** Each group has a label and an ordered array of commands.
+  Keep IDs unique across groups. Change the ID if the target changes: an Archive result
+  for one message must not stay selected for the next. Typing never arms Enter.
+  For a custom search interface, use the picker directly.
 
 ### Removal and feedback
 
