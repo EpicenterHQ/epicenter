@@ -21,6 +21,28 @@ function checked<R extends Result<unknown, { message: string }>>(result: R) {
 
 const clientId = 'registered';
 export async function approvals() {
+	const library = unwrap(await cloud.connect({ clientId, space: true }));
+	library.space satisfies Space;
+	// @ts-expect-error Space-only approval has no model.
+	void library.model;
+	const ai = unwrap(await cloud.connect({ clientId, model: true }));
+	ai.model satisfies Model;
+	// @ts-expect-error Model-only approval has no space.
+	void ai.space;
+	const both = unwrap(
+		await cloud.connect({ clientId, space: true, model: true }),
+	);
+	both.space satisfies Space;
+	both.model satisfies Model;
+	// @ts-expect-error No implicit permissions.
+	await cloud.connect({ clientId });
+	// @ts-expect-error Omit unwanted permissions rather than passing false.
+	await cloud.connect({ clientId, space: true, model: false });
+	// @ts-expect-error Only literal true requests a permission.
+	await cloud.connect({ clientId, space: null, model: true });
+	// @ts-expect-error A public client ID is still required.
+	await cloud.connect({ space: true });
+
 	const configured = cloud({ clientId });
 	const pair: { space: Space; model: Model } = checked(
 		await configured.connect(),

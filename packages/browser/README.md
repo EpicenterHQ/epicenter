@@ -175,7 +175,7 @@ made before the call. Later edits may still be saving. Read `saveState` and
 subscribe using `onSaveStateChange` for `saved`, `saving` and `failed` (with
 `error`). Only a successful exchange confirms a peer received changes.
 
-## Connect, then exchange once
+## Connect, then choose when to sync
 
 Register the application's public client ID and exact HTTPS callback at
 `<app origin>/callback`. Serve a quiet same-origin page there. Keep the query
@@ -183,14 +183,14 @@ string intact and allow the opener to read the URL. Start each authorization
 from a user gesture so the popup can open.
 
 ```ts
-import { cloud, local, pull, sync } from '@epicenter/browser'
+import { cloud, follow, local, pull, sync } from '@epicenter/browser'
 import { unwrap } from 'wellcrafted/result'
 
 const registration = { clientId: 'your-registered-id', server: 'https://issuer.example' }
 const tasks = local.document('tasks')
 
 // In the Connect button handler
-const space = unwrap(await cloud(registration).space())
+const { space } = unwrap(await cloud.connect({ ...registration, space: true }))
 console.log(space.name, space.spaceId)
 
 // Later, in separate handlers
@@ -213,6 +213,28 @@ different destination returns `DestinationMismatch`. Direct local peers and
 custom exchange functions use a separate unmanaged binding. A copy used
 with either cannot later sync with a space, or vice versa.
 
+To keep an open document in sync, start `follow` explicitly. It exchanges
+immediately while visible, sends local edits as they happen and checks for
+remote changes every 30 seconds while visible.
+
+```ts
+const editor = unwrap(await tasks.open())
+const stop = follow(editor, space, ({ error }) => {
+  if (error) console.error(error.message)
+})
+
+// When leaving the editor
+stop()
+unwrap(await editor.close())
+```
+
+`stop()` cancels requests and ignores late replies without closing the editor.
+Closing the editor or disconnecting the space also stops the follower.
+
+All three operations accept a custom exchange function or `{ sync, watch? }`
+instead of a space. Only `follow` opens the optional watch stream. If it ends,
+polling resumes. For another local document, use `pull` or `sync`.
+
 Use 1–63 lowercase ASCII letters, digits and hyphens starting with a letter
 for document names. Pages sharing a site origin and browser profile share
 a local copy even after disconnect. Use separate browser profiles to isolate
@@ -226,14 +248,18 @@ alone say nothing about matching content.
 
 ## One approval for both capabilities
 
-Configure the application once. The client ID is a public registration identifier.
-It selects the application's allowed callback. No client secret belongs in the browser.
+Ask for at least one permission. Set each requested permission to `true`
+and omit the others. The result contains only the requested handles.
+The public client ID selects the application's allowed callback. No client
+secret belongs in the browser.
 
 ```ts
-const client = cloud({ clientId: 'your-registered-id' })
-
 // Inside a click handler for an app that needs both permissions
-const { space, model } = unwrap(await client.connect())
+const { space, model } = unwrap(await cloud.connect({
+  clientId: 'your-registered-id',
+  space: true,
+  model: true,
+}))
 ```
 
 One approval uses one account, one space and one access token. Each handle
@@ -246,7 +272,7 @@ unavailable, offer a separate space-only action.
 
 ```ts
 // In a separate user gesture, with the same registered client
-const model = unwrap(await cloud(registration).model())
+const { model } = unwrap(await cloud.connect({ ...registration, model: true }))
 const example = unwrap(await model.text('Write one short sentence using 你好.'))
 model.disconnect()
 ```

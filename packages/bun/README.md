@@ -92,17 +92,23 @@ const registration = {
   port: 45123,
   present(url: string) { console.log('Open in your browser', url) },
 }
-const client = cloud(registration)
-const { space, model } = unwrap(await client.connect())
+const { space, model } = unwrap(await cloud.connect({
+  ...registration,
+  space: true,
+  model: true,
+}))
 const tasks = local.document('tasks')
 const syncNow = () => sync(tasks, space)
 const receiveOnly = () => pull(tasks, space)
 
-// Use client.space() or client.model() instead when only one is needed.
 console.log(unwrap(await model.text('Write one short sentence using 你好.')))
 model.disconnect()
 space.disconnect()
 ```
+
+Request only what you need. For example, `cloud.connect({ ...registration,
+model: true })` returns only `{ model }` on success. Use `space: true` instead
+for space access alone. Omit unused flags rather than passing `false`.
 
 The listener binds to IPv4 loopback for approval only. Choose an available
 registered port and approve one request at a time. The SDK uses authorization
