@@ -21,6 +21,7 @@ export {
 	type AccountPeer,
 	atGeneration,
 	type Exchange,
+	follow,
 	pull,
 	type SyncError,
 	sync,
