@@ -21,7 +21,8 @@
 		{ Esc: () => link?.click() },
 		{
 			lane: 'collection',
-			when: () => !!link?.isConnected && !link.closest('[inert], [aria-hidden="true"]'),
+			when: () =>
+				!!link?.isConnected && !link.closest('[inert], [aria-hidden="true"]'),
 			describe: () => label,
 		},
 	);

@@ -106,7 +106,10 @@
 			>GitHub <ArrowUpRight size={15} /></a
 		>
 		<IconButton
-			command={{label:dark ? 'Use light mode' : 'Use dark mode', run: () => (dark = !dark)}}
+			command={{
+				label: dark ? 'Use light mode' : 'Use dark mode',
+				run: () => (dark = !dark),
+			}}
 			>{#if dark}<Sun />{:else}<Moon />{/if}</IconButton
 		>
 	</div>
@@ -183,7 +186,12 @@
 				a message.
 			</p>
 			<div class="mt-6 flex gap-3">
-				<Button command={{label:'Get started', href:'#/Installation'}} /><Button variant="outline" command={{label:'Explore Card',href:'#/Card'}} />
+				<Button
+					command={{ label: 'Get started', href: '#/Installation' }}
+				/><Button
+					variant="outline"
+					command={{ label: 'Explore Card', href: '#/Card' }}
+				/>
 			</div>
 		{:else if name === 'Installation'}
 			<p class="mt-5">
@@ -284,7 +292,7 @@
 				<h2 class="type-heading">
 					{name === selected.name ? 'Preview' : selected.name}
 				</h2>
-				<IconButton command={{label:'Reset example',run:()=>reset++}}
+				<IconButton command={{ label: 'Reset example', run: () => reset++ }}
 					><RotateCcw /></IconButton
 				>
 			</div>
@@ -302,7 +310,10 @@
 				<details class="border-b py-4 text-sm">
 					<summary class="cursor-pointer font-medium">Svelte source</summary>
 					<div class="mt-3 flex items-center justify-between">
-						<code>{selected.name}.svelte</code><Button variant="ghost" command={{label:copied || 'Copy code',run:copy}} />
+						<code>{selected.name}.svelte</code><Button
+							variant="ghost"
+							command={{ label: copied || 'Copy code', run: copy }}
+						/>
 					</div>
 					<pre class="code"><code>{code.trim()}</code></pre>
 				</details>

@@ -42,7 +42,12 @@
 	export const followLatest = reading.followLatest;
 </script>
 
-<section data-slot="thread" class="thread" aria-label={label} onscroll={reading.scrolled}>
+<section
+	data-slot="thread"
+	class="thread"
+	aria-label={label}
+	onscroll={reading.scrolled}
+>
 	{@render top?.()}
 	{#if older}
 		{@const load = older}

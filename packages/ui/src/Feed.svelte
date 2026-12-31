@@ -12,7 +12,10 @@
 	import { createCursor } from './cursor.svelte.js';
 	import { feedContextKey } from './feed-context.js';
 	import { useKeyboard } from './keyboard.svelte.js';
-	import { collectionOwnsNavigation, movementLabel } from './list-navigation.js';
+	import {
+		collectionOwnsNavigation,
+		movementLabel,
+	} from './list-navigation.js';
 
 	let {
 		label,
@@ -41,9 +44,11 @@
 		) {
 			box = box.parentElement;
 		}
-		const scrolls = box && box !== document.body ? box : document.documentElement;
+		const scrolls =
+			box && box !== document.body ? box : document.documentElement;
 		return (
-			scrolls.clientHeight - (parseFloat(getComputedStyle(scrolls).scrollPaddingTop) || 0)
+			scrolls.clientHeight -
+			(parseFloat(getComputedStyle(scrolls).scrollPaddingTop) || 0)
 		);
 	}
 
@@ -56,7 +61,9 @@
 			cursor = value;
 		},
 		scrollTarget(container) {
-			const link = container.querySelector<HTMLElement>('[data-cursor] .post-link');
+			const link = container.querySelector<HTMLElement>(
+				'[data-cursor] .post-link',
+			);
 			if (!link) return null;
 			const post = link.closest<HTMLElement>('.post');
 			return {
@@ -92,13 +99,21 @@
 	useKeyboard(
 		{
 			'g g': (event) =>
-				feed && collectionOwnsNavigation(feed, event.target) ? movePost('first') : false,
+				feed && collectionOwnsNavigation(feed, event.target)
+					? movePost('first')
+					: false,
 			'Shift+G': (event) =>
-				feed && collectionOwnsNavigation(feed, event.target) ? movePost('last') : false,
+				feed && collectionOwnsNavigation(feed, event.target)
+					? movePost('last')
+					: false,
 			j: (event) =>
-				feed && collectionOwnsNavigation(feed, event.target) ? movePost(1) : false,
+				feed && collectionOwnsNavigation(feed, event.target)
+					? movePost(1)
+					: false,
 			k: (event) =>
-				feed && collectionOwnsNavigation(feed, event.target) ? movePost(-1) : false,
+				feed && collectionOwnsNavigation(feed, event.target)
+					? movePost(-1)
+					: false,
 		},
 		{ lane: 'collection', describe: (key) => movementLabel(feed, key) },
 	);
@@ -120,7 +135,9 @@
 			Home: (event) => (onPostLink(event) ? movePost('first') : false),
 			End: (event) => (onPostLink(event) ? movePost('last') : false),
 			Enter: () => {
-				const link = feed?.querySelector<HTMLAnchorElement>('[data-cursor] .post-link');
+				const link = feed?.querySelector<HTMLAnchorElement>(
+					'[data-cursor] .post-link',
+				);
 				if (!link) return false;
 				link.click();
 			},

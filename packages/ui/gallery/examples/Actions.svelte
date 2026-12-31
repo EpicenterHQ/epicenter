@@ -68,7 +68,11 @@
 						</Field.Field>
 						<div class="flex justify-end gap-2">
 							<Dialog.Close variant="outline">Cancel</Dialog.Close>
-							<button class={buttonStyles()} type="submit" disabled={!draft.trim()}>
+							<button
+								class={buttonStyles()}
+								type="submit"
+								disabled={!draft.trim()}
+							>
 								Save
 							</button>
 						</div>

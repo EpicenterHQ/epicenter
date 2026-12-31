@@ -23,7 +23,7 @@
 		variant="ghost"
 		size="sm"
 		class={className}
-		command={{label:sidebar.label, run:sidebar.toggle}}
+		command={{ label: sidebar.label, run: sidebar.toggle }}
 		aria-haspopup="dialog"
 		aria-expanded={sidebar.showing}
 	>

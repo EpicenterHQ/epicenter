@@ -29,7 +29,11 @@
 <List label="Tasks" variant="grouped" density="roomy">
 	{#each tasks as task (task.id)}
 		<Row
-			command={{ id: task.id, label: task.title, run: () => (task.done = !task.done) }}
+			command={{
+				id: task.id,
+				label: task.title,
+				run: () => (task.done = !task.done),
+			}}
 			done={task.done}
 		>
 			{#snippet start({ tabindex })}

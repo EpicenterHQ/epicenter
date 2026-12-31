@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import { paletteResults } from './palette.js';
 
 const archive = { id: 'archive:1', label: 'Archive', run() {} };

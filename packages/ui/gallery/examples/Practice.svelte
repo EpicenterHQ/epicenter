@@ -43,7 +43,9 @@
 		</List>
 		{#if topic}<div class="p-3">
 				<p class="type-meta">{topic}</p>
-				{topic === 'Ordering coffee' ? 'コーヒーをください。' : '駅はどこですか？'}
+				{topic === 'Ordering coffee'
+					? 'コーヒーをください。'
+					: '駅はどこですか？'}
 			</div>{/if}
 	</ExpandableSection>
 {:else if active === 'Translate'}<div class="grid gap-3 p-4">

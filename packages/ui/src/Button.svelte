@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { ButtonVariant, ButtonSize } from './button-styles.js';
+	import type { ButtonSize, ButtonVariant } from './button-styles.js';
 	import type { TriggerProps } from './CommandTrigger.svelte';
 
 	export type ButtonProps = TriggerProps & {

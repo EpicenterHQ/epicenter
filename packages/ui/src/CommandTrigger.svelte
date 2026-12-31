@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
+
 	import type { Command } from './commands.js';
 
 	export type TriggerProps = Omit<
@@ -26,7 +27,9 @@
 	const enabled = $derived(isCommandAvailable(command));
 	const attributes = $derived({
 		...rest,
-		'aria-keyshortcuts': command.shortcut ? ariaKeyShortcut(command.shortcut) : undefined,
+		'aria-keyshortcuts': command.shortcut
+			? ariaKeyShortcut(command.shortcut)
+			: undefined,
 		'aria-busy': command.pending || undefined,
 		'aria-disabled': !enabled || undefined,
 	});

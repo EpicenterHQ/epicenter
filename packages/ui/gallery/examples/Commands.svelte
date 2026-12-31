@@ -60,7 +60,7 @@
 			<CommandTrigger
 				{command}
 				{@attach focus.item(command.id)}
-				class="rounded-md p-2 text-left hover:bg-muted"
+				class="hover:bg-muted rounded-md p-2 text-left"
 			>
 				{command.label}
 			</CommandTrigger>
@@ -68,6 +68,8 @@
 	</div>
 	{#if loading}<Spinner />{:else}<p role="status">Reading {selected}</p>{/if}
 </div>
-<p class="type-meta mt-4">Press <Shortcut keys="h" /> to return to Launch notes.</p>
+<p class="type-meta mt-4">
+	Press <Shortcut keys="h" /> to return to Launch notes.
+</p>
 <KeyboardGuide>{#snippet children(prefix)}{prefix}…{/snippet}</KeyboardGuide>
 <Palette {groups} bind:open />

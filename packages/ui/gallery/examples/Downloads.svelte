@@ -37,10 +37,13 @@
 	<Separator />
 	<Tooltip.Provider>
 		<Table.Root>
-			<Table.Caption>Sample transfers. Use the menu to change progress.</Table.Caption>
+			<Table.Caption
+				>Sample transfers. Use the menu to change progress.</Table.Caption
+			>
 			<Table.Header>
 				<Table.Row>
-					<Table.Head>Title</Table.Head><Table.Head>Progress</Table.Head><Table.Head>
+					<Table.Head>Title</Table.Head><Table.Head>Progress</Table.Head
+					><Table.Head>
 						<span class="sr-only">Actions</span>
 					</Table.Head>
 				</Table.Row>
@@ -57,7 +60,10 @@
 									class="flex w-full items-center gap-2 text-xs tabular-nums"
 									aria-label={'Progress for ' + file.name}
 								>
-									<Progress aria-label={file.name} value={file.value} />{file.value}%
+									<Progress
+										aria-label={file.name}
+										value={file.value}
+									/>{file.value}%
 								</Tooltip.Trigger>
 								<Tooltip.Content>{100 - file.value}% remaining</Tooltip.Content>
 							</Tooltip.Root>

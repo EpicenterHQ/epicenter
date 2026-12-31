@@ -1,9 +1,14 @@
 <script lang="ts">
 	import { getContext, type Snippet } from 'svelte';
+
 	import { buttonStyles } from './button-styles.js';
 	import type { IdentifiedCommand } from './commands.js';
 	import CommandTrigger from './CommandTrigger.svelte';
-	import { listContextKey, type ListContext, rowContent } from './list-context.js';
+	import {
+		type ListContext,
+		listContextKey,
+		rowContent,
+	} from './list-context.js';
 	import Shortcut from './Shortcut.svelte';
 	import { cn } from './utils.js';
 	import { brief, moment } from './when.js';

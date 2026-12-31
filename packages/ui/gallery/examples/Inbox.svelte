@@ -1,11 +1,11 @@
 <script lang="ts">
 	import {
 		createRovingFocus,
-		useCommands,
 		List,
 		Row,
 		Section,
 		ToggleGroup,
+		useCommands,
 	} from '@epicenter/ui';
 
 	const focus = createRovingFocus();
@@ -23,7 +23,11 @@
 </script>
 
 <Section title="Conversation list">
-	<ToggleGroup.Root type="single" aria-label="Title wrapping" bind:value={layout}>
+	<ToggleGroup.Root
+		type="single"
+		aria-label="Title wrapping"
+		bind:value={layout}
+	>
 		<ToggleGroup.Item value="Compact">Compact</ToggleGroup.Item>
 		<ToggleGroup.Item value="Adaptive">Adaptive</ToggleGroup.Item>
 	</ToggleGroup.Root>

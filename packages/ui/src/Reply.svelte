@@ -22,9 +22,9 @@
 
 	import Badge from './Badge.svelte';
 	import { activeElement } from './browser.svelte.js';
-	import Button from './NativeButton.svelte';
 	import { formatShortcut } from './keyboard.js';
 	import { useKeyboard } from './keyboard.svelte.js';
+	import Button from './NativeButton.svelte';
 	import Shortcut from './Shortcut.svelte';
 
 	let {

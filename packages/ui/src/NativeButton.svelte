@@ -1,8 +1,9 @@
 <!-- Internal styling for native submit controls and Bits UI triggers, which own their activation. -->
 <script lang="ts" module>
 	export type { ButtonSize, ButtonVariant } from './button-styles.js';
-	import type { ButtonSize, ButtonVariant } from './button-styles.js';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
+
+	import type { ButtonSize, ButtonVariant } from './button-styles.js';
 </script>
 
 <script lang="ts">
@@ -39,7 +40,11 @@
 	aria-busy={pending || undefined}
 	aria-disabled={pending || rest['aria-disabled']}
 	onclick={(event) => {
-		if (pending || rest['aria-disabled'] === true || rest['aria-disabled'] === 'true')
+		if (
+			pending ||
+			rest['aria-disabled'] === true ||
+			rest['aria-disabled'] === 'true'
+		)
 			event.preventDefault();
 		else onclick?.(event);
 	}}

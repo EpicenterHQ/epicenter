@@ -1,11 +1,15 @@
 <script lang="ts" module>
 	import type { Snippet } from 'svelte';
+
 	import type { ButtonProps } from './Button.svelte';
-	export type IconButtonProps = Omit<ButtonProps, 'aria-label'> & { children: Snippet };
+	export type IconButtonProps = Omit<ButtonProps, 'aria-label'> & {
+		children: Snippet;
+	};
 </script>
 
 <script lang="ts">
 	import { mergeProps } from 'bits-ui';
+
 	import { buttonStyles } from './button-styles.js';
 	import { isCommandAvailable } from './commands.js';
 	import CommandTrigger from './CommandTrigger.svelte';
@@ -22,7 +26,9 @@
 		children,
 		...rest
 	}: IconButtonProps = $props();
-	const iconSize = $derived(size === 'default' ? 'icon' : (`icon-${size}` as const));
+	const iconSize = $derived(
+		size === 'default' ? 'icon' : (`icon-${size}` as const),
+	);
 </script>
 
 <Tooltip.Provider delayDuration={300} skipDelayDuration={150}>

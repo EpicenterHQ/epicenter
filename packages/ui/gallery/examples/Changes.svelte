@@ -24,7 +24,10 @@
 		</div>
 		<Button
 			variant="ghost"
-			command={{ label: undone ? 'Reset sample' : 'Undo', run: () => (undone = !undone) }}
+			command={{
+				label: undone ? 'Reset sample' : 'Undo',
+				run: () => (undone = !undone),
+			}}
 		/>
 	</div>
 	{#if !undone && edit === 'Long edit'}

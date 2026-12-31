@@ -1,8 +1,8 @@
 <script lang="ts">
 	import {
-		isCommandAvailable,
 		type CommandGroup,
 		type IdentifiedCommand,
+		isCommandAvailable,
 	} from './commands.js';
 	import { createKeyboardOverlay } from './keyboard.svelte.js';
 	import { paletteResults } from './palette.js';
@@ -57,7 +57,9 @@
 	const optionIds = $derived(
 		new Map(picker.shown.map((item, index) => [item.id, uid + '-' + index])),
 	);
-	const activeId = $derived(picker.cursor ? optionIds.get(picker.cursor) : undefined);
+	const activeId = $derived(
+		picker.cursor ? optionIds.get(picker.cursor) : undefined,
+	);
 	$effect(() => {
 		if (open && activeId)
 			document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' });
@@ -89,7 +91,9 @@
 					<div role="group" aria-label={group.label}>
 						{#if groups.length > 1}<h3>{group.label}</h3>{/if}
 						{#each matches as { command } (command.id)}
-							{@const link = isCommandAvailable(command) ? command.href : undefined}
+							{@const link = isCommandAvailable(command)
+								? command.href
+								: undefined}
 							<!-- svelte-ignore a11y_click_events_have_key_events (combobox owns focus) -->
 							<svelte:element
 								this={link ? 'a' : 'div'}

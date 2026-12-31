@@ -3,8 +3,8 @@ import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import {
 	activate,
 	type Command,
-	type IdentifiedCommand,
 	commandBindings,
+	type IdentifiedCommand,
 } from './commands.js';
 import {
 	ariaKeyShortcut,

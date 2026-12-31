@@ -136,7 +136,7 @@
     },
     "packages/ui": {
       "name": "@epicenter/ui",
-      "version": "0.9.1",
+      "version": "0.10.0",
       "dependencies": {
         "@fontsource-variable/geist": "^5.2.9",
         "@fontsource-variable/geist-mono": "^5.2.8",

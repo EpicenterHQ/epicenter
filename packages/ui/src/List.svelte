@@ -1,8 +1,16 @@
 <script lang="ts">
 	import { setContext } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
-	import { listContextKey, type ListContext, type ListVariant } from './list-context.js';
-	import { createRovingFocus, type RovingFocus } from './roving-focus.svelte.js';
+
+	import {
+		type ListContext,
+		listContextKey,
+		type ListVariant,
+	} from './list-context.js';
+	import {
+		createRovingFocus,
+		type RovingFocus,
+	} from './roving-focus.svelte.js';
 
 	let {
 		focus = createRovingFocus(),
