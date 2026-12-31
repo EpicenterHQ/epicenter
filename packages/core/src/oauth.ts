@@ -1,6 +1,6 @@
 import * as oauth from 'oauth4webapi';
 import { defineErrors, type InferErrors } from 'wellcrafted/error';
-import { Ok, type Result } from 'wellcrafted/result';
+import { Err, Ok, type Result } from 'wellcrafted/result';
 
 import { handles } from './document/cloud-client.js';
 import { ConnectionRequired } from './document/transport.js';
@@ -248,7 +248,7 @@ export type Model = Connected<Service>;
 
 /** A platform supplies only the interactive redirect. Credentials remain in this closure. */
 export function oauthClient<T extends Registration>(begin: Begin<T>) {
-	return function cloud(registration: T) {
+	function cloud(registration: T) {
 		const options = { ...registration };
 		const origin = issuerOrigin(
 			Object.hasOwn(options, 'server') ? options.server! : hosted,
@@ -338,7 +338,43 @@ export function oauthClient<T extends Registration>(begin: Begin<T>) {
 				return result.error ? result : Ok(intelligence(result.data));
 			},
 		};
-	};
+	}
+
+	/** Call directly from a user gesture. Omit permissions you don't need. */
+	function connect(options: T & { space: true; model: true }): Approval<{
+		space: Space;
+		model: Model;
+	}>;
+	function connect(
+		options: T & { space: true; model?: never },
+	): Approval<{ space: Space }>;
+	function connect(
+		options: T & { model: true; space?: never },
+	): Approval<{ model: Model }>;
+	async function connect(
+		options: T & { space?: true; model?: true },
+	): Approval<{ space: Space } | { model: Model }> {
+		const request = { ...options };
+		const space = Object.hasOwn(request, 'space');
+		const model = Object.hasOwn(request, 'model');
+		if (
+			(space && request.space !== true) ||
+			(model && request.model !== true) ||
+			(!space && !model)
+		)
+			return accessErrors.InvalidIssuer();
+
+		const client = cloud(request);
+		if (space && model) return client.connect();
+		if (space) {
+			const { data, error } = await client.space();
+			return error ? Err(error) : Ok({ space: data });
+		}
+		const { data, error } = await client.model();
+		return error ? Err(error) : Ok({ model: data });
+	}
+
+	return Object.assign(cloud, { connect });
 }
 type Send = (op: string, init: RequestInit) => Promise<Response>;
 

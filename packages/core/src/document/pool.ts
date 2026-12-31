@@ -1,9 +1,10 @@
 import { messageOf } from 'wellcrafted/error';
 import { Ok, type Result } from 'wellcrafted/result';
 
+import { recordValidator } from '../record-fields.js';
 import { documentErrors, type OpenError } from './errors.js';
-import type { DocumentReference } from './local.js';
-import { type Store, yjsHandle } from './replica.js';
+import type { DocumentReference, DocumentSchema } from './local.js';
+import { type Lenses, type Store, yjsHandle } from './replica.js';
 
 export const validName = (name: unknown): name is string =>
 	typeof name === 'string' && /^[a-z][a-z0-9-]{0,62}$/.test(name);
@@ -22,6 +23,7 @@ export function yjsPool(
 	>();
 	async function open(
 		name: string,
+		lenses: Lenses,
 	): Promise<Result<ReturnType<typeof yjsHandle>, OpenError>> {
 		if (!validName(name)) return documentErrors.InvalidDocumentName();
 		let entry = records.get(name);
@@ -46,7 +48,7 @@ export function yjsPool(
 				await release();
 				return documentErrors.StorageFailed();
 			}
-			return Ok(yjsHandle(name, store, release));
+			return Ok(yjsHandle(name, store, release, lenses));
 		} catch (cause) {
 			if (records.get(name) === slot) records.delete(name);
 			return busy?.(cause)
@@ -54,10 +56,25 @@ export function yjsPool(
 				: documentErrors.OpenFailed(messageOf(cause));
 		}
 	}
+	// Lenses belong to this reader, never to the shared backing store.
+	function document(name: string): DocumentReference;
+	function document<S extends DocumentSchema>(
+		name: string,
+		schema: S,
+	): DocumentReference<S>;
+	function document(
+		name: string,
+		schema: DocumentSchema = {},
+	): DocumentReference {
+		const lenses = Object.entries(schema).map(([key, fields]) => ({
+			key,
+			declared: new Set(Object.keys(fields)),
+			check: recordValidator(fields),
+		}));
+		return Object.freeze({ name, open: () => open(name, lenses) });
+	}
 	return {
-		document(name: string): DocumentReference {
-			return Object.freeze({ name, open: () => open(name) });
-		},
+		document,
 		async remove(name: string) {
 			const entry = records.get(name);
 			records.delete(name);

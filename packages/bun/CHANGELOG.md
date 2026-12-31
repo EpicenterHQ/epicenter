@@ -1,5 +1,9 @@
 # @epicenter/bun
 
+## 0.12.0 (2026-12-31)
+
+Open typed collections with `local.document(name, schema)`. Read independent snapshots, patch declared fields without replacing unknown metadata, and subscribe to individual keys. Request specific capabilities with `cloud.connect`.
+
 ## 0.11.0 (2026-12-30)
 
 **Breaking changes.**

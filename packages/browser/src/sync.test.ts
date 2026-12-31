@@ -1,13 +1,13 @@
 import { expect, spyOn, test } from 'bun:test';
 
-import { follow, handles } from '@epicenter/core/adapter';
+import { accountPeer, documentLimit, handles } from '@epicenter/core/adapter';
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Err, Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 
 import { localDoc, yjsHandle } from '../../core/dist/document/replica.js';
-import { local, pull, sync } from './index';
+import { follow, local, pull, sync, type SyncError } from './index';
 
 function replica() {
 	const doc = new Y.Doc();
@@ -30,6 +30,21 @@ function replica() {
 	return { values, doc, exchange, calls };
 }
 const value = 'First';
+
+test('a lazy Home action group exposes sync by property access, not enumeration', async () => {
+	const remote = replica();
+	await using doc = expectOk(await local.document('home-actions').open());
+	const actions = new Proxy({} as { sync: typeof remote.exchange }, {
+		get: (_, key) => (key === 'sync' ? remote.exchange : undefined),
+	});
+	expectOk(remote.values.map('items').set('from-home', value));
+	expectOk(await pull(doc, actions));
+	expect(doc.map('items').get('from-home')).toBe(value);
+	expectOk(doc.map('items').set('from-browser', value));
+	expectOk(await sync(doc, actions));
+	expect(remote.values.map('items').get('from-browser')).toBe(value);
+	expectOk(await remote.values.close());
+});
 
 test('one call exchanges both ways without a stream and leaves no subscription', async () => {
 	const a = expectOk(await local.document('once').open());
@@ -90,6 +105,129 @@ test('incomplete acknowledgements fail instead of claiming success', async () =>
 		(await sync(a.values, ({ stateVector }) => b.exchange({ stateVector })))
 			.error?.message,
 	).toContain('acknowledge');
+});
+
+test('one-shot operations use only the exchange of a watching peer', async () => {
+	const a = replica().values;
+	const b = replica();
+	let watches = 0;
+	const peer = {
+		sync: b.exchange,
+		async watch() {
+			watches++;
+		},
+	};
+	expectOk(a.map('items').set('local', value));
+	expectOk(await pull(a, peer));
+	expect(b.calls).toEqual([false]);
+	expectOk(await sync(a, peer));
+	expect(b.values.map('items').get('local')).toBe(value);
+	expect(watches).toBe(0);
+});
+
+const destination = { server: 'https://example.org', id: 'one' };
+
+test('following a space uses the document name and stops on disconnect', async () => {
+	await using doc = expectOk(await local.document('follow-space').open());
+	const b = replica();
+	const connection = new AbortController();
+	const started = Promise.withResolvers<AbortSignal>();
+	const pending = Promise.withResolvers<void>();
+	const paths: string[] = [];
+	const space = handles(
+		async (path, init) => {
+			paths.push(path);
+			if (paths.length === 3) {
+				started.resolve(init.signal!);
+				await pending.promise;
+			}
+			return Response.json(
+				expectOk(await b.exchange(JSON.parse(String(init.body)))),
+			);
+		},
+		connection.signal,
+		destination,
+	);
+	expectOk(doc.map('items').set('before', value));
+	expect(paths).toEqual([]);
+	const ready = Promise.withResolvers<void>();
+	let reports = 0;
+	const stop = follow(doc, space, ({ error }) => {
+		reports++;
+		if (error) ready.reject(error);
+		else ready.resolve();
+	});
+	try {
+		await ready.promise;
+		expect(b.values.map('items').get('before')).toBe(value);
+		expectOk(doc.map('items').set('edit', value));
+		const signal = await started.promise;
+		connection.abort();
+		expect(signal.aborted).toBe(true);
+		expectOk(b.values.map('items').set('late', value));
+		pending.resolve();
+		expectOk(doc.map('items').set('offline', value));
+		await Bun.sleep(0);
+		expect(doc.map('items').get('late')).toBeUndefined();
+		expect(paths).toEqual(Array(3).fill('documents/follow-space/sync'));
+		expect(reports).toBe(1);
+	} finally {
+		pending.resolve();
+		stop();
+	}
+});
+
+test('a bound document refuses other spaces and unmanaged exchanges before sending or watching', async () => {
+	await using doc = expectOk(await local.document('follow-bound').open());
+	const b = replica();
+	const signal = new AbortController().signal;
+	const original = accountPeer(signal, () => b.exchange, true, destination);
+	expectOk(await pull(doc, original));
+	const other = accountPeer(signal, () => b.exchange, false, {
+		...destination,
+		id: 'two',
+	});
+	let watches = 0;
+	const actions = {
+		sync: b.exchange,
+		async watch() {
+			watches++;
+		},
+	};
+	expect((await sync(doc, actions)).error?.name).toBe('DestinationMismatch');
+	for (const peer of [original, other, actions, b.exchange]) {
+		const reported = Promise.withResolvers<SyncError | null>();
+		const stop = follow(doc, peer, ({ error }) => reported.resolve(error));
+		try {
+			expect((await reported.promise)?.name).toBe(
+				peer === original ? 'AccessDenied' : 'DestinationMismatch',
+			);
+		} finally {
+			stop();
+		}
+	}
+	expect(b.calls).toEqual([false]);
+	expect(watches).toBe(0);
+});
+
+test('follow checks account size again after an initial successful exchange', async () => {
+	const a = replica();
+	const b = replica();
+	const space = accountPeer(new AbortController().signal, () => b.exchange);
+	const ready = Promise.withResolvers<void>();
+	const failed = Promise.withResolvers<SyncError>();
+	const stop = follow(a.values, space, ({ error }) => {
+		if (error) failed.resolve(error);
+		else ready.resolve();
+	});
+	try {
+		await ready.promise;
+		expectOk(a.values.map('items').set('large', 'x'.repeat(documentLimit)));
+		expect((await failed.promise).name).toBe('DocumentTooLarge');
+		expect(b.calls).toEqual([false, true]);
+	} finally {
+		stop();
+	}
 });
 
 test('a missing watch cannot block a send, including edits during an upload', async () => {
@@ -270,17 +408,26 @@ test('follow re-probes a restored peer before reporting the pending edit saved',
 });
 test('custom errors keep their metadata through one-shot and continuous exchange', async () => {
 	const { values } = replica();
-	const error = { name: 'Paused', message: 'Wait', retryAfter: 10 };
+	const error = { name: 'Paused', message: 'Wait', retryAfter: 10 } as const;
 	const exchange = async () => Err(error);
-	expect((await sync(values, exchange)).error).toBe(error);
-	const reported = Promise.withResolvers<unknown>();
-	const stop = follow(values, { sync: exchange }, (result) =>
-		reported.resolve(result.error),
-	);
-	try {
-		expect(await reported.promise).toBe(error);
-	} finally {
-		stop();
+	for (const peer of [exchange, { sync: exchange }]) {
+		const sent = await sync(values, peer);
+		const received = await pull(values, peer);
+		if (sent.error?.name === 'Paused') expect(sent.error.retryAfter).toBe(10);
+		if (received.error?.name === 'Paused')
+			expect(received.error.retryAfter).toBe(10);
+		expect(sent.error).toBe(error);
+		expect(received.error).toBe(error);
+		const reported = Promise.withResolvers<typeof error>();
+		const stop = follow(values, peer, ({ error }) => {
+			if (error?.name === 'Paused') reported.resolve(error);
+			else reported.reject(error);
+		});
+		try {
+			expect(await reported.promise).toBe(error);
+		} finally {
+			stop();
+		}
 	}
 });
 

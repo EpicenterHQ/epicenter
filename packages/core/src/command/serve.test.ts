@@ -35,7 +35,7 @@ const page = (index: string) => ({ index }) as HTMLBundle;
 
 /** Where `epicenter build` puts `app`'s UI in the home `folder`. */
 const built = (folder: string, app: string) =>
-	join(folder, '.epicenter', 'ui', app);
+	join(folder, '.epicenter', 'build', app);
 afterEach(async () => {
 	for (const home of homes.splice(0))
 		await rm(home, { recursive: true, force: true });
@@ -504,7 +504,7 @@ test("an app's UI is its built files, and nothing outside them", async () => {
 	await mkdir(join(dist, 'fonts'), { recursive: true });
 	await writeFile(join(dist, 'index.html'), '<h1>Writing</h1>');
 	await writeFile(join(dist, 'fonts', 'my font.woff2'), 'font');
-	await writeFile(join(folder, '.epicenter', 'ui', 'secret.txt'), 'outside');
+	await writeFile(join(folder, '.epicenter', 'build', 'secret.txt'), 'outside');
 
 	const index = await request('/apps/writing/');
 	expect(index.status).toBe(200);
@@ -596,7 +596,7 @@ test('a build that is a link to the records is refused', async () => {
 	const folder = await mkdtemp(join(tmpdir(), 'epicenter-serve-'));
 	homes.push(folder);
 	const dist = built(folder, 'a');
-	await mkdir(join(folder, '.epicenter', 'ui'), { recursive: true });
+	await mkdir(join(folder, '.epicenter', 'build'), { recursive: true });
 	await mkdir(join(folder, 'data'));
 	await writeFile(join(folder, 'data', 'index.html'), '<script>steal</script>');
 	const program = programOf(

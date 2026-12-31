@@ -68,8 +68,18 @@ export default defineEpicenter({
 
 ### Local state
 
+Local means local to the process or browser that opened the store. Bind
+Bun storage to the home with `localFor(home)` from `@epicenter/bun`. An
+app can use that store inside an action. The browser calls the action,
+not the store. Opening a same-named document or database in the browser
+uses independent storage. Document sync is explicit; SQL files do not sync.
+
+After upgrading from the old layout, stop the old server before starting
+the new one: the home lock and restart socket now live in `.epicenter/run/`.
+Rebuild the UIs with `epicenter build` before serving.
+
 `.epicenter/` belongs to this computer: built UIs live in
-`.epicenter/ui/<app>/` and in-progress writes in `.epicenter/tmp/`.
+`.epicenter/build/<app>/` and in-progress writes in `.epicenter/tmp/`.
 Serve creates `.epicenter/` as mode `0700` with its own `.gitignore` before
 any app runs. Apps that keep live SQLite stores or outboxes there own
 their own paths; deleting `.epicenter/` removes them.
@@ -99,7 +109,7 @@ epicenter build [<app>]              build every app's UI (or one) with Vite
   serve stops its descendants (`SIGTERM`, ~3s, `SIGKILL`) and replaces itself
   in place via `process.execve`.
 - `epicenter build` builds each app's imported `index.html` with the home's
-  `vite` and `vite.config.ts` into a fresh folder beside `.epicenter/ui/<app>/`
+  `vite` and `vite.config.ts` into a fresh folder beside `.epicenter/build/<app>/`
   and swaps atomically on success. Serve reads builds on every request, so
   rebuilds appear without a restart.
 
@@ -129,11 +139,11 @@ such as Tailscale (`tailscale serve --bg 4747`), never publicly.
 | --- | --- |
 | `GET /actions/` | every app (`ui: true` when it mounts a page), action, input schema, schedules and `startedAt` |
 | `POST /actions/<app>/<action>` | NDJSON: `{"update": ...}` per update, then `{"answer": {data, error}}` |
-| `GET /apps/<app>/<file>` | the app's built UI from `.epicenter/ui/<app>/` |
+| `GET /apps/<app>/<file>` | the app's built UI from `.epicenter/build/<app>/` |
 | `*` (optional `fetch`) | standard 1-arg Web Fetch handler in `defineEpicenter({ fetch })` for redirects, `staticFiles()` from `@epicenter/core/files`, `mcpHandler()` from `@epicenter/core/mcp`, or any Fetch router |
 
 Local process control (`epicenter serve restart`) listens on
-`.epicenter/serve.sock` (mode `0600`), never over HTTP.
+`.epicenter/run/serve.sock` (mode `0600`), never over HTTP.
 
 ### Security model
 
@@ -181,7 +191,7 @@ not say why they exist:
   Redirects, sandboxed file serving (`@epicenter/core/files`), and MCP
   (`@epicenter/core/mcp`) are opt-in Web Fetch handlers mounted in `fetch`,
   still wrapped in `serve`'s outer guard, compression, and default
-  `CSP: sandbox`. Restart lives on `.epicenter/serve.sock` (mode `0600`),
+  `CSP: sandbox`. Restart lives on `.epicenter/run/serve.sock` (mode `0600`),
   keeping process control off HTTP.
 - **Core ships no built-in UI.** Every owner with a coding agent can wire
   their own launcher and console apps under `apps` and redirect `/` in
@@ -202,7 +212,7 @@ not say why they exist:
   without upload fields) share the 1 MiB stream-bounded limit in `upload.ts`.
   Larger payloads belong in `field.blob` / `field.files` multipart uploads.
 - **Failed load stays repairable.** If `epicenter.ts` throws at startup,
-  serve still listens so `GET /actions/` and `.epicenter/serve.sock`
+  serve still listens so `GET /actions/` and `.epicenter/run/serve.sock`
   (`epicenter serve restart`) remain available to diagnose and recover,
   while `/apps/` and `fetch` return 404 and schedules stay stopped.
 - **Opt-in MCP by typed action references (`@epicenter/core/mcp`).**

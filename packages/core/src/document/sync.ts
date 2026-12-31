@@ -89,12 +89,21 @@ export function atGeneration(
 	);
 }
 
-type Peer = Exchange | AccountPeer | Source;
-// Infer the whole callback before extracting errors. A peer can return
-// several distinct Err variants, each with its own metadata.
+type Actions = { sync: Exchange; watch?: Watch };
+// Home's action proxy resolves keys on read; `'sync' in peer` is false.
+function isActions(peer: Actions | Local): peer is Actions {
+	return typeof Reflect.get(peer, 'sync') === 'function';
+}
+type Remote = Exchange | Actions | AccountPeer;
+type Peer = Remote | Source;
+// Infer the whole callback before extracting errors, including unions of Err variants.
+type ExchangeOf<P extends Peer> = P extends Exchange
+	? P
+	: P extends Actions
+		? P['sync']
+		: never;
 type Failure<P extends Peer> =
-	| SyncError
-	| (P extends Exchange ? NonNullable<Awaited<ReturnType<P>>['error']> : never);
+	SyncError | NonNullable<Awaited<ReturnType<ExchangeOf<P>>>['error']>;
 type Watch = (
 	input: Pick<Change, 'stateVector'>,
 	options: {
@@ -251,27 +260,46 @@ async function exchangeOnce(
 		return withHandle(peer, (handle) =>
 			exchangeOnce(local, handle, signal, push),
 		);
+	const { error } = await run(
+		local,
+		typeof peer === 'function' ? { sync: peer } : peer,
+		signal,
+		push,
+	);
+	return error !== null ? Err(error) : Ok(undefined);
+}
+
+async function run(
+	local: Local,
+	peer: Actions | AccountPeer | Local,
+	signal: AbortSignal,
+	push: boolean,
+	baseline?: Uint8Array,
+) {
 	try {
 		const { store, lifetime } = localStore(local);
-		if (lifetime.aborted) return errors.Aborted();
+		signal = AbortSignal.any([signal, lifetime]);
+		signal.throwIfAborted();
 		if (push) complete(store.doc);
 		let exchange: Exchange;
-		if (typeof peer === 'function') exchange = guarded(local, peer);
-		else if (endpoint in peer) {
+		if (endpoint in peer) {
 			const target = peer[endpoint];
+			signal = AbortSignal.any([signal, target.signal]);
+			signal.throwIfAborted();
 			if (push && target.readOnly) return errors.AccessDenied();
 			if (push && local.encodedSize() > documentLimit)
 				return errors.DocumentTooLarge();
-			signal = AbortSignal.any([signal, target.signal]);
 			exchange = guarded(local, target.exchange(local.name), target);
+		} else if (isActions(peer)) {
+			exchange = guarded(local, peer.sync.bind(peer));
 		} else {
+			signal = AbortSignal.any([signal, localStore(peer).lifetime]);
+			signal.throwIfAborted();
 			exchange = guarded(local, guarded(peer, transport(peer)));
 		}
-		signal = AbortSignal.any([signal, lifetime]);
-		const { error } = push
-			? await reconcile(local, exchange, signal)
+		return push
+			? await reconcile(local, exchange, signal, baseline)
 			: await turn(local, exchange, signal);
-		return error !== null ? Err(error) : Ok(undefined);
 	} catch (cause) {
 		if (signal.aborted) return errors.Aborted();
 		if (local.storageFailed) return documentErrors.StorageFailed();
@@ -303,14 +331,14 @@ const interval = 30_000;
 
 /** Send local edits immediately. A watch stream speeds up incoming edits.
  * Stop cancels this connection and leaves the local editor open. */
-export function follow<X extends Exchange>(
+export function follow<X extends Remote>(
 	local: Local,
-	actions: { sync: X; watch?: Watch },
+	remotePeer: X,
 	onSync?: (result: Result<void, Failure<X>>) => void,
 ): () => void;
 export function follow(
 	local: Local,
-	actions: { sync: Exchange; watch?: Watch },
+	remotePeer: Remote,
 	onSync?: (result: Result<void, PeerError>) => void,
 ) {
 	const page =
@@ -319,10 +347,17 @@ export function follow(
 					hidden: boolean;
 				})
 			: undefined;
-	const doc = localDoc(local);
+	const { store, lifetime: owner } = localStore(local);
+	const { doc } = store;
+	const peer =
+		typeof remotePeer === 'function' ? { sync: remotePeer } : remotePeer;
 	const lifetime = new AbortController();
-	const { signal } = lifetime;
-	let peer: Uint8Array | undefined;
+	const signal = AbortSignal.any([
+		lifetime.signal,
+		owner,
+		...(endpoint in peer ? [peer[endpoint].signal] : []),
+	]);
+	let baseline: Uint8Array | undefined;
 	let dirty = false;
 	let sending = false;
 	let stream: AbortController | undefined;
@@ -336,29 +371,19 @@ export function follow(
 		try {
 			while (dirty && !signal.aborted) {
 				dirty = false;
-				try {
-					const result = await reconcile(
-						local,
-						guarded(local, actions.sync),
-						AbortSignal.any([signal, AbortSignal.timeout(interval)]),
-						peer,
-					);
-					if (result.data === null) {
-						if (!signal.aborted) onSync?.(result);
-						peer = undefined;
-						return;
-					}
-					peer = result.data;
-				} catch (cause) {
-					if (!signal.aborted)
-						onSync?.(
-							errors.SyncFailed(
-								cause instanceof Error ? cause.message : undefined,
-							),
-						);
-					peer = undefined;
+				const result = await run(
+					local,
+					peer,
+					AbortSignal.any([signal, AbortSignal.timeout(interval)]),
+					true,
+					baseline,
+				);
+				if (result.data === null) {
+					baseline = undefined;
+					if (!signal.aborted) onSync?.(result);
 					return;
 				}
+				baseline = result.data;
 				if (!signal.aborted && !dirty) onSync?.(Ok(undefined));
 			}
 		} finally {
@@ -373,16 +398,14 @@ export function follow(
 		stream?.abort();
 		streaming = false;
 		stream = undefined;
-		if (!actions.watch || signal.aborted || page?.hidden) return;
+		if (endpoint in peer || !peer.watch || signal.aborted || page?.hidden)
+			return;
 		const mine = new AbortController();
 		stream = mine;
 		try {
-			const check = await localStore(local).store.destination?.(
-				undefined,
-				'claim',
-			);
+			const check = await store.destination?.(undefined, 'claim');
 			if (check?.error || mine.signal.aborted) return;
-			await actions.watch(
+			await peer.watch(
 				{ stateVector: vector(doc) },
 				{
 					signal: mine.signal,
@@ -428,21 +451,18 @@ export function follow(
 	const timer = setInterval(() => {
 		// A healthy stream already catches up on reopen. Poll only when a
 		// stream is missing or the last exchange failed.
-		if ((!streaming || !peer) && !page?.hidden) void send();
+		if ((!streaming || !baseline) && !page?.hidden) void send();
 		void listen();
 	}, interval);
-	const owner = localStore(local).lifetime;
-	function stop() {
-		owner.removeEventListener('abort', stop);
+	function cleanup() {
 		clearInterval(timer);
-		lifetime.abort();
 		stream?.abort();
 		doc.off('updateV2', changed);
 	}
-	if (owner.aborted) stop();
+	if (signal.aborted) cleanup();
 	else {
-		owner.addEventListener('abort', stop, { once: true });
+		signal.addEventListener('abort', cleanup, { once: true });
 		reconnect();
 	}
-	return stop;
+	return () => lifetime.abort();
 }

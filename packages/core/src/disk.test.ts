@@ -65,7 +65,7 @@ test('installation paths resolve from the supplied home without creating it', as
 	const home = join(parent, 'new home');
 	const relativeHome = relative(process.cwd(), home);
 	expect(builtUi(relativeHome, 'mail-2')).toBe(
-		join(home, '.epicenter', 'ui', 'mail-2'),
+		join(home, '.epicenter', 'build', 'mail-2'),
 	);
 	expect(await readdir(parent)).toEqual([]);
 });

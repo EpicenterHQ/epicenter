@@ -1,6 +1,6 @@
 /**
  * `epicenter build [<app>]`: build each app's UI, or one app's, with Vite,
- * into `.epicenter/ui/<app>/`, where serve answers it at `/apps/<app>/`.
+ * into `.epicenter/build/<app>/`, where serve answers it at `/apps/<app>/`.
  *
  * The home registers an imported index.html in `apps`, for example
  * `apps: { tasks: page }`. Vite builds that page's folder. The library names
@@ -146,7 +146,7 @@ const printReport: BuildReport = (app, { seconds, error }) => {
 
 /**
  * Build the UI of every app in `apps` that names one, or only of `only`,
- * one after another, into the home `home`'s `.epicenter/ui/`. One that fails
+ * one after another, into the home `home`'s `.epicenter/build/`. One that fails
  * keeps its last build and does not stop the rest; the answer is an error
  * naming each that failed.
  */

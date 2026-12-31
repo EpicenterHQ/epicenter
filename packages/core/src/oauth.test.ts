@@ -82,6 +82,54 @@ function setup() {
 	}) as typeof fetch;
 	return { cloud, state };
 }
+test('connect starts approval synchronously and never opens a popup for invalid flags', async () => {
+	let popups = 0;
+	const cloud = oauthClient(() => {
+		popups++;
+		return null;
+	});
+	for (const flags of [
+		{},
+		{ space: false },
+		{ model: null },
+		{ space: true, model: false },
+		{ space: null, model: true },
+		{ space: true, model: undefined },
+	]) {
+		// @ts-expect-error Exercise invalid input from JavaScript callers.
+		const result = await cloud.connect({ ...options, ...flags });
+		expect(result.error?.name).toBe('InvalidIssuer');
+	}
+	expect(popups).toBe(0);
+	const pending = cloud.connect({ ...options, space: true });
+	expect(popups).toBe(1);
+	expect((await pending).error?.name).toBe('PopupBlocked');
+});
+
+test('connect requests exactly the selected scopes and returns only their handles', async () => {
+	const { cloud, state } = setup();
+	const library = unwrap(await cloud.connect({ ...options, space: true }));
+	expect(state.scope).toBe('data');
+	expect(Object.keys(library)).toEqual(['space']);
+	expect(library.space.spaceId).toBe('lang');
+
+	const ai = unwrap(await cloud.connect({ ...options, model: true }));
+	expect(state.scope).toBe('intelligence');
+	expect(Object.keys(ai)).toEqual(['model']);
+	expect(ai.model.provider).toBe('test');
+
+	const pair = unwrap(
+		await cloud.connect({ ...options, space: true, model: true }),
+	);
+	expect(state.scope).toBe('data intelligence');
+	expect(state.authorizations).toBe(3);
+	expect(pair.space.id).toBe(library.space.id);
+	expect(pair.model.id).toBe(ai.model.id);
+	state.spaceId = 'other';
+	expect((await pair.space.reconnect()).error?.name).toBe('AccountMismatch');
+	expect(state.calls).toBe(0);
+});
+
 test('reject invalid registration before interaction, cancellation, malformed state and refresh credentials', async () => {
 	const { cloud, state } = setup();
 	expect(
