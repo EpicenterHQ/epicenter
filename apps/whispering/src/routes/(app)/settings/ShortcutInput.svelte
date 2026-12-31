@@ -6,7 +6,7 @@
 	Escape throws that recording away.
 -->
 <script lang="ts">
-	import { Button, Shortcut } from '@epicenter/ui';
+	import { buttonStyles, cn, Shortcut } from '@epicenter/ui';
 
 	import { isMac, shortcutLabel, shortcutOf } from '#lib/shortcut.ts';
 
@@ -40,10 +40,11 @@
 	});
 </script>
 
-<Button
-	variant="outline"
+<button
+	type="button"
 	{id}
-	class="min-w-24"
+	data-slot="button"
+	class={cn(buttonStyles({ variant: 'outline' }), 'min-w-24')}
 	aria-label={reading
 		? 'Press the new shortcut'
 		: `Change shortcut${keys ? `, now ${shortcutLabel(keys, isMac())}` : ''}`}
@@ -62,4 +63,4 @@
 	{:else}
 		<span class="text-muted-foreground">Set a shortcut</span>
 	{/if}
-</Button>
+</button>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, SimpleSelect, Switch } from '@epicenter/ui';
+	import { buttonStyles, cn, SimpleSelect, Switch } from '@epicenter/ui';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
@@ -62,15 +62,22 @@
 				label="Speech model"
 				description="Downloaded and available offline"
 			>
-				<Button
-					variant="outline"
-					class="w-52 max-w-full justify-between"
+				<button
+					type="button"
+					data-slot="button"
+					class={cn(
+						buttonStyles({ variant: 'outline' }),
+						'w-52 max-w-full justify-between',
+					)}
 					aria-expanded={managing}
 					onclick={() => (managing = !managing)}
 				>
 					<span class="truncate">{managing ? 'Hide models' : chosen.name}</span>
-					<ChevronDown class={managing ? 'rotate-180' : ''} />
-				</Button>
+					<ChevronDown
+						aria-hidden="true"
+						class={managing ? 'rotate-180' : ''}
+					/>
+				</button>
 			</SettingsRow>
 		</SettingsSection>
 	{/if}

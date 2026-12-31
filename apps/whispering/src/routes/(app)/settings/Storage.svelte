@@ -6,7 +6,7 @@
 	opens in the file manager.
 -->
 <script lang="ts">
-	import { Button, confirm, SimpleSelect } from '@epicenter/ui';
+	import { buttonStyles, confirm, SimpleSelect } from '@epicenter/ui';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
@@ -150,8 +150,13 @@
 		label="The folder"
 		description="Plain files you can open, copy and back up."
 	>
-		<Button variant="outline" onclick={reveal}
-			><FolderOpenIcon /> Open the folder</Button
+		<button
+			type="button"
+			data-slot="button"
+			class={buttonStyles({ variant: 'outline' })}
+			onclick={reveal}
 		>
+			<FolderOpenIcon aria-hidden="true" /> Open the folder
+		</button>
 	</SettingsRow>
 </SettingsSection>

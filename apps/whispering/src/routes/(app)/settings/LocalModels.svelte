@@ -104,19 +104,31 @@
 						>{Math.round(share * 100)}%</span
 					>
 				{:else if !model.downloaded}
-					<Button variant="outline" onclick={() => download(model.id)}>
-						Download · {megabytes(model.sizeBytes)}
-					</Button>
+					<Button
+						variant="outline"
+						command={{
+							label: `Download · ${megabytes(model.sizeBytes)}`,
+							run: () => download(model.id),
+						}}
+					/>
 				{:else}
 					{#if model.id !== inUse}
-						<Button variant="outline" onclick={() => use(model.id)}>Use</Button>
+						<Button
+							variant="outline"
+							command={{ label: 'Use', run: () => use(model.id) }}
+						/>
 					{/if}
-					<Button variant="ghost" onclick={() => local.reveal(model.id)}
-						>Show in Finder</Button
-					>
-					<Button variant="ghost" onclick={() => remove(model.id)}
-						>Remove</Button
-					>
+					<Button
+						variant="ghost"
+						command={{
+							label: 'Show in Finder',
+							run: () => local.reveal(model.id),
+						}}
+					/>
+					<Button
+						variant="ghost"
+						command={{ label: 'Remove', run: () => remove(model.id) }}
+					/>
 				{/if}
 			</div>
 		</div>

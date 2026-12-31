@@ -6,8 +6,7 @@
 	brings it back.
 -->
 <script lang="ts">
-	import { Button, Progress } from '@epicenter/ui';
-	import DownloadIcon from '@lucide/svelte/icons/download';
+	import { Button, buttonStyles, Progress } from '@epicenter/ui';
 
 	import microphone from '#lib/assets/studio-microphone.png';
 	import { sectionHref } from '#lib/settings-sections.ts';
@@ -68,13 +67,18 @@
 			</p>
 		{/if}
 		<div class="flex flex-col items-center gap-1">
-			<Button onclick={ondownload}>
-				<DownloadIcon />
-				{error ? 'Try again' : 'Download'} · {megabytes(sizeBytes)}
-			</Button>
-			<Button variant="link" href={sectionHref('dictation')}>
+			<Button
+				command={{
+					label: `${error ? 'Try again' : 'Download'} · ${megabytes(sizeBytes)}`,
+					run: ondownload,
+				}}
+			/>
+			<a
+				class={buttonStyles({ variant: 'link' })}
+				href={sectionHref('dictation')}
+			>
 				Choose another model or server
-			</Button>
+			</a>
 		</div>
 	{/if}
 	<div class="text-muted-foreground w-full border-t pt-4 text-sm">

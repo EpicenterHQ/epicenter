@@ -50,9 +50,13 @@
 			: undefined}
 	>
 		{#if blocked}
-			<Button variant="outline" onclick={() => void commands.pasteAsk()}
-				>Allow in System Settings</Button
-			>
+			<Button
+				variant="outline"
+				command={{
+					label: 'Allow in System Settings',
+					run: () => void commands.pasteAsk(),
+				}}
+			/>
 		{/if}
 		<Switch
 			id="to-cursor"

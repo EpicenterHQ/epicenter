@@ -84,10 +84,11 @@
 		<Button
 			variant="outline"
 			id="updates"
-			disabled={!!progress}
-			onclick={checkForUpdates}
-		>
-			{progress || 'Check for updates'}
-		</Button>
+			command={{
+				label: progress || 'Check for updates',
+				disabled: !!progress,
+				run: checkForUpdates,
+			}}
+		/>
 	</SettingsRow>
 </SettingsSection>

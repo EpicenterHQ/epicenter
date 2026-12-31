@@ -18,12 +18,12 @@ export function recordingCommands(
 		const { id } = microphone;
 		return {
 			stop: {
-				id: 'stop',
+				id: `stop:${id}`,
 				label: 'Stop recording',
 				run: () => press({ kind: 'stop', id }),
 			},
 			cancel: {
-				id: 'cancel',
+				id: `cancel:${id}`,
 				label: 'Cancel recording',
 				shortcut: 'Esc',
 				run: () => press({ kind: 'cancel', id }),

@@ -107,9 +107,13 @@
 			: listError}
 	>
 		{#if refused}
-			<Button variant="outline" onclick={() => void commands.microphoneAllow()}
-				>Allow in System Settings</Button
-			>
+			<Button
+				variant="outline"
+				command={{
+					label: 'Allow in System Settings',
+					run: () => void commands.microphoneAllow(),
+				}}
+			/>
 		{/if}
 		<div class="w-64 max-w-full"><MicrophoneSelect id="record-from" /></div>
 	</SettingsRow>
@@ -128,9 +132,13 @@
 			<LevelMeter {level} class="text-primary w-24" />
 		{/if}
 		{#if idle}
-			<Button variant="outline" onclick={() => (testing = !testing)}
-				>{testing ? 'Stop' : 'Test'}</Button
-			>
+			<Button
+				variant="outline"
+				command={{
+					label: testing ? 'Stop' : 'Test',
+					run: () => (testing = !testing),
+				}}
+			/>
 		{/if}
 	</SettingsRow>
 </SettingsSection>
