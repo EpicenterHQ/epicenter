@@ -47,12 +47,12 @@
 			native.microphonePress,
 		);
 		const actions: IdentifiedCommand[] = [];
-		const toggle = start ?? stop;
-		if (toggle) {
+		const action = start ?? stop;
+		if (action) {
 			const keys = dictation.shortcut();
 			actions.push({
-				...toggle,
-				label: keys ? `${toggle.label} · ${keys}` : toggle.label,
+				...action,
+				label: keys ? `${action.label} · ${keys}` : action.label,
 				disabled:
 					!!start &&
 					dictation.needs().some(({ need }) => need === 'microphone'),

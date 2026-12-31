@@ -78,11 +78,12 @@
 		const items = ticked;
 		const audio = items.filter((r) => r.audio && !(r.note && isBusy(r.note)));
 		const label = (n: number) => `${n} selected recording${n === 1 ? '' : 's'}`;
+		const again = audio.some(hasTranscript) ? ' again' : '';
 		return {
 			copy: copies.selected(items),
 			transcribe: {
 				id: `transcribe-checked:${audio.map((r) => r.id).join(',')}`,
-				label: `Transcribe ${label(audio.length)}${audio.some(hasTranscript) ? ' again' : ''}`,
+				label: `Transcribe ${label(audio.length)}${again}`,
 				disabled: !audio.length,
 				run: () => transcribe(audio),
 			},
@@ -169,6 +170,8 @@
 			openId = id;
 			return;
 		}
+		// A checkbox is beside the row button, so it doesn't move the list cursor.
+		if (focus.current !== id) focus.focus(id);
 		const next = new Set(selected);
 		if (!next.delete(id)) next.add(id);
 		selected = next;
@@ -349,6 +352,15 @@
 		shortcut: 'Esc',
 		run: () => (selected = undefined),
 	};
+	const playback = $derived.by(() => {
+		const row = focused;
+		if (covered || selecting || !row?.audio) return;
+		return {
+			label: 'Play or pause recording',
+			shortcut: 'Space',
+			run: () => play(row.id),
+		};
+	});
 	const shortcuts = $derived.by(() => {
 		const keys: Command[] = [];
 		if (opened)
@@ -371,14 +383,16 @@
 				shortcut: 'x',
 				run: () => press(row),
 			});
-		else if (row.audio)
-			keys.push({
-				label: 'Play or pause recording',
-				shortcut: 'Space',
-				run: () => play(row.id),
-			});
+		if (playback) keys.push(playback);
 		return keys;
 	});
+
+	function onRow(event: Event) {
+		return (
+			event.target instanceof HTMLElement &&
+			event.target.hasAttribute('data-roving-item')
+		);
+	}
 
 	// A global mod+c binding would swallow native Copy in editors and selections.
 	function copyShortcut(event: KeyboardEvent) {
@@ -394,7 +408,7 @@
 			copy.disabled ||
 			(event.target instanceof Element &&
 				event.target.closest(
-					'input, textarea, [contenteditable], dialog, [role=menu], [role=dialog], [role=alertdialog], a',
+					'input, textarea, [contenteditable], dialog, [role=menu], [role=dialog], [role=alertdialog], a, nav',
 				))
 		)
 			return;
@@ -503,13 +517,7 @@
 					narrow="wrap"
 					onfocusin={(event) => {
 						// Follow real row focus, not the fallback tab stop after filtering.
-						if (
-							opened &&
-							!covered &&
-							event.target instanceof HTMLElement &&
-							event.target.hasAttribute('data-roving-item')
-						)
-							openId = focus.current;
+						if (opened && !covered && onRow(event)) openId = focus.current;
 					}}
 					onkeydown={(event) => {
 						// Space on the row plays it. Checkboxes and action buttons keep Space.
@@ -521,17 +529,12 @@
 							event.metaKey ||
 							event.ctrlKey ||
 							event.shiftKey ||
-							covered ||
-							selecting ||
-							!focused?.audio ||
-							!(
-								event.target instanceof HTMLElement &&
-								event.target.hasAttribute('data-roving-item')
-							)
+							!playback ||
+							!onRow(event)
 						)
 							return;
 						event.preventDefault();
-						if (!event.repeat) void play(focused.id);
+						if (!event.repeat) runCommand(playback);
 					}}
 				>
 					{#each drawn as day (day.label)}
