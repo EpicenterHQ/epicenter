@@ -34,7 +34,7 @@ const movement = new Map([
 ]);
 
 /** A background list must leave document scrolling to the open detail. */
-export function ownsBoundary(
+function ownsBoundary(
 	collection: HTMLElement,
 	target: EventTarget | null,
 ) {
