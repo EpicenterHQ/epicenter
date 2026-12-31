@@ -147,7 +147,9 @@ export function createRovingFocus() {
 				queueMicrotask(() => {
 					if (old && old === focused && document.activeElement !== old) {
 						if (!old.isConnected || observer.takeRecords().length) sync();
-						if (document.activeElement !== old) focused = undefined;
+						// sync() may have already handed focus to a surviving row.
+						if (old === focused && document.activeElement !== old)
+							focused = undefined;
 					}
 				});
 			}

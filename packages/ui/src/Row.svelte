@@ -15,6 +15,7 @@
 
 	let {
 		command,
+		lang,
 		start,
 		detail,
 		corner,
@@ -25,6 +26,8 @@
 		done,
 	}: {
 		command: IdentifiedCommand;
+		/** Language of the title when it differs from the surrounding UI. */
+		lang?: string;
 		start?: Snippet<[{ tabindex: number | undefined }]>;
 		detail?: Snippet | string;
 		corner?: Snippet | string;
@@ -62,7 +65,7 @@
 			unread && 'font-semibold',
 		)}
 	>
-		<span class="row-title">{command.label}</span>
+		<span class="row-title" {lang}>{command.label}</span>
 		{#if corner || when != null || command.shortcut}
 			<span class="row-corner">
 				{#if typeof corner === 'string'}{corner}{:else}{@render corner?.()}{/if}
