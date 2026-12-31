@@ -1,6 +1,6 @@
-import { tick, untrack } from 'svelte';
+import { tick } from 'svelte';
 
-import type List from './List.svelte';
+import type { RovingFocus } from './roving-focus.svelte.js';
 
 /** WebKit can leave focus on the closed review dialog until the next paint. */
 export function focusLost() {
@@ -16,30 +16,25 @@ export function focusLost() {
  * A route change, or focus already claimed by another control, wins. */
 export function onListReturn(
 	open: () => string | undefined,
-	getList: () => List | undefined,
+	getList: () => RovingFocus | undefined,
 	fallback: () => void,
 ) {
-	let previous: { id: string; neighbor?: string } | undefined;
+	let previous: string | undefined;
 	$effect(() => {
 		const id = open();
 		if (id !== undefined) {
-			// Remember a neighbor while the record still exists. A chat can
-			// unmount the entire inbox, so this is only a fallback.
-			previous = {
-				id,
-				neighbor: untrack(() => getList()?.rowAt('replacement', id)),
-			};
+			previous = id;
 			return;
 		}
 		const closed = previous;
 		previous = undefined;
-		if (!closed) return;
+		if (closed === undefined) return;
 		let cancelled = false;
 		void tick().then(() => {
 			if (cancelled || !focusLost()) return;
-			const list = getList();
-			if (list?.focusRow(closed.id)) return;
-			if (closed.neighbor && list?.focusRow(closed.neighbor)) return;
+			const focus = getList();
+			if (focus?.focus(closed)) return;
+			if (focus?.current !== undefined && focus.focus(focus.current)) return;
 			fallback();
 		});
 		return () => {
@@ -52,7 +47,7 @@ export function onListReturn(
  * when a keyed row moves. Keep the visible row at its old height in the
  * scroller, unless the user has moved on or scrolled it out of sight. */
 export function keepRowPosition(
-	list: List | undefined,
+	list: RovingFocus | undefined,
 	scroller: HTMLElement | undefined,
 	key: string | undefined,
 ) {
@@ -71,10 +66,7 @@ export function keepRowPosition(
 	const offset = row.top - bounds.top;
 	void tick().then(() => {
 		if (!scroller.isConnected) return;
-		if (
-			document.activeElement !== active &&
-			(!focusLost() || !list.focusRow(key))
-		)
+		if (document.activeElement !== active && (!focusLost() || !list.focus(key)))
 			return;
 		const focused = document.activeElement;
 		if (!focused || !scroller.contains(focused)) return;

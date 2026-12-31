@@ -152,14 +152,7 @@
 						>{key}: {value};</span
 					>{/each}
 			</code>
-			<Button
-				variant="secondary"
-				onclick={() => {
-					softness = 0;
-					tint = 0;
-					hue = 0;
-				}}>Reset palette</Button
-			>
+			<Button variant="secondary" command={{label:'Reset palette',run:()=>{softness = 0; tint = 0; hue = 0;}}} />
 		</div>
 	</div>
 </details>

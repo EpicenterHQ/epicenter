@@ -23,10 +23,9 @@
 		variant="ghost"
 		size="sm"
 		class={className}
-		label={sidebar.label}
+		command={{label:sidebar.label, run:sidebar.toggle}}
 		aria-haspopup="dialog"
 		aria-expanded={sidebar.showing}
-		onclick={sidebar.toggle}
 	>
 		<PanelLeftIcon aria-hidden="true" />
 	</IconButton>

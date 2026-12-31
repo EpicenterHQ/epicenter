@@ -1,6 +1,8 @@
 <script lang="ts">
 	import {
 		Button,
+		CommandTrigger,
+		createRovingFocus,
 		KeyboardGuide,
 		Palette,
 		Shortcut,
@@ -26,6 +28,7 @@
 			selected = 'Launch notes';
 		},
 	};
+	const focus = createRovingFocus();
 	const groups = [
 		{ label: 'Navigation', commands: [home] },
 		{
@@ -51,6 +54,17 @@
 	<div class="flex flex-wrap items-center gap-2">
 		<Button variant="outline" command={show} />
 		<Button variant="ghost" command={home} />
+	</div>
+	<div class="grid gap-1" {@attach focus.container}>
+		{#each groups[1]!.commands as command (command.id)}
+			<CommandTrigger
+				{command}
+				{@attach focus.item(command.id)}
+				class="rounded-md p-2 text-left hover:bg-muted"
+			>
+				{command.label}
+			</CommandTrigger>
+		{/each}
 	</div>
 	{#if loading}<Spinner />{:else}<p role="status">Reading {selected}</p>{/if}
 </div>

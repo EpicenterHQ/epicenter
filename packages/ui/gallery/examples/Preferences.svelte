@@ -29,20 +29,14 @@
 	let saved = $state({ ...defaults });
 	let draft = $state({ ...defaults });
 	const dirty = $derived(
-		Object.entries(draft).some(
-			([k, v]) => saved[k as keyof typeof saved] !== v,
-		),
+		Object.entries(draft).some(([k, v]) => saved[k as keyof typeof saved] !== v),
 	);
 </script>
 
 <Field.Group>
 	<Field.Field orientation="horizontal">
 		<Field.Label for="schedule">Weekly digest</Field.Label>
-		<SimpleSelect
-			id="schedule"
-			options={schedules}
-			bind:value={draft.schedule}
-		/>
+		<SimpleSelect id="schedule" options={schedules} bind:value={draft.schedule} />
 	</Field.Field>
 	<Field.Field orientation="horizontal">
 		<Field.Label for="zone">Time zone</Field.Label>
@@ -64,11 +58,7 @@
 				Send these immediately, even outside the digest.
 			</Field.Description>
 		</Field.Content>
-		<Switch
-			id="urgent"
-			aria-describedby="urgent-help"
-			bind:checked={draft.urgent}
-		/>
+		<Switch id="urgent" aria-describedby="urgent-help" bind:checked={draft.urgent} />
 	</Field.Field>
 	<Disclosure summary="Digest contents">
 		<Field.Field orientation="horizontal">
@@ -90,13 +80,10 @@
 		</span>
 		<Button
 			variant="outline"
-			disabled={!dirty}
-			onclick={() => (draft = { ...saved })}
-		>
-			Reset
-		</Button>
-		<Button disabled={!dirty} onclick={() => (saved = { ...draft })}
-			>Save</Button
-		>
+			command={{ label: 'Reset', disabled: !dirty, run: () => (draft = { ...saved }) }}
+		/>
+		<Button
+			command={{ label: 'Save', disabled: !dirty, run: () => (saved = { ...draft }) }}
+		/>
 	</div>
 </Field.Group>

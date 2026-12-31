@@ -11,7 +11,7 @@
 <script lang="ts">
 	import type { ComponentProps } from 'svelte';
 
-	import Button from './Button.svelte';
+	import Button from './NativeButton.svelte';
 	import { cn } from './utils.js';
 
 	let {

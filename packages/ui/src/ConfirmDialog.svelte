@@ -10,7 +10,7 @@
 <script lang="ts">
 	import { AlertDialog } from 'bits-ui';
 
-	import Button from './Button.svelte';
+	import Button from './NativeButton.svelte';
 	import { confirmation } from './confirm.svelte.js';
 	import { createKeyboardOverlay } from './keyboard.svelte.js';
 

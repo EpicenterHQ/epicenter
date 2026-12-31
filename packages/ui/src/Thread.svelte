@@ -11,7 +11,8 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
 
-	import Button, { type Load } from './Button.svelte';
+	import Button from './Button.svelte';
+	import type { Command } from './commands.js';
 	import { defaultKeyboard } from './keyboard.js';
 	import { createReadingPosition } from './reading-position.js';
 
@@ -26,7 +27,7 @@
 		/** The thread's name to a screen reader. */
 		label: string;
 		/** The button at the top that loads earlier messages. */
-		older?: Load;
+		older?: Extract<Command, { run: () => void }>;
 		/** A line above everything, such as a `Gist`. */
 		top?: Snippet;
 		children?: Snippet;
@@ -41,25 +42,21 @@
 	export const followLatest = reading.followLatest;
 </script>
 
-<section
-	data-slot="thread"
-	class="thread"
-	aria-label={label}
-	onscroll={reading.scrolled}
->
+<section data-slot="thread" class="thread" aria-label={label} onscroll={reading.scrolled}>
 	{@render top?.()}
 	{#if older}
+		{@const load = older}
 		<div class="thread-load">
 			<Button
 				variant="ghost"
-				pending={older.busy}
-				onclick={() => {
-					reading.hold();
-					older.onclick();
+				command={{
+					...load,
+					run: () => {
+						reading.hold();
+						load.run();
+					},
 				}}
-			>
-				{older.label ?? 'Load older'}
-			</Button>
+			/>
 		</div>
 	{/if}
 	<div class="thread-messages" {@attach reading.watch}>

@@ -25,7 +25,7 @@
 }
 
 @layer components {
-	:is(button, a)[data-variant="raised"] {
+	:is(button, a).button-raised {
 		--button-lift: 4px;
 		position: relative;
 		border-radius: 9999px;

@@ -26,7 +26,7 @@ file that runs it. The gallery builds from the public package and
 | `Separator` | Divide adjacent groups horizontally or vertically. |
 | `Table` | Present rows of comparable data with column headings and a caption. |
 | `Tooltip` | Add a short hint on hover or focus. Wrap related triggers in a Provider. |
-| `Button`, `IconButton` | Things you press. `Button` holds words and has six stock variants plus raised. Omit the variant for the flat main action (`default`). Use `outline` for bordered actions, `secondary` for filled supporting actions, `link` for text actions, `ghost` for bare actions, `destructive` for removal and `raised` for a tactile action such as Send. `pending` marks it busy, greys it and ignores presses while keeping focus, and shows a spinner in place of its icon (an `IconButton`'s whole content); its words stay the caller's ("Adding…"). `IconButton` holds one icon, ghost by default, with the same variant choices, and names it in a tooltip. |
+| `Button`, `IconButton`, `CommandTrigger` | Pass `command={save}`. Button shows its label and shortcut. IconButton takes an icon and shows the same words in its tooltip. CommandTrigger provides just native activation for custom content. Use `<button type="submit" class={buttonStyles()}>Save</button>` for forms. |
 | `ToggleGroup` | Choose a view or toggle independent options. Use `Root` with `type="single"` or `type="multiple"` and an `Item` for each value. |
 | `Tabs` | Show one panel at a time. Inside `Root`, put each `Trigger` in a labelled `List` and pair it with a `Content` of the same value. |
 | `ButtonGroup` | Join related actions, such as Previous and Next, inside a labelled `Root`. Optional `Text` and `Separator` label and divide the actions. |
@@ -34,9 +34,9 @@ file that runs it. The gallery builds from the public package and
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Import compound parts such as `Tabs` as a namespace from the package too |
 | `Checkbox`, `RadioGroup`, `Switch` | Put each `RadioGroup.Item` in a label inside `RadioGroup.Root`. Bind the value on Root and use `class="flex flex-wrap"` for a row. Use `aria-labelledby` on the group to reference its visible label. |
 | `ListHeader` | Tools above a List. Put a checkbox in the optional `start` snippet and search or actions in the body. Use it alone or as the contents of `Head`’s `under` snippet. |
-| `List`, `Row`, `ListLabel` | Things to pick from. `<List label="Notes" variant="default \| grouped \| menu \| table" bind:cursor bind:ticked more={…}>` holds `Row`s and `ListLabel` headings. `variant="grouped"` puts a surface behind each section with a shared action column. `variant="menu"` is a secondary list with normal list semantics and lower keyboard priority than the main list; `variant="table"` is the 1-line columnar triage list with hairlines. A `Row` has five places: `start`, title (children), `corner`, `detail`, and `end` (handed `{ tabindex }`). `current`, cursor, ticked, unread and `done` are built in. `ticking.ts` is the rule for x, shift-click and Escape |
+| `List`, `Row`, `ListLabel` | `<List label="Inbox">` holds `<Row command={message} />` and optional headings. The command supplies the stable ID and title. Add `start`, `corner`, `detail`, or `end` for presentation. List handles local focus, not selection or page shortcuts. |
 | `Thread`, `Message`, `Gist` | Conversations read in chronological order (oldest at top, long prose opens at its start): `<Thread label="Messages" older={…} top={…}>` holds `<Message variant="received \| sent \| prose" who when reply reactions images status above below>`. `Gist` is the summary line at the top of a thread |
-| `Feed`, `Post` | Top-down feeds separated by hairlines: `<Feed label="Timeline" more={…} bind:cursor>` holds `<Post value who sub when avatar href images above below>`, sharing the roving keyboard cursor (`cursor.svelte.ts`) with `List` |
+| `Feed`, `Post` | Top-down feeds separated by hairlines: `<Feed label="Timeline" more={…} bind:cursor>` holds `<Post value who sub when avatar href images above below>`, using its own cursor (`cursor.svelte.ts`) |
 | `Page` | One thing, opened: `<Page title meta back backLabel facts={[['Budget', '$500']]}>` with a `lede` snippet and the body as children |
 | `Head` | The strip across the top of a pane: `<Head back backLabel title meta about>` with `start`, `end` and `under` snippets. Back in words (`backLabel`, defaulting to `"Back"`) or the menu button, a title with its line under it, buttons at the end, then an optional full-width row such as a search box. A pane has a Head or a Page title, never both |
 | `Bar`, `Reply` | What you do next, under a `Thread` or a `Page`. `<Bar>` holds Buttons, the main one first and the rest in its `end` snippet, or a `<Reply bind:value chips sending onsend label>` with a `tools` snippet |
@@ -47,14 +47,14 @@ file that runs it. The gallery builds from the public package and
 | `Command`, `useCommands`, `Shortcut` | Give a button and a keyboard shortcut the same action and availability. `<Shortcut keys="mod+k" />` displays a key without binding it. |
 | `Palette` | Pass `<Palette {groups} bind:open />` labeled groups of identified commands. It searches labels in order. Use the arrows to choose, then Enter to invoke. |
 | `createPicker` | Keep keyboard selection on a result while focus stays in the search field. |
-| `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > `view` > `screen` > `collection`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Button`/`IconButton`/`Input` wire their `shortcut` prop directly; `Head`/`Page` wire `back` to `Esc`; `Reply` owns available chip digits (optionally after `r`) and `i`; `List` owns `x`/`Esc` ticking; `Feed` owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
+| `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > `view` > `screen` > `collection`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Input` binds its own shortcut; `Head`/`Page` wire `back` to `Esc`; `Reply` owns available chip digits (optionally after `r`) and `i`; `Feed` owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
 | `Avatar`, `Badge` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Badge` is a small filled label, and the pill in a row's corner |
 | `ExpandableSection` | A heading that opens a framed section. Give it `title`, optional `detail` (each text or an inline snippet), a separate `end` snippet for an action and the body as children. `bind:open` is optional and defaults to false. |
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty, warning or failed, as a line or a whole pane; `Disclosure` is a section that opens |
 | `type-title`, `type-heading`, `type-body`, `type-meta` | The four kinds of text, in `controls.css`, with `group-label` as a fifth |
 | `Toaster`, `undo.ts` | The toasts: `Toaster`, which an app mounts once, and `offerUndo`, the message a deletion shows with its Undo |
 | `ConfirmDialog`, `confirm` | Asking first, only where there is no Undo, such as files deleted from disk: `ConfirmDialog`, which an app mounts once, and `await confirm({ title, description, confirm: 'Delete' })`, true once the focused confirm button is pressed |
-| `Popover` | `Root` owns open state. `Trigger` defaults to a ghost Button. Its `child({ props })` snippet can supply a Row or IconButton. Put alignment, side and panel classes on `Content`. Content uses a portal unless a native mobile Sidebar contains it. |
+| `Popover` | `Root` owns open state. `Trigger` defaults to a ghost Button. Its `child({ props })` snippet can supply a native button with `buttonStyles()`. Put alignment, side and panel classes on `Content`. Content uses a portal unless a native mobile Sidebar contains it. |
 | `Dialog` | Put `<Dialog.Trigger>Open</Dialog.Trigger>` inside `Root`. Bind `open` when the app needs the state. Name `Content` with a `Title` or `aria-label`. Pair a pinned `Header` with a scrolling `Body` for search and long forms. `Close` dismisses the dialog. |
 | `Card` | An independent frame. Compose `Root`, `Header`, `Title`, `Description`, `Action`, `Content` and `Footer`. Use `size="sm"` on Root for compact spacing. Put a native heading inside Title when it belongs in the document outline. |
 | `Section` | A titled group in the page flow. Use `title`, optional `description`, `action` and heading `level` (default 2). |
@@ -239,8 +239,8 @@ what breaks without it and when we can remove it.
 
 Before adding a wrapper, name the responsibility it would take off the
 caller's hands. If it only saves a few lines, keep the composition visible.
-For example, pass `IconButton` through `Popover.Trigger`'s `child` snippet to
-give an icon both a tooltip and a popover.
+A popover owns its activation. Use its trigger with a native button and
+`buttonStyles()` rather than creating a second activation handler.
 
 ### Using the kit
 
@@ -494,7 +494,7 @@ give an icon both a tooltip and a popover.
 - **A row has five places, and an app fills them without laying them out.** Keep `start` and
   `end` beside the stretched row button. Share the action column with ListLabel when any
   visible action exists. An empty snippet reserves nothing. Pass the supplied `tabindex` to
-  the end action. Manage custom start controls the same way.
+  any interactive control in `start` or `end`.
 
 - **A control’s hit area stays inside its row.** Use the local `--row-height` for both
   checkboxes and end actions. Keep separators inside the row and omit the row button's
@@ -512,10 +512,8 @@ give an icon both a tooltip and a popover.
   across ListLabel boundaries so keyboard and selection cross sections. The widest end action
   sizes its column. Reserve a minimum if it changes. Keep long paginated lists flat.
 
-- **List owns selection and the app owns its meaning.** Bind `ticked` and replace the set on
-  change. Keep ticks outside Tab order. Share the anchor between x, shift-click and
-  `list.toggleTick(value, shift)`. Escape clears the set and anchor, otherwise falls through.
-  Keep space for untickable rows. The app owns Select all and record changes such as Done.
+- **The app owns selection.** Render a checkbox in `start` and register any selection commands
+  on the screen. A separate action such as Load more can be another row.
 
 - **Let Row format its timestamp.** Pass `when` last in the corner. A timestamp shows time
   today, weekday within a week and date otherwise. Explicit words pass through. Messages use
@@ -529,26 +527,15 @@ give an icon both a tooltip and a popover.
   or its own action. A search-driven list uses `current` to mark the cursor while focus stays
   in the input.
 
-- **A collection decides where Tab lands.** Rows and linked posts share a roving cursor.
-  Prefer a mounted cursor over the current item. Keep one primary Tab stop. Clicking or
-  focusing a row sets the cursor. Arrow keys, Home and End skip disabled rows. Focus follows
-  only within the list.
-
-- **A list owns focus recovery only while a row has focus.** Keep pending rows focused. Prefer
-  an app-supplied replacement cursor, then next eligible row, then previous. `onListReturn`
-  restores the old row, a neighbour or fallback. `keepRowPosition` preserves scroll offset
-  through refreshes. Both yield to new focus.
-
-- **Removal away from the list preserves a gap.** Preserve toolbar focus. The next j or k
-  follows the last known order to the nearest enabled survivor in that direction.
-
-- **Ask the list for a destination before moving focus.** `rowAt` uses mounted order across
-  headings and stops at the ends. Without a cursor next starts first and previous starts last.
-  Read `rowAt('replacement', id)` before removal. It prefers next, then previous, returning
-  undefined for a missing source or neighbour.
+- **List owns local focus.** Arrow keys, Home and End move between enabled rows. A removed
+  row yields to a surviving neighbor without stealing focus from a filter. To also control
+  the list from outside, pass `<List {focus}>` with `const focus = createRovingFocus()`.
+  Read `focus.current` and call `focus.next()`, `previous()`, `first()`, `last()` or `focus(id)`.
+  For custom markup attach `{@attach focus.container}` and `{@attach focus.item(id)}`
+  to the containing element and each focusable target. Give a handle only one container.
 
 - **Bind lasting state and ask the part to perform a one-time operation.** Use `bind:ref` for
-  native elements and `bind:this` for methods. `focusRow(value)` reports whether focus landed.
+  native elements and `bind:this` for methods. `focus.focus(id)` reports whether focus landed.
   Reply exposes `focusEditor()` and `focusPrimary()`.
 
 - **Thread owns the reader's place.** Follow bubbles to the bottom and prose to its start
@@ -601,20 +588,18 @@ give an icon both a tooltip and a popover.
   invisible prefix after 1.2 seconds. With KeyboardGuide keep it until cancellation. Cancel on
   owner removal, Escape, pointer, blur, hash or overlay changes and Tab. Let Tab move focus.
 
-- **List and Feed movement yields to screen commands.** Use the focused collection or the
-  first visible content collection. Menu lists wait for focus.
+- **The screen binds commands once.** Render the same command in controls and pass
+  it to `useCommands(() => [...])`. Disabled commands reserve their keys. Supply a label
+  and exactly one of `href` and `run`. Rows and palette entries also require a stable ID.
+  List never guesses which collection should receive page keys. For example:
 
-- **First and last move the cursor in collections.** `g g` and `Shift+G` visit enabled items
-  so Enter activates the visible destination. Read `defaultKeyboard.shortcuts()` before
-  showing help. Only advertise available bindings in the active layer.
-
-- **A command has one target.** Supply a stable unique id, label, optional shortcut and
-  exactly one of `href` and `run`. Preserve native and modified clicks. A changed address
-  changes identity. Only opt into `preselect` for safe first results.
-
-- **The screen binds a command once.** Share command objects between `useCommands`, buttons
-  and Palette. Omit inapplicable commands. Disabled commands reserve their keys. Blocked commands cannot run. Equivalent shortcuts must be unique.
-  Use `shortcut` for a single visible control and the shared parser for hints.
+  ```ts
+  const focus = createRovingFocus();
+  useCommands(() => [
+    { label: 'Next message', shortcut: 'j', run: focus.next },
+    { label: 'Previous message', shortcut: 'k', run: focus.previous },
+  ]);
+  ```
 
 - **The caller finds results. The picker tracks selection by ID.** Filter and rank in
   `results(query)`. Bind `picker.query` and `picker.cursor`, forward `picker.onkeydown` and

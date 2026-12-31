@@ -2,7 +2,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import type { Snippet } from 'svelte';
 
-	import Button from './Button.svelte';
+	import Button from './NativeButton.svelte';
 
 	let {
 		title,

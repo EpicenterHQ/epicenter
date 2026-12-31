@@ -8,12 +8,14 @@ export { default as Avatar } from './Avatar.svelte';
 export { default as Badge } from './Badge.svelte';
 export { default as Bar } from './Bar.svelte';
 export { activeElement, documentVisible } from './browser.svelte.js';
+export { type ButtonProps, default as Button } from './Button.svelte';
 export {
-	type ButtonProps,
+	buttonStyles,
 	type ButtonSize,
 	type ButtonVariant,
-	default as Button,
-} from './Button.svelte';
+} from './button-styles.js';
+export { default as CommandTrigger } from './CommandTrigger.svelte';
+export { createRovingFocus, type RovingFocus } from './roving-focus.svelte.js';
 export * as ButtonGroup from './button-group.js';
 export * as Card from './card.js';
 export { default as Checkbox } from './Checkbox.svelte';

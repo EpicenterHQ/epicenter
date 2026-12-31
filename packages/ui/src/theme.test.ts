@@ -144,7 +144,7 @@ test('default theme reserves lift for explicit raised controls', () => {
 		/--(?:key-step|press-depth|press-space|dip|control-weight)\b/,
 	);
 	expect(controls).toMatch(
-		/\[data-variant="raised"\]\s*\{[^}]*--button-lift: 4px/,
+		/\.button-raised\s*\{[^}]*--button-lift: 4px/,
 	);
 	expect(controls).not.toMatch(
 		/--(?:groove-shadow|hollow-edge|control-edge|control-border|field-filled-shadow-shape)/,

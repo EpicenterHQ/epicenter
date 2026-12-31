@@ -5,7 +5,7 @@
 <script lang="ts">
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 
-	import Button from './Button.svelte';
+	import { buttonStyles } from './button-styles.js';
 	import { useKeyboard } from './keyboard.svelte.js';
 
 	let {
@@ -21,20 +21,30 @@
 		{ Esc: () => link?.click() },
 		{
 			lane: 'collection',
-			when: () =>
-				!!link?.isConnected && !link.closest('[inert], [aria-hidden="true"]'),
+			when: () => !!link?.isConnected && !link.closest('[inert], [aria-hidden="true"]'),
 			describe: () => label,
 		},
 	);
 </script>
 
-<Button
-	showShortcut={false}
-	variant="ghost"
-	bind:ref={link}
-	aria-keyshortcuts="Escape"
-	href={typeof back === 'string' ? back : undefined}
-	onclick={typeof back === 'function' ? back : undefined}
->
-	<ChevronLeftIcon aria-hidden="true" />{label}
-</Button>
+{#snippet content()}<ChevronLeftIcon aria-hidden="true" />{label}{/snippet}
+{#if typeof back === 'string'}
+	<a
+		bind:this={link}
+		href={back}
+		class={buttonStyles({ variant: 'ghost' })}
+		aria-keyshortcuts="Escape"
+	>
+		{@render content()}
+	</a>
+{:else}
+	<button
+		bind:this={link}
+		type="button"
+		onclick={back}
+		class={buttonStyles({ variant: 'ghost' })}
+		aria-keyshortcuts="Escape"
+	>
+		{@render content()}
+	</button>
+{/if}

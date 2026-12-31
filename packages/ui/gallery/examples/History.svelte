@@ -52,11 +52,7 @@
 			aria-label="Search recordings"
 			bind:value={query}
 		/>
-		<ToggleGroup.Root
-			type="single"
-			aria-label="Filter recordings"
-			bind:value={filter}
-		>
+		<ToggleGroup.Root type="single" aria-label="Filter recordings" bind:value={filter}>
 			<ToggleGroup.Item value="All">All</ToggleGroup.Item>
 			<ToggleGroup.Item value="Starred">Starred</ToggleGroup.Item>
 		</ToggleGroup.Root>
@@ -66,21 +62,25 @@
 		{#each visible as recording (recording.title)}
 			{@const favorite = starred.includes(recording.title)}
 			<Row
-				value={recording.title}
+				command={{
+					id: recording.title,
+					label: recording.title,
+					run: () => (current = recording),
+				}}
 				current={current === recording}
 				corner={recording.duration}
-				onclick={() => (current = recording)}
 			>
-				{recording.title}
 				{#snippet end(props)}
 					<IconButton
 						{...props}
-						label={`Star ${recording.title}`}
 						aria-pressed={favorite}
-						onclick={() =>
-							(starred = favorite
-								? starred.filter((t) => t !== recording.title)
-								: [...starred, recording.title])}
+						command={{
+							label: 'Star ' + recording.title,
+							run: () =>
+								(starred = favorite
+									? starred.filter((t) => t !== recording.title)
+									: [...starred, recording.title]),
+						}}
 					>
 						<Star fill={favorite ? 'currentColor' : 'none'} />
 					</IconButton>
@@ -92,13 +92,14 @@
 		<State kind="empty" title="No matching recordings">
 			{#snippet action()}<Button
 					variant="outline"
-					onclick={() => {
-						query = '';
-						filter = 'All';
+					command={{
+						label: 'Clear filters',
+						run: () => {
+							query = '';
+							filter = 'All';
+						},
 					}}
-				>
-					Clear filters
-				</Button>{/snippet}
+				/>{/snippet}
 		</State>
 	{:else if current && visible.includes(current)}
 		<div class="grid gap-2 pt-2">

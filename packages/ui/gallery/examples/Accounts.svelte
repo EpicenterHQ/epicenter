@@ -22,13 +22,14 @@
 	{#snippet action()}
 		<Button
 			variant="outline"
-			onclick={() => {
-				const enable = muted;
-				for (const account of accounts) account.alerts = enable;
+			command={{
+				label: muted ? 'Unmute all' : 'Mute all',
+				run: () => {
+					const enable = muted;
+					for (const account of accounts) account.alerts = enable;
+				},
 			}}
-		>
-			{muted ? 'Unmute all' : 'Mute all'}
-		</Button>
+		/>
 	{/snippet}
 
 	<div class="grid gap-4 lg:grid-cols-2">
@@ -38,9 +39,7 @@
 					<Card.Title><h4>{account.name}</h4></Card.Title>
 					<Card.Description>{account.email}</Card.Description>
 					<Card.Action>
-						<Badge variant="secondary"
-							>{account.alerts ? 'Alerts on' : 'Muted'}</Badge
-						>
+						<Badge variant="secondary">{account.alerts ? 'Alerts on' : 'Muted'}</Badge>
 					</Card.Action>
 				</Card.Header>
 				<Card.Content>
@@ -56,9 +55,7 @@
 					</Field.Group>
 				</Card.Content>
 				<Card.Footer>
-					<label
-						class="flex min-h-10 cursor-pointer items-center gap-2 text-sm"
-					>
+					<label class="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
 						<input
 							type="radio"
 							name="sender"

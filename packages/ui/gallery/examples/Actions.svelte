@@ -1,6 +1,7 @@
 <script lang="ts">
 	import {
 		Button,
+		buttonStyles,
 		confirm,
 		ConfirmDialog,
 		Dialog,
@@ -67,7 +68,9 @@
 						</Field.Field>
 						<div class="flex justify-end gap-2">
 							<Dialog.Close variant="outline">Cancel</Dialog.Close>
-							<Button type="submit" disabled={!draft.trim()}>Save</Button>
+							<button class={buttonStyles()} type="submit" disabled={!draft.trim()}>
+								Save
+							</button>
 						</div>
 					</form>
 				</Dialog.Content>
@@ -80,7 +83,10 @@
 			</Popover.Root>
 		</div>
 		<ExpandableSection title="Storage" framed={false}>
-			<Button variant="destructive" onclick={remove}>Delete recording</Button>
+			<Button
+				variant="destructive"
+				command={{ label: 'Delete recording', run: remove }}
+			/>
 		</ExpandableSection>
 	</div>
 {/if}
