@@ -18,9 +18,6 @@
 	const settings = createQuery(() => query(app.settings.read));
 	const epicenter = createQuery(() => query(app.epicenter.status));
 	const cloudSnapshot = createQuery(() => query(app.cloudPrefs.snapshot));
-	const localPrompt = createQuery(() =>
-		query(app.textFiles.read, 'cleanup.md'),
-	);
 
 	const preferencesSource = $derived(settings.data?.['preferences.source']);
 	const metadata = $derived(epicenter.data?.metadata);
@@ -40,9 +37,6 @@
 		const prompt = cloudSnapshot.data?.cleanupPrompt;
 		return prompt?.trim() ? prompt : null;
 	});
-	const hasLocalPrompt = $derived(
-		localPrompt.data !== null && localPrompt.data !== undefined,
-	);
 </script>
 
 <TextFileEditor
@@ -52,16 +46,18 @@
 	fallback={sharedPrompt ?? DEFAULT_CLEANUP_PROMPT}
 	rows={10}
 >
-	{#if sharedPrompt !== null && hasLocalPrompt}
-		This device uses its own instructions. Reset to use the shared prompt.
-	{:else if sharedPrompt !== null}
-		Using instructions from {preferencesSource === 'home'
-			? 'Your Epicenter'
-			: 'Epicenter Cloud'}. Edits here apply only on this device.
-	{:else}
-		Edits apply only on this device. Cleanup skips transcripts shorter than four
-		words.
-	{/if}
+	{#snippet children(hasLocalPrompt)}
+		{#if sharedPrompt !== null && hasLocalPrompt}
+			This device uses its own instructions. Reset to use the shared prompt.
+		{:else if sharedPrompt !== null}
+			Using instructions from {preferencesSource === 'home'
+				? 'Your Epicenter'
+				: 'Epicenter Cloud'}. Edits here apply only on this device.
+		{:else}
+			Edits apply only on this device. Cleanup skips transcripts shorter than four
+			words.
+		{/if}
+	{/snippet}
 	{#snippet controls(text, replace)}
 		<fieldset>
 			<legend class="sr-only">What cleanup does</legend>

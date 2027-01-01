@@ -23,8 +23,7 @@ import { Ok, type Result } from 'wellcrafted/result';
 import {
 	type Capability,
 	commands,
-	type HomeEdit,
-	type PrefKey,
+	type HomeEdit_Serialize,
 	type Settings_Serialize,
 	type TextFile,
 } from './bindings.gen.ts';
@@ -160,7 +159,7 @@ export const app = {
 			save,
 		}: {
 			address: string | null;
-			save: HomeEdit | null;
+			save: HomeEdit_Serialize | null;
 		}) => said(commands.homeUpdate(address, save)),
 	}),
 
@@ -184,12 +183,8 @@ export const app = {
 			key,
 			base,
 			next,
-		}: {
-			expectedAccountId: string;
-			key: PrefKey;
-			base: string | null;
-			next: string | null;
-		}) => said(commands.cloudPrefsSave(expectedAccountId, key, base, next)),
+		}: HomeEdit_Serialize & { expectedAccountId: string }) =>
+			said(commands.cloudPrefsSave(expectedAccountId, key, base, next)),
 	}),
 };
 

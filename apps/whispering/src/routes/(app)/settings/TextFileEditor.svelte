@@ -45,7 +45,7 @@
 		/** Controls over the box, given the text it shows and a way to replace it. */
 		controls?: Snippet<[text: string, replace: (text: string) => void]>;
 		/** The description under the legend. */
-		children: Snippet;
+		children: Snippet<[hasLocalFile: boolean]>;
 	} = $props();
 
 	const file = createQuery(() => query(app.textFiles.read, path));
@@ -104,7 +104,10 @@
 	}
 </script>
 
-<SettingsSection title={legend} level={3} description={children}>
+<SettingsSection title={legend} level={3}>
+	{#snippet description()}
+		{@render children(file.data != null)}
+	{/snippet}
 	<div class="flex flex-col gap-3 px-4 py-3.5">
 		{#if controls}
 			{@render controls(text, (replaced) => {
