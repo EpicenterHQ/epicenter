@@ -544,7 +544,7 @@
 							{#snippet action()}
 								<MoreActions
 									label={`Actions for ${day.label}`}
-									actions={[
+									commands={[
 										{
 											label: `Delete ${count.toLocaleString()} ${count === 1 ? 'recording' : 'recordings'} from ${day.label}…`,
 											run: () => remove(day.items, day.label),

@@ -9,35 +9,44 @@
 </script>
 
 <script lang="ts">
-	import type { ComponentProps } from 'svelte';
+	import type { Snippet } from 'svelte';
 
-	import Button from './NativeButton.svelte';
+	import Button, { type ButtonProps } from './Button.svelte';
+	import IconButton from './IconButton.svelte';
 	import { cn } from './utils.js';
 
 	let {
 		ref = $bindable(null),
 		class: className,
 		children,
-		type = 'button',
 		variant = 'ghost',
 		size = 'xs',
-		...restProps
-	}: Omit<ComponentProps<typeof Button>, 'href' | 'size'> & {
-		size?: InputGroupButtonSize;
-	} = $props();
+		...rest
+	}: Omit<ButtonProps, 'size'> &
+		(
+			| { size?: 'xs' | 'sm'; children?: never }
+			| { size: 'icon-xs' | 'icon-sm'; children: Snippet; 'aria-label'?: never }
+		) = $props();
+
+	const classes = $derived(
+		cn(
+			'flex items-center gap-2 text-sm shadow-none',
+			variants[size],
+			className,
+		),
+	);
 </script>
 
-<Button
-	bind:ref
-	{type}
-	{size}
-	{variant}
-	class={cn(
-		'flex items-center gap-2 text-sm shadow-none',
-		variants[size],
-		className,
-	)}
-	{...restProps}
->
-	{@render children?.()}
-</Button>
+{#if size === 'icon-xs' || size === 'icon-sm'}
+	<IconButton
+		{...rest}
+		bind:ref
+		{variant}
+		size={size === 'icon-xs' ? 'xs' : 'sm'}
+		class={classes}
+	>
+		{@render children?.()}
+	</IconButton>
+{:else}
+	<Button {...rest} bind:ref {variant} {size} class={classes} />
+{/if}

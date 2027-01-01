@@ -241,6 +241,6 @@
 				}}
 			/>
 		{/if}
-		<MoreActions label="Recording actions" actions={more} />
+		<MoreActions label="Recording actions" commands={more} />
 	</div>
 {/snippet}

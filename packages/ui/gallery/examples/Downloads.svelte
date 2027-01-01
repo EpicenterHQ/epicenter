@@ -29,9 +29,13 @@
 		/>
 		<InputGroup.Addon><Search aria-hidden="true" /></InputGroup.Addon>
 		<InputGroup.Addon align="inline-end">
-			<InputGroup.Button onclick={() => (filter = '')} disabled={!filter}>
-				Clear
-			</InputGroup.Button>
+			<InputGroup.Button
+				command={{
+					label: 'Clear',
+					disabled: !filter,
+					run: () => (filter = ''),
+				}}
+			/>
 		</InputGroup.Addon>
 	</InputGroup.Root>
 	<Separator />
@@ -81,15 +85,19 @@
 										</button>{/snippet}
 								</DropdownMenu.Trigger>
 								<DropdownMenu.Content align="end" class="w-44">
-									<DropdownMenu.Item
-										disabled={file.value === 100}
-										onSelect={() => (file.value = 100)}
-									>
-										Finish download
-									</DropdownMenu.Item>
-									<DropdownMenu.Item onSelect={() => (file.value = 0)}>
-										Reset progress
-									</DropdownMenu.Item>
+									<DropdownMenu.Command
+										command={{
+											label: 'Finish download',
+											disabled: file.value === 100,
+											run: () => (file.value = 100),
+										}}
+									/>
+									<DropdownMenu.Command
+										command={{
+											label: 'Reset progress',
+											run: () => (file.value = 0),
+										}}
+									/>
 								</DropdownMenu.Content>
 							</DropdownMenu.Root>
 						</Table.Cell>

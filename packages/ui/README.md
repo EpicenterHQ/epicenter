@@ -588,6 +588,23 @@ A popover owns its activation. Use its trigger with a native button and
   invisible prefix after 1.2 seconds. With KeyboardGuide keep it until cancellation. Cancel on
   owner removal, Escape, pointer, blur, hash or overlay changes and Tab. Let Tab move focus.
 
+- **A one-off intent is still a command.** Start inline. When a second control
+  needs the same operation, pass both the same command rather than copying its
+  label, availability and handler. Rendering a shortcut hint never binds a key.
+  Use a native submit button when the form owns submission, and keep menu
+  opening and focus management on the menu trigger.
+
+  When migrating `InputGroup.Button`, move the text into `command.label`,
+  `onclick` into `command.run` and `disabled` into `command.disabled`.
+  For an icon size, keep the icon as the child. For form submission, use a
+  native `<button type="submit">` instead.
+
+  ```svelte
+  <InputGroup.Button command={{ label: 'Clear', disabled: !filter, run: () => (filter = '') }} />
+  <Button command={archive} />
+  <DropdownMenu.Command command={archive} />
+  ```
+
 - **The screen binds commands once.** Render the same command in controls and pass
   it to `useCommands(() => [...])`. Disabled commands reserve their keys. Supply a label
   and exactly one of `href` and `run`. Rows and palette entries also require a stable ID.
