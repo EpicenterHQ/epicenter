@@ -12,7 +12,7 @@
 	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
 	import { saveSettings, toastOnError } from '#lib/feedback.ts';
 	import { modelSize, reveal } from '#lib/models.tauri.ts';
-	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
+	import * as modelDownloads from '#lib/model-downloads.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
 	import SettingsSection from './SettingsSection.svelte';

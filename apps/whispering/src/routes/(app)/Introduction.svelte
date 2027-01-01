@@ -23,7 +23,7 @@
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { openFolder, saveSettings, toastOnError } from '#lib/feedback.ts';
 	import { modelSize } from '#lib/models.tauri.ts';
-	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
+	import * as modelDownloads from '#lib/model-downloads.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
 

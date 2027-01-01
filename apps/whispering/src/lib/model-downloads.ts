@@ -7,25 +7,26 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { mutation, runMutation } from 'wellcrafted/query';
 
-import { app, queryClient } from './queries';
+import { app, queryClient } from './queries.ts';
 
 const shares = new SvelteMap<string, number>();
 
-export const modelDownloads = {
-	/** How far the download of the model `id` is, or undefined when none is under way. */
-	share: (id: string) => shares.get(id),
+/** Undefined when this model isn't downloading. */
+export function share(id: string) {
+	return shares.get(id);
+}
 
-	/** Download the model `id`. Answers when its file is there, or why it is not. */
-	async start(id: string) {
-		shares.set(id, 0);
-		const downloaded = await runMutation(
+export async function start(id: string) {
+	shares.set(id, 0);
+	try {
+		return await runMutation(
 			queryClient,
 			mutation(app.models.download, {
 				onProgress: (share) => shares.set(id, share),
 			}),
 			id,
 		);
+	} finally {
 		shares.delete(id);
-		return downloaded;
-	},
-};
+	}
+}

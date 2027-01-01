@@ -485,7 +485,7 @@ src/
     result-samples.ts        one of every status, problem and failure, keyed by the types, for the states page
     bindings.gen.ts          generated from `main.rs`: every command, and the types and constants Rust shares; the page's one way to call Rust
     queries.ts               the cache: TanStack Query over the commands, models, and microphones
-    model-downloads.svelte.ts  how far each model download is, for any screen
+    model-downloads.ts       how far each model download is, for any screen
     models.tauri.ts          the transcription plugin's models
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
     languages.ts             the languages a person can say they dictate in
