@@ -15,6 +15,7 @@
 	import Lock from '@lucide/svelte/icons/lock-keyhole';
 	import TextCursor from '@lucide/svelte/icons/text-cursor';
 	import { createQuery } from '@tanstack/svelte-query';
+	import { messageOf } from 'wellcrafted/error';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
 	import microphone from '#lib/assets/studio-microphone.png';
@@ -164,7 +165,7 @@
 		if (!model || share !== undefined) return;
 		downloadError = undefined;
 		const { error } = await modelDownloads.start(model.id);
-		downloadError = error?.message;
+		if (error !== null) downloadError = messageOf(error);
 	}
 
 	async function paste() {

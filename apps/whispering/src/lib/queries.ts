@@ -94,11 +94,7 @@ export const app = {
 	/** The models that transcribe on this computer, and whether each is downloaded. */
 	models: keyed(['models'], {
 		list: local.models,
-		/** `onProgress` hears how far the download is, from 0 to 1. */
-		download: (
-			{ id }: { id: string },
-			options?: { onProgress?: (share: number) => void },
-		) => local.download(id, options?.onProgress ?? (() => {})),
+		download: local.download,
 		remove: local.remove,
 	}),
 

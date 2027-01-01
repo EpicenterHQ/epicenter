@@ -23,7 +23,7 @@ export const modelDownloads = {
 			mutation(app.models.download, {
 				onProgress: (share) => shares.set(id, share),
 			}),
-			{ id },
+			id,
 		);
 		shares.delete(id);
 		return downloaded;

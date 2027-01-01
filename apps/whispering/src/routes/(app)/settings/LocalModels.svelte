@@ -52,7 +52,7 @@
 >
 	{#if models.error}
 		<p class="text-destructive px-4 py-3.5 text-sm" role="alert">
-			{models.error.message}
+			{models.error}
 		</p>
 	{/if}
 	{#each listed as model (model.id)}

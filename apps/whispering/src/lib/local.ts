@@ -13,47 +13,35 @@ import {
 	type ModelInfo,
 } from '@epicenter/transcription/bindings';
 import { Channel } from '@tauri-apps/api/core';
-import { defineErrors, messageOf } from 'wellcrafted/error';
-import { tryAsync } from 'wellcrafted/result';
-
-const LocalFailure = defineErrors({
-	/** A model command failed. */
-	Failed: ({ cause }: { cause: unknown }) => ({
-		message: messageOf(cause),
-	}),
-});
-
-/** The plugin refuses with `{ name, message }`; an IPC failure arrives as a string. */
-const failed = (cause: unknown) => LocalFailure.Failed({ cause });
-
-/** Run a model command that answers nothing; its refusal is a `Failed`. */
-const act = (command: () => Promise<{ error: unknown }>) =>
-	tryAsync({
-		try: async () => {
-			const { error } = await command();
-			if (error !== null) throw error;
-		},
-		catch: failed,
-	});
+import { messageOf } from 'wellcrafted/error';
+import { Err, tryAsync, unwrap } from 'wellcrafted/result';
 
 export function modelSize(model: ModelInfo) {
 	return `${Math.round((model.sizeBytes ?? 0) / 1_000_000)} MB`;
 }
 
 export const local = {
-	models: () => tryAsync({ try: () => commands.listModels(), catch: failed }),
+	models: () =>
+		tryAsync({
+			try: () => commands.listModels(),
+			catch: (cause) => Err(messageOf(cause)),
+		}),
 
-	download(id: string, onProgress: (share: number) => void) {
+	download(id: string, options?: { onProgress: (share: number) => void }) {
 		const progress = new Channel<DownloadProgress>(
 			({ bytesReceived, totalBytes }) =>
-				onProgress(
+				options?.onProgress(
 					totalBytes && bytesReceived ? bytesReceived / totalBytes : 0,
 				),
 		);
-		return act(() => commands.downloadModel(id, progress));
+		return commands.downloadModel(id, progress);
 	},
 
-	remove: (id: string) => act(() => commands.removeModel(id)),
+	remove: commands.removeModel,
 
-	reveal: (id: string) => act(() => commands.revealModel(id)),
+	reveal: (id: string) =>
+		tryAsync({
+			try: async () => unwrap(await commands.revealModel(id)),
+			catch: (cause) => Err(messageOf(cause)),
+		}),
 };
