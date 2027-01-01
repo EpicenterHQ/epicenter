@@ -35,56 +35,68 @@ function recordCollections(
 		fields: F,
 	): Collection<RecordValues<F>>;
 	function records(name: string, fields?: Fields) {
-		function checkName() {
-			if (!validName(name)) throw documentErrors.InvalidDocumentName().error;
-		}
-		return collection(
-			{
-				async get(key: string) {
-					checkName();
-					const { data, error } = await call(
-						name,
-						'get',
-						{ key },
-						(row): row is CloudRecord => isRecord(row) && row.key === key,
-						{ signal },
-					);
-					if (error?.name === 'MissingRecord') return null;
-					if (error) throw error;
-					return data.source;
-				},
-				async entries() {
-					checkName();
-					const { data, error } = await call(name, 'list', {}, isList, {
-						signal,
-					});
-					if (error) throw error;
-					return data.map<[string, string]>(({ key, source }) => [key, source]);
-				},
-				async apply(key, { base, next }) {
-					checkName();
-					const { data, error } = await call(
-						name,
-						'write',
-						{ key, base, next },
-						(v): v is ApplyResult =>
-							!!v &&
-							typeof v === 'object' &&
-							'ok' in v &&
-							(v.ok === true ||
-								(v.ok === false &&
-									'current' in v &&
-									(v.current === null || typeof v.current === 'string'))),
-						{ signal },
-					);
-					if (error) throw error;
-					return data;
-				},
-			},
-			fields === undefined ? undefined : recordValidator(fields),
-		);
+		return recordCollection(call, signal, { name, fields });
 	}
 	return records;
+}
+
+// An exact endpoint already identifies the collection. Only the Cloud
+// dispatcher needs a separate name.
+export function recordCollection(
+	call: ReturnType<typeof requests>,
+	signal: AbortSignal,
+	named?: { name: string; fields?: Fields },
+) {
+	const { name, fields } = named ?? {};
+	function checkName() {
+		if (named && !validName(named.name))
+			throw documentErrors.InvalidDocumentName().error;
+	}
+	return collection(
+		{
+			async get(key: string) {
+				checkName();
+				const { data, error } = await call(
+					name,
+					'get',
+					{ key },
+					(row): row is CloudRecord => isRecord(row) && row.key === key,
+					{ signal },
+				);
+				if (error?.name === 'MissingRecord') return null;
+				if (error) throw error;
+				return data.source;
+			},
+			async entries() {
+				checkName();
+				const { data, error } = await call(name, 'list', {}, isList, {
+					signal,
+				});
+				if (error) throw error;
+				return data.map<[string, string]>(({ key, source }) => [key, source]);
+			},
+			async apply(key, { base, next }) {
+				checkName();
+				const { data, error } = await call(
+					name,
+					'write',
+					{ key, base, next },
+					(v): v is ApplyResult =>
+						!!v &&
+						typeof v === 'object' &&
+						'ok' in v &&
+						(v.ok === true ||
+							(v.ok === false &&
+								'current' in v &&
+								(v.current === null || typeof v.current === 'string'))),
+					{ signal },
+				);
+				if (error) throw error;
+				return data;
+			},
+		},
+		fields === undefined ? undefined : recordValidator(fields),
+	);
 }
 
 type Removal = { deleted: boolean; generation: number };

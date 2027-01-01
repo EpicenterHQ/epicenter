@@ -11,17 +11,18 @@ export function validRecordKey(key: unknown): key is string {
 	);
 }
 
+function request(path: string, method = 'GET', body?: object) {
+	const init: RequestInit = { method, redirect: 'error' };
+	if (body) {
+		init.headers = { 'content-type': 'application/json' };
+		init.body = JSON.stringify(body);
+	}
+	return { path, init };
+}
+
 // Shared by the browser, CLI and Bun. Return paths relative to /v1/.
 export function cloudRequest(action: string, input: Record<string, unknown>) {
-	const { collection, key, base, next, update, cursor } = input;
-	function request(path: string, method = 'GET', body?: object) {
-		const init: RequestInit = { method, redirect: 'error' };
-		if (body) {
-			init.headers = { 'content-type': 'application/json' };
-			init.body = JSON.stringify(body);
-		}
-		return { path, init };
-	}
+	const { collection, update } = input;
 	if (action === 'collections') return request('collections');
 	if (action === 'documents') {
 		const params = new URLSearchParams();
@@ -41,7 +42,15 @@ export function cloudRequest(action: string, input: Record<string, unknown>) {
 		if (action === 'pull' && update !== undefined) return;
 		return { path: doc + '/sync', init: exchangeRequest(input) };
 	}
-	const list = 'records/' + collection;
+	return recordRequest('records/' + collection, action, input);
+}
+
+export function recordRequest(
+	list: string,
+	action: string,
+	input: Record<string, unknown>,
+) {
+	const { key, base, next, cursor } = input;
 	if (action === 'list')
 		return request(
 			list +

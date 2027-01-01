@@ -47,6 +47,10 @@
 			"types": "./dist/document/index.d.ts",
 			"default": "./dist/document/index.js"
 		},
+		"./http": {
+			"types": "./dist/http.d.ts",
+			"default": "./dist/http.js"
+		},
 		"./adapter": {
 			"types": "./dist/document/adapter.d.ts",
 			"default": "./dist/document/adapter.js"

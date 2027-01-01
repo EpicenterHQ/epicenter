@@ -399,6 +399,31 @@ returns the same structured API. Pass a trusted map of keys to paths and a
 host-provided exclusive lock shared by all writers, held until the callback
 settles. External editors ignoring the lock can race a save.
 
+## Compose a client from known URLs
+
+```ts
+import { httpDocument, httpRecords } from '@epicenter/core/http'
+
+const app = {
+  lessons: httpRecords(new URL('courses/mandarin', base), { signal, send }),
+  tasks: httpDocument(new URL('boards/today', base), {
+    documentId, generation, signal, send,
+  }),
+}
+```
+
+Here `base` ends in a slash. The host chooses the paths. Construction makes
+no requests: the first operation uses the endpoint directly. A document URL
+is the exact exchange target. A collection URL is a prefix for item keys;
+listing uses the collection itself, with an optional pagination cursor.
+Neither assumes a Cloud account or a particular version prefix.
+
+By default requests omit credentials and reject redirects. For protected
+resources, construct the handles inside the connection that verified the
+owner-scoped document ID and generation. Its `send(url, init)` must check the
+target before attaching credentials, preserve the signal and reject redirects.
+Do not forward an authorized sender to an arbitrary user-supplied URL.
+
 ## One document over Fetch
 
 Use `serveDocument` from `@epicenter/core/adapter` after the host has
