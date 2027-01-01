@@ -1332,7 +1332,7 @@ another opportunity to release the wrong build.
   and section links share `settings-sections.ts`. Narrow windows use a
   section picker. The model list loads before navigation. Opening a direct
   link on launch waits for the settings to mount. Only a visible Storage
-  summary requests the recording list and disk usage.
+  summary requests the recording count and disk usage. It counts History IDs without reading transcripts.
 - **The microphone is tested by a button, never by opening Settings.**
   The Level row's Test opens the microphone a recording would use and
   shows its level; Stop closes it. The test also ends when a recording
@@ -1485,7 +1485,7 @@ another opportunity to release the wrong build.
 
 - **`queries.ts` is the desktop query cache, and every write refreshes every query.**
   Only screens that use the recording list subscribe to it. That keeps
-  dictionary edits from rereading History while Storage is off screen.
+  dictionary edits from rereading History in Settings.
   Refused: a list of queries to refresh on each mutation, which goes stale as
   screens are added.
 - **`app` in `queries.ts` keys each read and write once, and a screen says

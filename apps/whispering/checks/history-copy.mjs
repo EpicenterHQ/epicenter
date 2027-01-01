@@ -37,6 +37,7 @@ try {
 		}));
 		const answers = {
 			'plugin:epicenter-transcription|list_models': models,
+			recordings_count: 42,
 			recordings_list: [
 				{ id: 'c', at: 500, audio: true, note, text: '' },
 				{ id: 'b', at: 1000, audio: true, note, text: 'Checked transcript' },
@@ -662,7 +663,10 @@ try {
 	await page.goto('https://app.test/settings#storage');
 	const jump = page.getByRole('combobox', { name: 'Jump to section' });
 	await jump.waitFor();
-	await page.waitForFunction(() => window.calls.includes('recordings_list'));
+	await page.getByText('42', { exact: true }).waitFor();
+	assert.ok(
+		await page.evaluate(() => !window.calls.includes('recordings_list')),
+	);
 	assert.deepEqual(await legacyCalls(), []);
 	await page
 		.getByText('Whispering keeps audio and transcripts until you delete them.')

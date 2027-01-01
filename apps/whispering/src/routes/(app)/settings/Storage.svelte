@@ -34,7 +34,7 @@
 		{ value: '365', label: 'A year' },
 	];
 
-	// Editing a dictionary invalidates queries. Only scan history when visible.
+	// Editing a dictionary invalidates queries. Only measure storage when visible.
 	let summary: HTMLDivElement;
 	let visible = $state(false);
 	onMount(() => {
@@ -44,8 +44,8 @@
 		observer.observe(summary);
 		return () => observer.disconnect();
 	});
-	const list = createQuery(() => ({
-		...query(app.recordings.list),
+	const count = createQuery(() => ({
+		...query(app.recordings.count),
 		enabled: visible,
 	}));
 	const size = createQuery(() => ({
@@ -53,7 +53,6 @@
 		enabled: visible,
 	}));
 	const settings = createQuery(() => query(app.settings.read));
-	const count = $derived(list.data?.rows.length ?? 0);
 	const keepDays = $derived(settings.data?.['recordings.keepDays'] ?? null);
 	const keepValue = $derived(keepDays === null ? '' : String(keepDays));
 	const keepOptions = $derived(
@@ -124,7 +123,7 @@
 	<div bind:this={summary} class="divide-border divide-y">
 		<SettingsRow label="Recordings">
 			<span class="text-sm tabular-nums"
-				>{list.data && !list.data.error ? count.toLocaleString() : '—'}</span
+				>{count.data?.toLocaleString() ?? '—'}</span
 			>
 		</SettingsRow>
 		<SettingsRow label="Size on disk">

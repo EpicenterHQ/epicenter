@@ -50,6 +50,7 @@ export const app = {
 			commands.unsavedResolve(id, discard),
 		/** Every recording, oldest first, including saved transcripts. */
 		list: recordings.list,
+		count: commands.recordingsCount,
 		/** Bytes used by the desktop library and recording files. */
 		size: commands.recordingsSize,
 		/** Queue a desktop selection. Browser uploads require individual consent. */

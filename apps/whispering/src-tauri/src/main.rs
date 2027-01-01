@@ -263,6 +263,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             files::files_legacy::<tauri::Wry>,
             files::files_reveal::<tauri::Wry>,
             worker::recordings_list,
+            worker::recordings_count,
             worker::unsaved_list,
             worker::unsaved_resolve::<tauri::Wry>,
             worker::recording_copy_latest::<tauri::Wry>,

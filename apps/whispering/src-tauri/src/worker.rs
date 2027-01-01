@@ -229,6 +229,11 @@ const NO_AUDIO: &str = "This recording has no audio to transcribe.";
 /// The answer to a delete of a recording that is not there.
 const GONE: &str = "This recording is not in the list now: it was deleted.";
 
+// A capture is private until Stop. Unsaved results replace their stale disk rows.
+fn hidden(id: &str, active: &BTreeMap<String, Active>, unsaved: &[Unsaved]) -> bool {
+    matches!(active.get(id), Some(Active::Capturing)) || unsaved.iter().any(|item| item.id == id)
+}
+
 impl Folder {
     /// The folders in `data`, the app's data directory.
     pub fn new(data: &Path, tell: Tell) -> Self {
@@ -570,9 +575,8 @@ impl Folder {
             .collect()
     }
 
-    /// Saved rows and unsaved text from one revision. Captures are private
-    /// until Stop. Jobs keep their previous text visible but cannot play.
-    fn history(&self) -> History {
+    /// Retry a read if capture, processing or recovery changed ownership during I/O.
+    fn snapshot<T>(&self, read: impl Fn(&BTreeMap<String, Active>, Vec<Unsaved>) -> T) -> T {
         use std::sync::atomic::Ordering;
         loop {
             // Never block a completed dictation on reading History.
@@ -580,23 +584,36 @@ impl Folder {
             // Completion registers pending text before releasing the active ID.
             // Read ownership first so we cannot miss both during that handoff.
             let active = self.active.lock().unwrap().clone();
-            let unsaved = self.unsaved();
-            let rows = self.scan(&active, &unsaved);
+            let result = read(&active, self.unsaved());
             if revision == self.revision.load(Ordering::Acquire) {
-                return match rows {
-                    Ok(rows) => History {
-                        rows,
-                        unsaved,
-                        error: None,
-                    },
-                    Err(error) => History {
-                        rows: vec![],
-                        unsaved,
-                        error: Some(error),
-                    },
-                };
+                return result;
             }
         }
+    }
+
+    /// Count the same IDs as History, including audio-only rows and retries.
+    fn count(&self) -> Result<usize, String> {
+        self.snapshot(|active, unsaved| {
+            Ok(recordings::ids(&self.recordings)?
+                .iter()
+                .filter(|id| !hidden(id, active, &unsaved))
+                .count())
+        })
+    }
+
+    fn history(&self) -> History {
+        self.snapshot(|active, unsaved| match self.scan(active, &unsaved) {
+            Ok(rows) => History {
+                rows,
+                unsaved,
+                error: None,
+            },
+            Err(error) => History {
+                rows: vec![],
+                unsaved,
+                error: Some(error),
+            },
+        })
     }
 
     #[cfg(test)]
@@ -610,10 +627,7 @@ impl Folder {
         active: &BTreeMap<String, Active>,
         unsaved: &[Unsaved],
     ) -> Result<Vec<Listed>, String> {
-        let mut rows = recordings::list(&self.recordings, |id| {
-            matches!(active.get(id), Some(Active::Capturing))
-                || unsaved.iter().any(|item| item.id == id)
-        })?;
+        let mut rows = recordings::list(&self.recordings, |id| hidden(id, active, unsaved))?;
         for row in &mut rows {
             if let Some(Active::Processing(step)) = active.get(&row.id) {
                 row.audio = false;
@@ -1272,6 +1286,13 @@ pub async fn recordings_list(worker: State<'_, Worker>) -> Result<History, Strin
     on_folder(&worker, |folder| Ok(folder.history())).await
 }
 
+/// Storage needs a count, not the contents of every transcript.
+#[tauri::command]
+#[specta::specta]
+pub async fn recordings_count(worker: State<'_, Worker>) -> Result<usize, String> {
+    on_folder(&worker, Folder::count).await
+}
+
 /// Copy the newest recording's text, or say why there is none to copy.
 #[tauri::command]
 #[specta::specta]
@@ -1867,6 +1888,7 @@ pub(crate) mod tests {
         assert!(world.worker.again(ANCIENT, Ok(pasting())).is_err());
         assert_eq!(world.folder.delete(&[ANCIENT.into()]), [BUSY]);
         assert_eq!(world.folder.delete_older(1, 10 * DAY), Ok(0));
+        assert_eq!(world.folder.count(), Ok(0));
         assert!(world.folder.list().unwrap().is_empty());
         world.run();
         assert!(world.hands.steps().is_empty());
@@ -2209,6 +2231,7 @@ pub(crate) mod tests {
 
         world.run();
         assert_eq!(world.folder.latest_text(), Ok(SAID.into()));
+        assert_eq!(world.folder.count(), Ok(1));
         let listed = world.folder.list().unwrap();
         assert_eq!(
             (listed[0].note.clone(), listed[0].text.as_str()),
@@ -2539,6 +2562,7 @@ pub(crate) mod tests {
         assert!(snapshot.error.is_none());
         assert_eq!(snapshot.rows.len(), 1);
         assert_eq!(snapshot.rows[0].id, "b");
+        assert_eq!(world.folder.count(), Ok(1));
         assert_eq!(snapshot.unsaved[0].text, SAID);
     }
 

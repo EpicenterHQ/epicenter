@@ -48,6 +48,8 @@ export const commands = {
 	 *  transcribing.
 	 */
 	recordingsList: (options?: InvokeOptions) => typedError<History_Serialize, string>(__TAURI_INVOKE("recordings_list", undefined, options)),
+	/**  Storage needs a count, not the contents of every transcript. */
+	recordingsCount: (options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("recordings_count", undefined, options)),
 	/**  Recovery is independent of disk enumeration and never sent over the event bus. */
 	unsavedList: (options?: InvokeOptions) => typedError<Unsaved_Serialize[], string>(__TAURI_INVOKE("unsaved_list", undefined, options)),
 	unsavedResolve: (id: string, discard: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("unsaved_resolve", { id, discard }, options)),
