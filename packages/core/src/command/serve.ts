@@ -2,8 +2,8 @@
  * `epicenter serve`: process lifecycle for one running home.
  *
  * ```txt
- * GET  /actions/                every app, action, description and input schema
- * POST /actions/<app>/<action>  run one action; the body is JSON or multipart
+ * GET  /actions/                namespaces, actions, input schemas and UI paths
+ * POST /actions/<namespace>/<action>  run one action; the body is JSON or multipart
  * GET  <mount>/<file>           a mounted UI build
  * *    <custom>                 optional `fetch` escape hatch in epicenter.ts
  * ```

@@ -1,7 +1,7 @@
 /**
  * What serve loads when it starts, once: the home's `epicenter.ts`. The
  * whole program loads or none of it does: a module that throws, or
- * anything serve refuses (`programOf`), leaves serve with no apps and
+ * anything serve refuses (`programOf`), leaves serve with no actions and
  * that one problem. To run changed code, restart serve: `epicenter serve
  * restart` has serve load it in a throwaway process first (`restart.ts`).
  */
@@ -23,7 +23,7 @@ import { messageOf } from 'wellcrafted/error';
 import { Err, tryAsync, trySync } from 'wellcrafted/result';
 
 import type { Action } from '../action.js';
-import type { App, FetchHandler } from '../epicenter.js';
+import type { FetchHandler } from '../epicenter.js';
 import { isPlainObject } from '../json.js';
 import { isName, NAME_RULE } from '../name.js';
 import { isMount } from '../paths.js';
@@ -78,20 +78,18 @@ export type RegisteredAction = Pick<Action, 'description' | 'input'> & {
 /** Each address binds one callable and its validated schema for this program's lifetime. */
 export type Program = {
 	originHostname?: string;
-	apps: Record<
-		string,
-		Omit<App, 'actions'> & { actions: Record<string, RegisteredAction> }
-	>;
-	ui?: Readonly<Record<string, { index: string }>>;
+	actions: Record<string, Record<string, RegisteredAction>>;
+	ui: Readonly<Record<string, { index: string }>>;
 	schedules?: readonly Schedule[];
 	fetch?: FetchHandler;
-	/** Why `epicenter.ts` did not load; then there are no apps. */
+	/** Why `epicenter.ts` did not load; then there are no actions. */
 	problem?: string;
 };
 
-/** A program that did not load: no apps, and why. */
+/** A program that did not load: no actions, and why. */
 const refused = (problem: string): Program => ({
-	apps: {},
+	actions: {},
+	ui: {},
 	problem,
 });
 
@@ -181,12 +179,12 @@ function checkedPage(name: string, ui: unknown, home: string) {
 /**
  * The program in what `epicenter.ts` default-exported, with each action's
  * input schema compiled, or what serve refuses in it, one sentence each: no
- * registrations, an app or action name that is not a name, an app that is
- * not `{ description, actions }`, an action that is not a function, an
+ * action map, an invalid namespace or action name, a namespace that is
+ * not a map, an action that is not a function, an
  * input schema TypeBox cannot compile, such as a raw `pattern` that is not
  * a regular expression, or a `ui` that is not an imported `index.html` or
  * whose folder is the home `home` or holds its records. An MCP tool is
- * `<app>_<action>`, so a name with `_` would be read wrongly.
+ * `<namespace>_<action>`, so a name with `_` would be read wrongly.
  */
 export function programOf(exported: unknown, home: string): Program {
 	// User-defined getters can fail while reading any part of a declaration.
@@ -216,13 +214,13 @@ function parseOriginHostname(value: unknown): string | undefined {
 
 function register(exported: unknown, home: string): Program {
 	const {
-		registrations: apps,
+		actions: groups,
 		ui = {},
 		origin,
 		schedules: declared,
 		fetch: customFetch,
 	} = isPlainObject(exported) ? exported : {};
-	if (!isPlainObject(apps))
+	if (!isPlainObject(groups))
 		return refused(
 			'epicenter.ts must default-export defineEpicenter({ actions, ui })',
 		);
@@ -253,24 +251,22 @@ function register(exported: unknown, home: string): Program {
 		if (typeof checked === 'string') problems.push(checked);
 		else mounts[path] = checked;
 	}
-	const registered: Program['apps'] = Object.create(null);
-	for (const [name, app] of Object.entries(apps)) {
+	const registered: Program['actions'] = Object.create(null);
+	for (const [name, actions] of Object.entries(groups)) {
 		if (name === 'serve' || name === 'build')
 			problems.push(`The command reserves the name ${name}`);
 		else if (name === 'then')
-			problems.push('The browser reserves the app name then');
+			problems.push('The browser reserves the namespace name then');
 		else if (!isName(name))
 			problems.push(
-				`The app name ${JSON.stringify(name)} must be ${NAME_RULE}`,
+				`The namespace name ${JSON.stringify(name)} must be ${NAME_RULE}`,
 			);
-		const actions = isPlainObject(app) ? app.actions : undefined;
 		if (!isPlainObject(actions)) {
 			problems.push(`actions.${name} must be a registered action group`);
 			continue;
 		}
-		const { description } = app as App;
 		const entries: Record<string, RegisteredAction> = Object.create(null);
-		registered[name] = Object.freeze({ description, actions: entries });
+		registered[name] = entries;
 		for (const [action, run] of Object.entries(actions)) {
 			if (action === 'then')
 				problems.push(
@@ -312,7 +308,7 @@ function register(exported: unknown, home: string): Program {
 	}
 	if (problems.length) return refused(problems.join('\n'));
 	const program: Program = {
-		apps: Object.freeze(registered),
+		actions: Object.freeze(registered),
 		ui: Object.freeze(mounts),
 		...(originHostname === undefined ? {} : { originHostname }),
 		...(customFetch === undefined

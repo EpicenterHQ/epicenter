@@ -1,7 +1,7 @@
 /**
  * The HTTP contract between serve and its callers, a UI and the command
  * alike: the listing, the header that names a home, and one action call.
- * A call is `POST /actions/<app>/<action>` with JSON or multipart input, answered
+ * A call is `POST /actions/<namespace>/<action>` with JSON or multipart input, answered
  * by JSON lines, `{"update": value}` for each update, then
  * `{"answer": {data, error}}`. A call serve refused before it began is a 200
  * with one line, its `NotStarted` answer.
@@ -36,17 +36,11 @@ export const HOME_HEADER = 'x-epicenter-home';
 
 /** An action as the listing shows it. */
 export type ActionListing = {
-	name: string;
 	description: string;
 	input: ObjectSchema;
 };
 
-/** An app as the listing shows it. */
-export type AppListing = {
-	name: string;
-	description: string;
-	actions: ActionListing[];
-};
+
 
 /** A schedule and its next occurrence. */
 export type ScheduleListing = {
@@ -63,11 +57,10 @@ export type Listing = {
 	version: string;
 	/** When this serve started, as ISO-8601. A restart makes it later. */
 	startedAt: string;
-	apps: AppListing[];
-	/** UI mount paths, independent of action groups. */
+	actions: Record<string, Record<string, ActionListing>>;
 	ui: string[];
 	schedules?: ScheduleListing[];
-	/** Why `epicenter.ts` did not load, when it did not; then there are no apps. */
+	/** Why `epicenter.ts` did not load, when it did not; then there are no actions. */
 	problem?: string;
 };
 
@@ -80,8 +73,8 @@ export type Restart =
 	{ restarting: true } | { restarting: false; problem: string };
 
 /** Where an action is called, from serve's root. */
-export const actionPath = (app: string, action: string) =>
-	`/actions/${encodeURIComponent(app)}/${encodeURIComponent(action)}`;
+export const actionPath = (namespace: string, action: string) =>
+	`/actions/${encodeURIComponent(namespace)}/${encodeURIComponent(action)}`;
 
 /** What a refusal status says, where serve's reason is known. */
 const REFUSED: Record<number, string> = {

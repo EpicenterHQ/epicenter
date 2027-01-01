@@ -226,18 +226,20 @@ export async function checkProgram(
  * `epicenter serve check`: say whether the home's program loads, and exit 0
  * or 2. It takes no lock, binds no port and prepares no `.epicenter/`, so it
  * runs beside a serve and disturbs nothing, as long as building the program
- * starts no work (the README's rule for apps). A program that breaks the
+ * starts no work (the README’s rule for modules). A program that breaks the
  * rule and starts a process has it killed here, before the check exits and
- * the process is orphaned. The exit is forced, since an app may leave a
+ * the process is orphaned. The exit is forced, since a module may leave a
  * timer running.
  */
 export async function checkHome(home: Home): Promise<never> {
 	process.chdir(home.folder);
-	const { apps, problem } = await loadProgram(home);
-	const count = Object.keys(apps).length;
+	const { actions, ui, problem } = await loadProgram(home);
+	const count = Object.keys(actions).length;
 	const code = printAnswer(
 		problem === undefined
-			? Ok(`epicenter.ts loads: ${count} ${count === 1 ? 'app' : 'apps'}`)
+			? Ok(
+					`epicenter.ts loads: ${count} ${count === 1 ? 'namespace' : 'namespaces'}, ${Object.keys(ui).length} UI ${Object.keys(ui).length === 1 ? 'page' : 'pages'}`,
+				)
 			: ActionError.NotStarted({ message: problem }),
 	);
 	return exitAlone(code);
@@ -246,7 +248,7 @@ export async function checkHome(home: Home): Promise<never> {
 /**
  * Kill whatever this process started, let stdout and stderr drain, and exit
  * with `code`. A command that imports the program ends this way, since an
- * app may leave a timer running or a process behind.
+ * module may leave a timer running or a process behind.
  */
 export async function exitAlone(code: number): Promise<never> {
 	await killDescendants();

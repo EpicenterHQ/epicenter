@@ -32,7 +32,7 @@ const library = resolve(import.meta.dir, '..', '..');
  */
 const EPICENTER_TS = `import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { defineAction, defineEpicenter, Ok, type Update } from '@epicenter/core';
+import { defineAction, defineEpicenter, Ok, type ActionContext } from '@epicenter/core';
 
 if (existsSync(join(import.meta.dir, 'hang')))
 	await new Promise(() => setInterval(() => {}, 1000));
@@ -60,7 +60,7 @@ const spawn = defineAction({
 const wait = defineAction({
 	description: 'Send one update, then never answer',
 	input: {},
-	async run(_input, update: Update<string>) {
+	async run(_input, { update }: ActionContext<string>) {
 		update('waiting');
 		await new Promise(() => {});
 		return Ok(null);
@@ -68,7 +68,7 @@ const wait = defineAction({
 });
 
 export default defineEpicenter({
-	actions: { probe: { description: 'Shows the serve process', actions: { about, spawn, wait } } },
+	actions: { probe: { about, spawn, wait } },
 });
 `;
 
@@ -234,14 +234,16 @@ test('a restart keeps the pid and loads the changed program; a broken program is
 	// One that loads: the same process, started later, running the new code.
 	await writeFile(
 		join(home, 'epicenter.ts'),
-		EPICENTER_TS.replace('Shows the serve process', 'Changed'),
+		EPICENTER_TS.replace('What this serve process is', 'Changed'),
 	);
 	const restarted = await epicenter('serve', 'restart');
 	expect(restarted.stderr).toBe('');
 	expect(restarted.code).toBe(0);
-	expect(restarted.stdout).toMatch(/^serve restarted: epicenter \S+, 1 app\n$/);
+	expect(restarted.stdout).toMatch(
+		/^serve restarted: epicenter \S+, 1 namespace, 0 UI pages\n$/,
+	);
 	const second = await listing();
-	expect(second?.apps[0]?.description).toBe('Changed');
+	expect(second?.actions.probe?.about?.description).toBe('Changed');
 	expect(Date.parse(second?.startedAt ?? '')).toBeGreaterThan(
 		Date.parse(first.startedAt),
 	);
@@ -318,7 +320,7 @@ test('the route answers while the program is still loading', async () => {
 	await rm(join(home, 'hang'));
 	const restarted = await epicenter('serve', 'restart');
 	expect(restarted.code, restarted.stderr).toBe(0);
-	expect(restarted.stdout).toContain('1 app');
+	expect(restarted.stdout).toContain('1 namespace, 0 UI pages');
 });
 
 test('a serve whose program failed to load restarts into the fixed one', async () => {
@@ -333,7 +335,7 @@ test('a serve whose program failed to load restarts into the fixed one', async (
 	await writeFile(join(home, 'epicenter.ts'), EPICENTER_TS);
 	const restarted = await epicenter('serve', 'restart');
 	expect(restarted.code, restarted.stderr).toBe(0);
-	expect((await listing())?.apps.map((app) => app.name)).toEqual(['probe']);
+	expect(Object.keys((await listing())?.actions ?? {})).toEqual(['probe']);
 });
 
 test('a second request during a restart is told one is under way', async () => {
@@ -385,7 +387,7 @@ test('serve check runs beside a serve and disturbs nothing, and alone it prepare
 	// Alone: no lock to take and no .epicenter/ made.
 	const alone = await epicenter('serve', 'check');
 	expect(alone).toEqual({
-		stdout: 'epicenter.ts loads: 1 app\n',
+		stdout: 'epicenter.ts loads: 1 namespace, 0 UI pages\n',
 		stderr: '',
 		code: 0,
 	});
@@ -442,7 +444,7 @@ test('schedules and an explicit port survive validation and restart on a plain p
 	const { home, epicenter, listing, start } = await makeHome(`
 		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
 		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({ ready: true }) });
-		export default defineEpicenter({ actions: { probe: { description: 'Probe', actions: { status } } },
+		export default defineEpicenter({ actions: { probe: { status } },
 			schedules: { check: { cron: '0 8 * * *', action: 'probe.status', input: {} } }
 		});
 	`);
@@ -477,7 +479,7 @@ test('old settings cannot disable declared jobs', async () => {
 	const { home, start, listing, epicenter } = await makeHome(`
 		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
 		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({}) });
-		export default defineEpicenter({ actions: { probe: { description: 'Probe', actions: { status } } },
+		export default defineEpicenter({ actions: { probe: { status } },
 			schedules: { check: { cron: '0 8 * * *', action: 'probe.status', input: {} } }
 		});
 	`);
@@ -495,7 +497,7 @@ test('plain projects run declared schedules and reject invalid calls', async () 
 	const { home, epicenter, listing, start } = await makeHome(`
 		import { defineAction, defineEpicenter, Ok } from '@epicenter/core';
 		const status = defineAction({ description: 'Status', input: {}, run: () => Ok({}) });
-		export default defineEpicenter({ actions: { probe: { description: 'Probe', actions: { status } } },
+		export default defineEpicenter({ actions: { probe: { status } },
 			schedules: { check: { cron: '0 8 * * *', action: 'probe.status', input: {} } }
 		});
 	`);

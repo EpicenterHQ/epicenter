@@ -1,5 +1,5 @@
 /**
- * Answer one call in serve: find `action` of `app` in the program, check
+ * Answer one call in serve: find `action` of `namespace` in the program, check
  * `input` against its schema, run it, and answer what it did. The route, MCP
  * and every caller through them share this one call, so a UI, an agent and
  * the command get the same input check and answer shape.
@@ -9,7 +9,7 @@
  * an error named `NotStarted`, `Threw` or `Unreachable`. Only Epicenter says
  * whether a call began. Every call ends in one answer.
  *
- * When a call ends, serve logs one record with the app, the action, how
+ * When a call ends, serve logs one record with the namespace, the action, how
  * long it took, and the error whole if it failed. It never holds the input
  * or the result, which can hold personal data, so an error carries neither.
  */
@@ -43,12 +43,12 @@ const runLog = createLogger('epicenter/run', stderrJsonLines);
 export async function callAction(
 	program: Program,
 	call:
-		| { app: string; action: string; input: unknown }
+		| { namespace: string; action: string; input: unknown }
 		| { target: RegisteredAction; input: unknown },
 	options: CallOptions<unknown> = {},
 ): Promise<Answer> {
-	const [app, action] =
-		'target' in call ? call.target.key : [call.app, call.action];
+	const [namespace, action] =
+		'target' in call ? call.target.key : [call.namespace, call.action];
 	let { input } = call;
 	const started = performance.now();
 	const { data: returned, error: threw } = await tryAsync({
@@ -58,7 +58,7 @@ export async function callAction(
 	const answer = threw === null ? returned : Err(threw);
 	// The logger catches a sink that throws, so the record cannot change the answer.
 	runLog.info('action call ended', {
-		app,
+		namespace,
 		action,
 		durationMs: Math.round(performance.now() - started),
 		error: answer.error,
@@ -72,18 +72,18 @@ export async function callAction(
 			});
 		// Only HTTP still has a name to resolve. Both registration tables have null prototypes.
 		const target =
-			'target' in call ? call.target : program.apps[app]?.actions[action];
+			'target' in call ? call.target : program.actions[namespace]?.[action];
 		if (!target) {
-			const found = program.apps[app];
+			const found = program.actions[namespace];
 			if (!found)
 				return ActionError.NotStarted({
-					message: `There is no app "${app}"`,
+					message: `There is no action namespace "${namespace}"`,
 					next: 'epicenter',
 				});
-			const names = Object.keys(found.actions);
+			const names = Object.keys(found);
 			return ActionError.NotStarted({
-				message: `${app} has no action ${JSON.stringify(action)}; ${names.length ? `its actions: ${names.join(', ')}` : 'it has none'}`,
-				next: `epicenter ${app}`,
+				message: `${namespace} has no action ${JSON.stringify(action)}; ${names.length ? `its actions: ${names.join(', ')}` : 'it has none'}`,
+				next: `epicenter ${namespace}`,
 			});
 		}
 		const { run, input: schema } = target;
@@ -103,7 +103,7 @@ export async function callAction(
 		if (inputError !== null)
 			return ActionError.NotStarted({
 				message: inputError,
-				next: `epicenter ${app}`,
+				next: `epicenter ${namespace}`,
 			});
 		return returnedAnswer(action, await run(prepared, options));
 	}

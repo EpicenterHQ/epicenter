@@ -13,8 +13,8 @@
  * await flights.daily({}, { onUpdate: (update) => show(update) }); // a plain call
  * ```
  *
- * The home is imported as a type, so the page's bundle carries no app code.
- * Each call posts its input to `/actions/<app>/<action>` and resolves to a
+ * The home is imported as a type, so the page's bundle carries no server code.
+ * Each call posts its input to `/actions/<namespace>/<action>` and resolves to a
  * Result: what the action returned, the action's own error,
  * or one of the platform's: `NotStarted` (it never began), `Threw` (it began
  * and threw) or `Unreachable` (the outcome is unknown). A call never throws:
@@ -22,7 +22,7 @@
  * nothing was sent. An error does not say what persisted; a page rereads
  * its records to learn that.
  *
- * The client already knows each app's and action's name, since it posts to
+ * The client already knows each namespace and action name, since it posts to
  * them, so a cache key is built from those names as the action defines them,
  * and a page never lists its actions again to get one. Whether an action is
  * observed or run is the page's choice, made where it uses it. Each action
@@ -30,8 +30,8 @@
  * `mutation`: `Ok` resolves with its data and `Err` reaches TanStack's error
  * channel with the action's typed error.
  *
- * The client is a Proxy, and neither it nor an app on it answers `then`, so
- * `await connect()` is the client itself and never a call. An app or action
+ * The client is a Proxy, and neither it nor a namespace on it answers `then`, so
+ * `await connect()` is the client itself and never a call. A namespace or action
  * named `then` cannot be reached this way.
  */
 import { messageOf } from 'wellcrafted/error';
@@ -52,6 +52,7 @@ import {
 } from './answer.js';
 import { actionBody } from './blob.js';
 
+export type { Listing, ActionListing } from './call.js';
 export type { ActionUpdate } from './action.js';
 export { mutation, query } from './browser-query.js';
 
@@ -64,7 +65,7 @@ export { localDay, localTime, timeId } from './time.js';
 
 /** What action `A` takes from a caller. */
 export type ActionInput<A> = A extends (input: infer In) => unknown
-	? In
+	? NonNullable<In>
 	: never;
 
 type ReturnedBy<A> = A extends (input: never) => infer Out
@@ -87,20 +88,20 @@ type Answer<A> = Promise<Result<ActionOutput<A>, Failure<A>>>;
 export type ActionCall<A> = (...args: CallArgs<A>) => Answer<A>;
 
 /** An action at its address. Every call accepts a signal. Only actions that report progress accept a listener. */
-export type ClientAction<A, App extends string, Name extends string> = {
-	readonly key: readonly [App, Name];
+export type ClientAction<A, Namespace extends string, Name extends string> = {
+	readonly key: readonly [Namespace, Name];
 	(...args: CallArgs<A>): Answer<A>;
 };
 
-/** The apps of the home `H`, by name. */
-export type AppsOf<H> = H extends Epicenter<infer TApps> ? TApps : never;
+/** Only published action namespaces, independent of UI mounts. */
+export type ActionsOf<H> = H extends Epicenter<infer TGroups> ? TGroups : never;
 
-/** The client for the home `H`: each app, then each of its actions, by the name it defines. */
+/** The client for the home `H`: each namespace, then each of its actions, by the name it defines. */
 export type Client<H> = {
-	readonly [TApp in keyof AppsOf<H>]: {
-		readonly [TName in keyof AppsOf<H>[TApp]['actions']]: ClientAction<
-			AppsOf<H>[TApp]['actions'][TName],
-			TApp & string,
+	readonly [TGroup in keyof ActionsOf<H>]: {
+		readonly [TName in keyof ActionsOf<H>[TGroup]]: ClientAction<
+			ActionsOf<H>[TGroup][TName],
+			TGroup & string,
 			TName & string
 		>;
 	};
@@ -120,7 +121,7 @@ export const fileUrl = (path: string) =>
 /**
  * A client for the home whose `epicenter.ts` default export is `H`. `url` is
  * where serve answers, this origin's `/` by default: an action is
- * `POST <url>actions/<app>/<action>`.
+ * `POST <url>actions/<namespace>/<action>`.
  */
 export function connect<H extends Epicenter>({
 	url = '/',
@@ -128,7 +129,7 @@ export function connect<H extends Epicenter>({
 	url?: string;
 } = {}): Client<H> {
 	const base = url.replace(/\/$/, '');
-	return lazyKeys((app) =>
+	return lazyKeys((namespace) =>
 		lazyKeys((action) => {
 			const call = async (input?: unknown, options?: CallOptions<unknown>) => {
 				const { data: body, error } = trySync({
@@ -139,12 +140,12 @@ export function connect<H extends Epicenter>({
 						}),
 				});
 				if (error !== null) return Err(error);
-				return postAction(`${base}${actionPath(app, action)}`, body, {
+				return postAction(`${base}${actionPath(namespace, action)}`, body, {
 					onUpdate: options?.onUpdate,
 					signal: options?.signal,
 				});
 			};
-			const key = Object.freeze([app, action] as const);
+			const key = Object.freeze([namespace, action] as const);
 			return Object.freeze(Object.assign(call, { key }));
 		}),
 	) as unknown as Client<H>;

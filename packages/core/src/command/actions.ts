@@ -1,6 +1,6 @@
 /**
  * `/actions/`: the listing (`GET /actions/`) and streaming action calls
- * (`POST /actions/<app>/<action>`).
+ * (`POST /actions/<namespace>/<action>`).
  *
  * A call's answer is JSON lines: `{"update": value}` for each update the
  * action sends, then `{"answer": {data, error}}`. A call refused before it
@@ -92,25 +92,27 @@ function streamCall(
 	return new Response(body, { headers: JSON_LINES });
 }
 
-/** Every app and action serve offers, as `GET /actions/` answers it. */
+/** Every namespace and action serve offers, as `GET /actions/` answers it. */
 export function listingOf(
-	{ apps, ui, problem }: Program,
+	{ actions, ui, problem }: Program,
 	startedAt: string,
 ): Listing {
 	return {
 		version: packageJson.version,
 		startedAt,
 		...(problem === undefined ? {} : { problem }),
-		ui: Object.keys(ui ?? {}),
-		apps: Object.entries(apps).map(([name, app]) => ({
-			name,
-			description: app.description,
-			actions: Object.entries(app.actions).map(([action, run]) => ({
-				name: action,
-				description: run.description,
-				input: run.input,
-			})),
-		})),
+		ui: Object.keys(ui),
+		actions: Object.fromEntries(
+			Object.entries(actions).map(([name, group]) => [
+				name,
+				Object.fromEntries(
+					Object.entries(group).map(([action, { description, input }]) => [
+						action,
+						{ description, input },
+					]),
+				),
+			]),
+		),
 	};
 }
 
@@ -136,13 +138,13 @@ export function serveActions({
 		}
 		if (request.method !== 'POST') return methodNotAllowed('POST');
 		// A name cannot contain a percent escape. Only file paths are decoded.
-		const [app, action, extra] = pathname
+		const [namespace, action, extra] = pathname
 			.slice('/actions/'.length)
 			.split('/', 3);
-		if (extra !== undefined || !isName(app) || !isName(action))
+		if (extra !== undefined || !isName(namespace) || !isName(action))
 			return streamCall(async () =>
 				ActionError.NotStarted({
-					message: `${pathname} is not an action's address: /actions/<app>/<action>`,
+					message: `${pathname} is not an action's address: /actions/<namespace>/<action>`,
 					next: 'epicenter',
 				}),
 			);
@@ -150,7 +152,7 @@ export function serveActions({
 			(onUpdate, signal) =>
 				callAction(
 					program,
-					{ app, action, input: request },
+					{ namespace, action, input: request },
 					{ onUpdate, signal },
 				),
 			request,

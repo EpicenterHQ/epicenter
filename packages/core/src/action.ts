@@ -12,11 +12,11 @@
  * });
  * ```
  *
- * `run` may take a second argument, `update`, and call it to say where it is
- * while it runs. Annotate it, and every caller's `onUpdate` has that type:
+ * The second argument carries `update` and `signal`. Annotate the context
+ * to infer every caller's `onUpdate` type:
  *
  * ```ts
- * async run({ account }, update: Update<{ copied: number }>) {
+ * async run({ account }, { update }: ActionContext<{ copied: number }>) {
  *   for (const copied of await copy(account)) update({ copied });
  *   return Ok(null);
  * }
@@ -26,13 +26,13 @@
  * loses nothing. An action is also an async function, so a test awaits it
  * directly; a direct call skips the input check serve makes.
  *
- * `run`'s third argument, `signal`, aborts when the caller is gone: the UI
+ * `signal` aborts when the caller is gone: the UI
  * closed, the command was stopped, or the connection dropped. An action that
  * ignores it runs to the end, so leaving never stops one by itself. One that
  * only reports, such as a stream of changes, returns when it aborts:
  *
  * ```ts
- * async run(_input, update: Update<string>, signal) {
+ * async run(_input, { update, signal }: ActionContext<string>) {
  *   const stop = onChange((change) => update(change));
  *   await new Promise((gone) => signal.addEventListener('abort', gone, { once: true }));
  *   stop();
@@ -51,7 +51,7 @@ import { type ObjectSchema, objectSchema } from './field.js';
 export type InputArgs<I> =
 	Record<string, never> extends I ? [input?: I] : [input: I];
 
-/** An action's input as an app writes it: a record of fields. */
+/** An action's input as the author writes it: a record of fields. */
 export type Input = Record<string, TSchema>;
 
 /**
@@ -63,6 +63,12 @@ export type Input = Record<string, TSchema>;
  */
 export type Update<U> = (value: U) => void;
 
+/** Per invocation. Report progress with update; signal follows the caller. */
+export type ActionContext<U = never> = {
+	readonly update: Update<U>;
+	readonly signal: AbortSignal;
+};
+
 /** How a caller listens for updates and signals that it has left. */
 export type CallOptions<U> = {
 	onUpdate?: [U] extends [never] ? never : Update<U>;
@@ -72,25 +78,6 @@ export type CallOptions<U> = {
 type ActionOptions = {
 	/** A repeatable lookup that cannot change data or deliver anything. */
 	readonly readOnly?: true;
-	readonly console?: ConsoleOptions;
-};
-
-type ConsoleOptions = {
-	/** Pause on the captured inputs before running this action in the console. */
-	confirm?: {
-		/** Final button text, such as 'Publish' or 'Discard reply'. */
-		label: string;
-		/** Explain consequences that the inputs alone cannot show. */
-		warning?: string;
-		/** Use the destructive button style. */
-		danger?: true;
-	};
-	/** Short name for a person choosing an action. */
-	title?: string;
-	/** A distinction to show before opening the form, such as the audio provider. */
-	detail?: string;
-	/** Only a full app.action search or a direct link should surface this protocol. */
-	addressOnly?: true;
 };
 
 /**
@@ -100,7 +87,9 @@ type ConsoleOptions = {
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a bare Action is any action, whatever it takes and reports.
 export type Action<In = any, Out = unknown, U = any> = ActionOptions & {
-	(input: In, options?: CallOptions<U>): Promise<Awaited<Out>>;
+	(
+		...args: [...InputArgs<In>, options?: CallOptions<U>]
+	): Promise<Awaited<Out>>;
 	readonly description: string;
 	/**
 	 * Every field as one JSON Schema object: `required` lists the keys a
@@ -148,11 +137,13 @@ type ErrorName<Out> =
 		: never;
 
 /** The value of `input`, as a caller gives it and `run` receives it. */
-type InputOf<I extends Input, T = Static<TObject<I>>> = {
-	-readonly [K in keyof T]: T[K];
-};
+type InputOf<I extends Input, T = Static<TObject<I>>> = keyof I extends never
+	? Record<string, never>
+	: {
+			-readonly [K in keyof T]: T[K];
+		};
 
-/** An action as an app writes it. */
+/** An action as the author writes it. */
 type ActionDef<
 	I extends Input,
 	Out extends RunResult | Promise<RunResult>,
@@ -160,13 +151,13 @@ type ActionDef<
 > = ActionOptions & {
 	/** What the action does, in a sentence a person or an agent reads before calling it. */
 	readonly description: string;
-	/** Each key the action takes, as a field: `{ word: field.text() }`, `{}` for none. */
-	readonly input: I;
+	/** Each key the action takes, as a field: `{ word: field.text() }`, omit for none. */
+	readonly input?: I;
 	/**
 	 * Return `Ok(data)` or `Err(error)`; `data` must survive JSON. `signal`
 	 * aborts when the caller is gone; an action may ignore it.
 	 */
-	run(input: InputOf<I>, update: Update<U>, signal: AbortSignal): Out;
+	run(input: InputOf<I>, context: ActionContext<U>): Out;
 };
 
 /**
@@ -176,14 +167,14 @@ type ActionDef<
  * `run` writes its own default.
  */
 export function defineAction<
-	const I extends Input,
 	Out extends RunResult | Promise<RunResult>,
+	const I extends Input = Record<never, never>,
 	U extends Returned = never,
 >(
 	def: ActionDef<I, Out, U>,
 ): string extends ErrorName<Out>
 	? // When an error name is any string, every name a UI sees would be
-		// `string`. The app listing this gets the sentence in its type error,
+		// `string`. The author gets the sentence in its type error,
 		// written inline so TypeScript prints it rather than an alias.
 		{
 			readonly 'Each error name must be fixed text: make the error with defineErrors, or write its name `as const`': never;
@@ -192,29 +183,19 @@ export function defineAction<
 export function defineAction(
 	def: ActionDef<Input, RunResult | Promise<RunResult>, Returned>,
 ): unknown {
-	const { description, run, readOnly, console: presentation } = def;
+	const { description, run, readOnly } = def;
 	if (readOnly !== undefined && readOnly !== true)
 		throw new TypeError('readOnly must be true or omitted');
-	const confirm = presentation?.confirm;
-	if (confirm && !confirm.label.trim())
-		throw new TypeError('A console confirmation needs a button label');
-	const action = async (given: unknown, options?: CallOptions<unknown>) =>
-		run(
-			given as never,
-			(value) => {
+	const action = async (given: unknown = {}, options?: CallOptions<unknown>) =>
+		run(given as never, {
+			update: (value) => {
 				options?.onUpdate?.(value);
 			},
-			options?.signal ?? new AbortController().signal,
-		);
+			signal: options?.signal ?? new AbortController().signal,
+		});
 	return Object.assign(action, {
 		...(readOnly && { readOnly }),
-		...(presentation && {
-			console: Object.freeze({
-				...presentation,
-				...(confirm && { confirm: Object.freeze({ ...confirm }) }),
-			}),
-		}),
 		description,
-		input: objectSchema(def.input),
+		input: objectSchema(def.input ?? {}),
 	});
 }

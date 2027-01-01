@@ -1,6 +1,6 @@
 # @epicenter/core
 
-The runtime a home's `epicenter.ts` imports to define its records, apps,
+The runtime a home's `epicenter.ts` imports to define its records, screens,
 actions and schedules; the browser client UIs call those actions through;
 and the `epicenter` command that serves them over HTTP, CLI and MCP.
 Runs on Bun.
@@ -22,37 +22,29 @@ one, without loading application code.
   package.json     Bun dependencies, scripts and exports
   epicenter.ts     the program serve imports once
   data/            Markdown records, exports and attachments
-  actions/         action groups imported by epicenter.ts
+  actions/         action modules imported by epicenter.ts
   ui/              browser pages mounted by URL
   .epicenter/      this computer's working state, private (0700) and Git-ignored
 ```
 
 ```ts
 // epicenter.ts
-import { defineData, defineEpicenter, field } from '@epicenter/core';
+import { defineEpicenter } from '@epicenter/core';
 import { staticFiles } from '@epicenter/core/files';
 import { mcpHandler } from '@epicenter/core/mcp';
-import { writing } from './actions/writing';
+import * as writing from './actions/writing';
 import launcherUi from './ui/launcher/index.html';
 
-export const data = defineData(import.meta.dir, {
-  notes: {
-    description: 'writing note',
-    fields: { kind: field.select(['thought', 'quote', 'link']) },
-  },
-});
-
-const group = writing(data);
 const files = staticFiles(import.meta.dir, {
   prefix: '/files/',
   allowDotfiles: ['.agents'],
   list: true,
 });
-const mcp = mcpHandler({ writing: { add: group.actions.add } });
+const mcp = mcpHandler({ writing: { add: writing.add } });
 
 export default defineEpicenter({
   origin: 'https://studio.example.com:4747',
-  actions: { writing: group },
+  actions: { writing },
   ui: { '/': launcherUi },
   schedules: {
     'nightly-check': { cron: '0 4 * * *', action: 'writing.check' },
@@ -65,6 +57,42 @@ export default defineEpicenter({
   },
 });
 ```
+
+### Publish an action
+
+A namespace is a map of actions. The import above publishes every runtime
+export from `actions/writing.ts`. To expose just one, use
+`actions: { writing: { add: writing.add } }`. A screen at any mounted URL
+can call it as `client.writing.add`. No screen is required.
+
+```ts
+// actions/writing.ts
+import { defineAction, field, Ok } from '@epicenter/core';
+import { saveNote, checkNotes } from '../lib/notes';
+
+export const add = defineAction({
+  description: 'Save a note',
+  input: { body: field.text() },
+  run: ({ body }, { signal }) => saveNote(body, signal),
+});
+
+export const check = defineAction({
+  readOnly: true,
+  description: 'Report unreadable notes',
+  run: async () => Ok(await checkNotes()),
+});
+```
+
+Omit `input` when there are no fields. For progress, type the second argument
+as `{ update, signal }: ActionContext<Progress>` from `@epicenter/core`.
+Callers still use `{ onUpdate, signal }`.
+
+**Migrating from 0.17:** remove namespace descriptions and unwrap each
+`{ description, actions }` to its action map. Replace `run(input, update, signal)`
+with `run(input, { update, signal })`. The definition and discovery response
+both use `actions.writing.add`: discovery returns `{ description, input }`
+instead of a function. Update consumers of `listing.apps` and the CLI together
+with Serve. POST paths and screen URLs do not change.
 
 ### Local state
 
@@ -81,18 +109,18 @@ Rebuild the UIs with `epicenter build` before serving.
 `.epicenter/` belongs to this computer: built UIs live in
 `.epicenter/build/<key>/` and in-progress writes in `.epicenter/tmp/`.
 Serve creates `.epicenter/` as mode `0700` with its own `.gitignore` before
-any app runs. Apps that keep live SQLite stores or outboxes there own
+any module runs. Modules that keep live SQLite stores or outboxes there own
 their own paths; deleting `.epicenter/` removes them.
 
 ## The command and serve
 
 ```txt
-epicenter                            every app and schedule in this home
-epicenter <app>                      what an app can do
-epicenter <app> <action> [<input>]   run an action with an optional JSON object
+epicenter                            namespaces, screens and schedules in this home
+epicenter <namespace>                      list actions in a namespace
+epicenter <namespace> <action> [<input>]   run an action with an optional JSON object
   [--stdin <field>]                  read a string field from stdin (up to 16 MiB)
   [--file <field> <path>]            attach a file, or - for stdin
-epicenter serve                      run all apps and schedules on 127.0.0.1:4747
+epicenter serve                      serve screens, actions and schedules on 127.0.0.1:4747
 epicenter serve restart              check the program, then replace serve in place
 epicenter serve check                validate the program without starting jobs
 epicenter build [<path>]             build every UI or one mount, e.g. epicenter build /pi
@@ -140,8 +168,8 @@ such as Tailscale (`tailscale serve --bg 4747`), never publicly.
 
 | Route | What it answers |
 | --- | --- |
-| `GET /actions/` | action groups, `ui` (mount paths), action, input schema, schedules and `startedAt` |
-| `POST /actions/<app>/<action>` | NDJSON: `{"update": ...}` per update, then `{"answer": {data, error}}` |
+| `GET /actions/` | `actions[namespace][name]` (description and input schema), `ui` (mount paths), schedules and `startedAt` |
+| `POST /actions/<namespace>/<action>` | NDJSON: `{"update": ...}` per update, then `{"answer": {data, error}}` |
 | `GET <mount>/<file>` | the mounted page from `.epicenter/build/<key>/` |
 | `*` (optional `fetch`) | standard 1-arg Web Fetch handler in `defineEpicenter({ fetch })` for redirects, `staticFiles()` from `@epicenter/core/files`, `mcpHandler()` from `@epicenter/core/mcp`, or any Fetch router |
 
@@ -186,9 +214,8 @@ Only the rules a future contributor might undo because the code alone does
 not say why they exist:
 
 - **One program per home (`epicenter.ts`).** Records belong to the home,
-  not to an app, so multiple apps can share a collection and data outlives
-  any app. Refused: auto-discovering apps from `apps/` or storing records
-  inside app folders.
+  not to a screen or namespace. Several modules can share one collection.
+  Removing a screen or changing an action address doesn't move its records.
 - **Strong invariants built in + 1-arg `fetch` escape hatch.**
   `defineEpicenter` owns `origin`, `actions`, `ui`, and `schedules`.
   Redirects, sandboxed file serving (`@epicenter/core/files`), and MCP

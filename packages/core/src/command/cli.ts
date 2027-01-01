@@ -7,7 +7,7 @@
  * `epicenter serve restart` asks that process to check its code and replace
  * itself, and `epicenter serve check` imports the program once, to say
  * whether it loads, and starts nothing. `epicenter build` imports it too,
- * to build each app's UI page with Vite.
+ * to build each screen with Vite.
  */
 
 import { basename } from 'node:path';
@@ -24,8 +24,8 @@ import {
 } from '../answer.js';
 import { actionBody } from '../blob.js';
 import {
+	type ActionListing,
 	actionPath,
-	type AppListing,
 	fetchFailed,
 	fetchServe,
 	HOME_HEADER,
@@ -44,15 +44,15 @@ import { cloudCommand, hosted } from './cloud.js';
 import { findHome, type Home } from './home.js';
 import { printAnswer, writeErr } from './output.js';
 
-const HELP = `epicenter                          every app in this home
-epicenter <app>                    what an app can do
-epicenter <app> <action> [<input>] run an action; the input is one JSON object
+const HELP = `epicenter                          action namespaces in this home
+epicenter <namespace>              list actions in one namespace
+epicenter <namespace> <action> [<input>] run an action; the input is one JSON object
   [--stdin <field>]                read nonblank UTF-8 text into one string field
   [--file <field> <path>]          repeat for a file list, or - for stdin once
-epicenter serve                    run all apps and declared schedules on loopback
+epicenter serve                    serve actions, UI and schedules on loopback
 epicenter serve restart            ask the running serve to check its code and restart
 epicenter serve check              validate the program without running jobs
-epicenter build [<path>]            build all UIs or one mount (e.g. /pi)
+epicenter build [<path>]            build all screens or one mount (e.g. /pi)
 epicenter login --owner             read all synchronized app data for one hour
 epicenter --account <id> --owner [--json] [apps | collections <app> | records <app> <collection> [cursor] | record <app> <collection> <key> | document <app> <name>]
 epicenter logout --account <id> --owner
@@ -63,10 +63,10 @@ epicenter logout --account <id> --origin <origin>
 epicenter --version
 
 For listings and actions from any folder, put --url <https://host[:port]>
-before the app. Use a trusted origin. HTTP is allowed only on loopback.
+before the namespace. Use a trusted origin. HTTP is allowed only on loopback.
 Otherwise run inside a project with epicenter.ts. The local port defaults to 4747.
 Put --port <number> before the command to override it, including on clients.
-Serve reads no .env. Only serve, serve check and build import your apps.
+Serve reads no .env. Only serve, serve check and build import epicenter.ts.
 epicenter serve restart: serve restarts only if the changed code loads.
 After changing a UI, run epicenter build <path>; serve shows the new build
 without a restart. Building needs vite in the home's package.json, and
@@ -115,7 +115,8 @@ async function fetchListing({ url, headers }: Target) {
 	// Not JSON is the same as JSON that is no listing.
 	const listing = (await response.json().catch(() => undefined)) as
 		Listing | undefined;
-	if (Array.isArray(listing?.apps)) return Ok(listing);
+	if (isPlainObject(listing?.actions) && Array.isArray(listing?.ui))
+		return Ok(listing);
 	return ActionError.Unreachable({ message: 'serve sent an invalid listing' });
 }
 
@@ -164,37 +165,45 @@ function homeText(listing: Listing, label: string, command: string) {
 		'',
 	];
 	if (listing.problem) return [...lines, listing.problem].join('\n');
-	if (listing.ui?.length) lines.push('UI: ' + listing.ui.join('  '), '');
-	if (!listing.apps.length)
-		return [...lines, 'No action groups registered.'].join('\n');
+	if (listing.ui.length) lines.push('UI: ' + listing.ui.join('  '), '');
+	if (!Object.keys(listing.actions).length)
+		return [
+			...lines,
+			'No actions yet: epicenter.ts passes none to defineEpicenter.',
+		].join('\n');
 	return [
 		...lines,
-		...table(listing.apps.map((app) => [app.name, app.description])),
+		...table(
+			Object.entries(listing.actions).map(([name, actions]) => {
+				const names = Object.keys(actions);
+				return [
+					name,
+					names.slice(0, 5).join(', ') + (names.length > 5 ? ` (+${names.length - 5})` : ''),
+				];
+			}),
+		),
 		'',
-		`Run: ${command} <app>`,
+		`Run: ${command} <namespace>`,
 		...(listing.schedules?.length
 			? ['', 'Scheduled actions', ...listing.schedules.map(scheduleText)]
 			: []),
 	].join('\n');
 }
 
-/** What `epicenter <app>` prints: each action, and the keys its input takes. */
-function appText({ name, description, actions }: AppListing, command: string) {
-	const keys = ({
-		properties,
-		required,
-	}: AppListing['actions'][number]['input']) =>
+/** What `epicenter <namespace>` prints: each action, and the keys its input takes. */
+function namespaceText(name: string, actions: Record<string, ActionListing>, command: string) {
+	const keys = ({ properties, required }: ActionListing['input']) =>
 		Object.keys(properties)
 			.map((key) => (required.includes(key) ? key : `${key}?`))
 			.join(', ');
 	return [
-		`${name}: ${description}`,
+		`${name}:`,
 		'',
 		...table(
-			actions.map((action) => {
+			Object.entries(actions).map(([key, action]) => {
 				const input = keys(action.input);
 				return [
-					action.name,
+					key,
 					input ? `${action.description} (${input})` : action.description,
 				];
 			}),
@@ -259,11 +268,14 @@ export async function restartServe(
 				response.json().catch(() => undefined) as Promise<Listing | undefined>,
 			(cause: unknown) => (isRefusedConnection(cause) ? 'refused' : undefined),
 		);
-		const listed = typeof listing === 'object' && Array.isArray(listing.apps);
+		const listed =
+			typeof listing === 'object' &&
+			isPlainObject(listing.actions) &&
+			Array.isArray(listing.ui);
 		seen = listing === 'refused' ? 'refused' : listed ? 'unchanged' : 'silent';
 		if (listed && Date.parse(listing.startedAt) > asked) {
-			const count = listing.apps.length;
-			const text = `serve restarted: epicenter ${listing.version}, ${count} ${count === 1 ? 'app' : 'apps'}`;
+			const count = Object.keys(listing.actions).length;
+			const text = `serve restarted: epicenter ${listing.version}, ${count} ${count === 1 ? 'namespace' : 'namespaces'}, ${listing.ui.length} UI ${listing.ui.length === 1 ? 'page' : 'pages'}`;
 			return Ok(listing.problem ? `${text}\n${listing.problem}` : text);
 		}
 		await Bun.sleep(Math.min(100, Math.max(0, deadline - Date.now())));
@@ -299,16 +311,15 @@ async function readStdin(key: string, limit: number) {
 // Check all arguments and file sizes before consuming the one possible pipe.
 async function withInputs(
 	target: Target,
-	app: string,
+	namespace: string,
 	action: string,
 	values: Record<string, unknown>,
 	args: string[],
 ) {
 	const { data: listing, error } = await fetchListing(target);
 	if (error !== null) return Err(error);
-	const schema = listing.apps
-		.find((item) => item.name === app)
-		?.actions.find((item) => item.name === action)?.input;
+	const group = Object.hasOwn(listing.actions, namespace) ? listing.actions[namespace] : undefined;
+	const schema = group && Object.hasOwn(group, action) ? group[action]?.input : undefined;
 	const inputs = new Map<
 		string,
 		{ field: Upload; files: File[]; remaining: number }
@@ -324,14 +335,14 @@ async function withInputs(
 		if (flag === '--stdin') {
 			if (pipe) return usage('Use stdin for only one field');
 			if (!isPlainObject(field) || field.type !== 'string')
-				return usage(`${app} ${action} does not accept text for ${key}`);
+				return usage(`${namespace} ${action} does not accept text for ${key}`);
 			pipe = { key };
 			continue;
 		}
 		const path = args[i++];
 		if (!path) return usage('Expected --file <field> <path>');
 		if (!isUploadField(field))
-			return usage(`${app} ${action} does not accept a file for ${key}`);
+			return usage(`${namespace} ${action} does not accept a file for ${key}`);
 		const group = inputs.get(key) ?? {
 			field,
 			files: [] as File[],
@@ -394,12 +405,12 @@ async function runCommand(words: string[], remote?: string): Promise<Answer> {
 			return usage('--port needs a whole number from 1 to 65535');
 		words = words.slice(2);
 	}
-	const [app, action, input, ...extra] = words;
-	if (app === 'serve' || app === 'build') {
-		if (remote) return usage(`${app} requires a local home. Remove --url.`);
+	const [namespace, action, input, ...extra] = words;
+	if (namespace === 'serve' || namespace === 'build') {
+		if (remote) return usage(`${namespace} requires a local home. Remove --url.`);
 		const args = words.slice(1);
 		const [subcommand] = args;
-		if (app === 'serve') {
+		if (namespace === 'serve') {
 			if (
 				args.length > 1 ||
 				(subcommand !== undefined &&
@@ -417,7 +428,7 @@ async function runCommand(words: string[], remote?: string): Promise<Answer> {
 		}
 		const { data: home, error } = findHome(process.cwd(), port);
 		if (error) return Err(error);
-		if (app === 'build') {
+		if (namespace === 'build') {
 			const { buildHome } = await import('./build.js');
 			return buildHome(home, subcommand);
 		}
@@ -436,17 +447,17 @@ async function runCommand(words: string[], remote?: string): Promise<Answer> {
 		.slice(0, optionIndex < 0 ? words.length : optionIndex)
 		.find((word) => word.startsWith('-'));
 	if (flag) return usage(`${flag} is not an option here`);
-	if (app !== undefined && !isName(app))
-		return usage(`${JSON.stringify(app)} is not an app's name`, 'epicenter');
+	if (namespace !== undefined && !isName(namespace))
+		return usage(`${JSON.stringify(namespace)} is not a namespace name`, 'epicenter');
 	if (action !== undefined && !isName(action))
 		return usage(
-			`Name an action of ${app} before its input`,
-			`epicenter ${app}`,
+			`Name an action of ${namespace} before its input`,
+			`epicenter ${namespace}`,
 		);
 	if (extra.length && optionIndex < 0)
 		return usage(
 			'The input is one argument, a JSON object; quote it whole',
-			`epicenter ${app}`,
+			`epicenter ${namespace}`,
 		);
 	let target: Target;
 	if (remote) {
@@ -459,7 +470,7 @@ async function runCommand(words: string[], remote?: string): Promise<Answer> {
 		if (error) return Err(error);
 		target = serveOf(home);
 	}
-	if (app !== undefined && action !== undefined) {
+	if (namespace !== undefined && action !== undefined) {
 		// Serve reads and checks the input, as typed. Each update is one line
 		// of JSON on stderr, as it arrives.
 		let body: string | FormData = input ?? '{}';
@@ -471,7 +482,7 @@ async function runCommand(words: string[], remote?: string): Promise<Answer> {
 				return usage('Expected a JSON object before --stdin or --file');
 			const { data: withFiles, error: inputsError } = await withInputs(
 				target,
-				app,
+				namespace,
 				action,
 				values,
 				words.slice(optionIndex),
@@ -479,7 +490,7 @@ async function runCommand(words: string[], remote?: string): Promise<Answer> {
 			if (inputsError !== null) return Err(inputsError);
 			body = withFiles;
 		}
-		return postAction(`${target.url}${actionPath(app, action)}`, body, {
+		return postAction(`${target.url}${actionPath(namespace, action)}`, body, {
 			headers: target.headers,
 			redirect: 'manual',
 			onUpdate: (update) => writeErr(JSON.stringify(update)),
@@ -488,14 +499,16 @@ async function runCommand(words: string[], remote?: string): Promise<Answer> {
 	const { data: listing, error: unlisted } = await fetchListing(target);
 	if (unlisted) return Err(unlisted);
 	const command = clientCommand(remote);
-	if (app === undefined) return Ok(homeText(listing, target.label, command));
-	const found = listing.apps.find((each) => each.name === app);
+	if (namespace === undefined) return Ok(homeText(listing, target.label, command));
+	const found = Object.hasOwn(listing.actions, namespace)
+		? listing.actions[namespace]
+		: undefined;
 	if (!found)
 		return ActionError.NotStarted({
-			message: `There is no app "${app}"`,
+			message: `There is no action namespace "${namespace}"`,
 			next: 'epicenter',
 		});
-	return Ok(appText(found, command));
+	return Ok(namespaceText(namespace, found, command));
 }
 
 /** Run the command and return its exit code, so the entry point lets stdout drain. */

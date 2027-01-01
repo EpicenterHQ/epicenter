@@ -19,21 +19,18 @@ const program = programOf(
 	defineEpicenter({
 		actions: {
 			words: {
-				description: 'Words',
-				actions: {
-					echo: defineAction({
-						description: 'Echo a word',
-						input: { word: field.text() },
-						run: ({ word }) => Ok(word),
-					}),
-					broke: defineAction({
-						description: 'Throw an error',
-						input: {},
-						run: () => {
-							throw Error('broke');
-						},
-					}),
-				},
+				echo: defineAction({
+					description: 'Echo a word',
+					input: { word: field.text() },
+					run: ({ word }) => Ok(word),
+				}),
+				broke: defineAction({
+					description: 'Throw an error',
+					input: {},
+					run: () => {
+						throw Error('broke');
+					},
+				}),
 			},
 		},
 	}),
@@ -42,16 +39,16 @@ const program = programOf(
 
 test('valid input runs the action and answers with its data', async () => {
 	const answer = await callAction(program, {
-		app: 'words',
+		namespace: 'words',
 		action: 'echo',
 		input: { word: 'hello' },
 	});
 	expect(answer).toStrictEqual({ data: 'hello', error: null });
 });
 
-test('invalid input answers NotStarted and names the app as the next command', async () => {
+test('invalid input answers NotStarted and names the namespace as the next command', async () => {
 	const answer = await callAction(program, {
-		app: 'words',
+		namespace: 'words',
 		action: 'echo',
 		input: {},
 	});
@@ -64,7 +61,7 @@ test('invalid input answers NotStarted and names the app as the next command', a
 
 test('an action that throws answers Threw', async () => {
 	const answer = await callAction(program, {
-		app: 'words',
+		namespace: 'words',
 		action: 'broke',
 		input: {},
 	});

@@ -28,6 +28,7 @@ const library = resolve(import.meta.dir, '..', '..');
 const EPICENTER_TS = `import { defineData, defineEpicenter, field } from '@epicenter/core';
 import { mcpHandler } from '@epicenter/core/mcp';
 import { writing } from './apps/writing';
+import * as tools from './tools';
 
 export const data = defineData(import.meta.dir, {
 	notes: {
@@ -39,17 +40,17 @@ export type Data = typeof data;
 
 const group = writing(data);
 const mcp = mcpHandler({
-	writing: { add: group.actions.add, talk: group.actions.talk },
+	writing: { add: group.add, talk: group.talk },
 });
 
 export default defineEpicenter({
-	actions: { writing: group },
+	actions: { writing: group, tools },
 	fetch: (request) =>
 		new URL(request.url).pathname === '/mcp' ? mcp(request) : undefined,
 });
 `;
 
-const WRITING_TS = `import { defineAction, field, timeId, type Update, Ok } from '@epicenter/core';
+const WRITING_TS = `import { defineAction, field, timeId, type ActionContext, Ok } from '@epicenter/core';
 import { Type } from ${JSON.stringify(import.meta.resolve('typebox'))};
 import type { Data } from '../../epicenter';
 
@@ -60,7 +61,7 @@ export function writing({ notes }: Data) {
 			body: field.text({ pattern: '\\\\S' }),
 			kind: Type.Optional(field.select(['thought', 'quote', 'link'])),
 		},
-		run: async ({ body, kind = 'thought' }, update: Update<string>) => {
+		run: async ({ body, kind = 'thought' }, { update }: ActionContext<string>) => {
 			update('saving');
 			const id = timeId();
 			const saved = await notes.write(id, { base: null, next: { fields: {kind}, body } });
@@ -82,7 +83,7 @@ export function writing({ notes }: Data) {
 		input: { files: field.files({maxItems:2, maxBytes:4}) },
 		async run({files}) {return Ok(await Promise.all(files.map(async f=>[f.name,await f.text(),f.type])));},
 	});
-	return { description: 'Notes for later writing', actions: { add, read, talk, upload } };
+	return { add, read, talk, upload };
 }
 `;
 
@@ -134,6 +135,14 @@ beforeAll(async () => {
 	const port = await freePort();
 	url = `http://127.0.0.1:${port}/`;
 	await writeFile(join(home, 'epicenter.ts'), EPICENTER_TS);
+	await writeFile(
+		join(home, 'tools.ts'),
+		`
+		import { defineAction, Ok } from '@epicenter/core';
+		const check = defineAction({description: 'Check status', run: () => Ok('ready')});
+		export { check as 'check-status' };
+	`,
+	);
 	await mkdir(join(home, 'data', 'notes'), { recursive: true });
 	await mkdir(join(home, 'apps', 'writing'), { recursive: true });
 	await writeFile(join(home, 'apps', 'writing', 'index.ts'), WRITING_TS);
@@ -167,10 +176,16 @@ afterAll(async () => {
 	await rm(home, { recursive: true, force: true });
 });
 
-test('epicenter lists the apps serve loaded', async () => {
+test('serve loads an ESM namespace and CLI calls its named export without input', async () => {
+	const result = await epicenter('tools', 'check-status');
+	expect(result.code).toBe(0);
+	expect(result.stdout).toContain('ready');
+});
+
+test('epicenter lists the namespaces serve loaded', async () => {
 	const { stdout, code } = await epicenter();
 	expect(code).toBe(0);
-	expect(stdout).toContain('writing  Notes for later writing');
+	expect(stdout).toContain('writing  add, read, talk, upload');
 	const app = await epicenter('writing');
 	expect(app.stdout).toContain(
 		'add     Save a thought, quote or link, named by the time (body, kind?)',
@@ -204,7 +219,7 @@ test('--url lists and calls a home from outside its folder, including files and 
 	const listing = await invoke(outside, args);
 	expect(listing.code).toBe(0);
 	expect(listing.stdout).toContain(`Home: ${origin} (epicenter `);
-	expect(listing.stdout).toContain(`Run: epicenter --url ${origin} <app>`);
+	expect(listing.stdout).toContain(`Run: epicenter --url ${origin} <namespace>`);
 	const app = await invoke(outside, [...args, 'writing']);
 	expect(app.stdout).toContain(
 		`Run: epicenter --url ${origin} writing <action>`,

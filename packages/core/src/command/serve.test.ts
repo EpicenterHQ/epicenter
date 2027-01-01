@@ -18,7 +18,7 @@ import type { HTMLBundle } from 'bun';
 import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
 
-import { defineAction, type Update } from '../action.js';
+import { defineAction, type ActionContext } from '../action.js';
 import { postAction } from '../call.js';
 import { defineData } from '../data.js';
 import { defineEpicenter } from '../epicenter.js';
@@ -51,7 +51,7 @@ async function setup() {
 	const add = defineAction({
 		description: 'Save a note',
 		input: { id: field.text(), body: field.text() },
-		async run({ id, body }, update: Update<string>) {
+		async run({ id, body }, { update }: ActionContext<string>) {
 			update('writing');
 			await mkdir(join(folder, 'data/notes'), { recursive: true });
 			const saved = await notes.write(id, {
@@ -121,7 +121,7 @@ async function setup() {
 	const waits = defineAction({
 		description: 'Sends an update, then waits to be released',
 		input: {},
-		async run(_input, update: Update<string>) {
+		async run(_input, { update }: ActionContext<string>) {
 			update('started');
 			await held.promise;
 			return Ok('finished');
@@ -132,7 +132,7 @@ async function setup() {
 	const listens = defineAction({
 		description: 'Sends an update, then waits for its caller to leave',
 		input: {},
-		async run(_input, update: Update<string>, signal) {
+		async run(_input, { update, signal }: ActionContext<string>) {
 			update('listening');
 			await new Promise((gone) =>
 				signal.addEventListener('abort', gone, { once: true }),
@@ -158,25 +158,21 @@ async function setup() {
 			},
 			actions: {
 				writing: {
-					description: 'Notes for later',
-
-					actions: {
-						// A second lookup would silently redirect this permitted tool to a hidden action.
-						get add() {
-							return loaded ? send : add;
-						},
-						fail,
-						fake,
-						tag,
-						big,
-						sly,
-						hostile,
-						bare,
-						unlisted: add,
-						send,
-						waits,
-						listens,
+					// A second lookup would silently redirect this permitted tool to a hidden action.
+					get add() {
+						return loaded ? send : add;
 					},
+					fail,
+					fake,
+					tag,
+					big,
+					sly,
+					hostile,
+					bare,
+					unlisted: add,
+					send,
+					waits,
+					listens,
 				},
 			},
 			fetch: (request) => {
@@ -249,7 +245,7 @@ test('a call serve refuses is one NotStarted line, and nothing runs', async () =
 		['/actions/writing/add', 'not json', 'The input is not one JSON object'],
 		['/actions/writing/add', '{"id":"a","body":"x","x":1}', '"x" is not a key'],
 		['/actions/writing/nope', '{}', 'writing has no action "nope"'],
-		['/actions/nope/add', '{}', 'There is no app "nope"'],
+		['/actions/nope/add', '{}', 'There is no action namespace "nope"'],
 		['/actions/writing/add/more', '{}', "is not an action's address"],
 		['/actions/writing/tag', '{"word":" "}', 'word must match pattern "\\S"'],
 		[
@@ -283,9 +279,9 @@ test('a refused call leaves one record with its whole error, like a run', async 
 		.filter((event) => event.source === 'epicenter/run');
 	expect(records).toHaveLength(1);
 	expect(records[0].data).toMatchObject({
-		app: 'nope',
+		namespace: 'nope',
 		action: 'add',
-		error: { name: 'NotStarted', message: 'There is no app "nope"' },
+		error: { name: 'NotStarted', message: 'There is no action namespace "nope"' },
 	});
 });
 
@@ -319,12 +315,10 @@ test('a throw is Threw, and so is a value that is not a Result or a reserved nam
 	}
 });
 
-test('the listing has every app, action, description and input schema', async () => {
+test('the listing has every namespace, action, description and input schema', async () => {
 	const { request } = await setup();
 	const listing: Json = await (await request('/actions/')).json();
-	expect(listing.apps[0].name).toBe('writing');
-	expect(listing.apps[0].actions[0]).toEqual({
-		name: 'add',
+	expect(listing.actions.writing.add).toEqual({
 		description: 'Save a note',
 		input: {
 			type: 'object',
@@ -445,7 +439,7 @@ test('a home whose program did not load answers that one problem', async () => {
 	const answer = createHandler(
 		{ folder, port: 4747 },
 		{
-			apps: {},
+			actions: {}, ui: {},
 			problem: 'epicenter.ts did not load: boom',
 		},
 	);
@@ -459,7 +453,7 @@ test('a home whose program did not load answers that one problem', async () => {
 	expect(await (await request('/actions/')).json()).toEqual({
 		version: expect.any(String),
 		startedAt: expect.any(String),
-		apps: [],
+		actions: {},
 		ui: [],
 		problem: 'epicenter.ts did not load: boom',
 	});
@@ -612,10 +606,7 @@ test('a build that is a link to the records is refused', async () => {
 		defineEpicenter({
 			ui: { '/a': page(join(folder, 'apps', 'a', 'ui', 'index.html')) },
 			actions: {
-				a: {
-					description: 'A',
-					actions: {},
-				},
+				a: {},
 			},
 		}),
 		folder,
@@ -672,7 +663,7 @@ test('an app with no ui has no UI address', async () => {
 		{ folder, port: 4747 },
 		programOf(
 			defineEpicenter({
-				actions: { quiet: { description: 'No UI', actions: {} } },
+				actions: { quiet: {} },
 			}),
 			folder,
 		),
@@ -706,9 +697,9 @@ async function launcherHome(
 			defineEpicenter({
 				ui: { '/tasks': ui('tasks'), '/chat': ui('chat') },
 				actions: {
-					tasks: { description: 'Things to do', actions: {} },
-					quiet: { description: 'No UI', actions: {} },
-					chat: { description: 'Talk', actions: {} },
+					tasks: {},
+					quiet: {},
+					chat: {},
 				},
 				...(customFetch ? { fetch: customFetch } : {}),
 			}),
@@ -762,7 +753,7 @@ test('root and nested mounts coexist with actions and custom fetch without shari
 	expect(await (await get('/files/test.js')).text()).toBe('custom');
 	expect(await (await get('/agents-other')).text()).toBe('custom');
 	expect(await (await get('/actions/')).json()).toMatchObject({
-		apps: [],
+		actions: {},
 		ui: ['/', '/agents', '/agents/pi'],
 	});
 });
@@ -771,10 +762,10 @@ test('listing exposes mount paths independently of action groups', async () => {
 	const request = await launcherHome({});
 	const listing = (await (await request('/actions/')).json()) as {
 		ui: string[];
-		apps: { name: string }[];
+		actions: Record<string, unknown>;
 	};
 	expect(listing.ui).toEqual(['/tasks', '/chat']);
-	expect(listing.apps.map((group) => group.name)).toEqual([
+	expect(Object.keys(listing.actions)).toEqual([
 		'tasks',
 		'quiet',
 		'chat',
