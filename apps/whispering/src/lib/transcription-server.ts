@@ -8,7 +8,7 @@ import { Ok, trySync } from 'wellcrafted/result';
  * Servers the settings form can fill in. A preset only fills the fields; a
  * preset without a model leaves the model field as it is.
  */
-export const PRESETS: { label: string; baseUrl: string; model?: string }[] = [
+export const PRESETS = [
 	{ label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'whisper-1' },
 	{
 		label: 'Groq',

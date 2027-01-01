@@ -10,6 +10,7 @@
 import {
 	commands,
 	type DownloadProgress,
+	type ModelInfo,
 } from '@epicenter/transcription/bindings';
 import { Channel } from '@tauri-apps/api/core';
 import { defineErrors, messageOf } from 'wellcrafted/error';
@@ -35,16 +36,12 @@ const act = (command: () => Promise<{ error: unknown }>) =>
 		catch: failed,
 	});
 
+export function modelSize(model: ModelInfo) {
+	return `${Math.round((model.sizeBytes ?? 0) / 1_000_000)} MB`;
+}
+
 export const local = {
-	models: () =>
-		tryAsync({
-			try: async () =>
-				(await commands.listModels()).map((model) => ({
-					...model,
-					sizeBytes: model.sizeBytes ?? 0,
-				})),
-			catch: failed,
-		}),
+	models: () => tryAsync({ try: () => commands.listModels(), catch: failed }),
 
 	download(id: string, onProgress: (share: number) => void) {
 		const progress = new Channel<DownloadProgress>(

@@ -11,7 +11,7 @@
 
 	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
 	import { saveSettings, toastOnError } from '#lib/feedback.ts';
-	import { local } from '#lib/local.ts';
+	import { local, modelSize } from '#lib/local.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
@@ -29,8 +29,6 @@
 				Number(a.id === DEFAULT_SETTINGS['transcription.local.model']),
 		),
 	);
-
-	const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
 
 	async function download(id: string) {
 		const { error: downloadError } = await modelDownloads.start(id);
@@ -74,9 +72,7 @@
 					{/if}
 				</p>
 				<p class="text-muted-foreground text-sm">
-					{model.description}{model.streaming ? ' · Live transcription' : ''} · {megabytes(
-						model.sizeBytes,
-					)}
+					{model.description}{model.streaming ? ' · Live transcription' : ''} · {modelSize(model)}
 				</p>
 				{#if share !== undefined}
 					<Progress
@@ -96,7 +92,7 @@
 					<Button
 						variant="outline"
 						command={{
-							label: `Download · ${megabytes(model.sizeBytes)}`,
+							label: `Download · ${modelSize(model)}`,
 							run: () => download(model.id),
 						}}
 					/>

@@ -21,6 +21,7 @@
 	import { commands } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { saveSettings, toastOnError } from '#lib/feedback.ts';
+	import { modelSize } from '#lib/local.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
@@ -39,7 +40,7 @@
 	const models = createQuery(() => query(app.models.list));
 	const chosen = $derived(settings.data?.['transcription.local.model']);
 	const missing = $derived(needs.data?.some((n) => n.need === 'model'));
-	const model = $derived(missing && models.data?.find((m) => m.id === chosen));
+	const model = $derived(missing ? models.data?.find((m) => m.id === chosen) : undefined);
 	const denied = $derived(
 		dictation.needs().some((n) => n.need === 'microphone'),
 	);
@@ -255,7 +256,7 @@
 					>
 				{:else if step === 'welcome'}
 					<FirstRun
-						model={model || undefined}
+						{model}
 						onstart={() => {
 							void download();
 							go(needsMic ? 'mic' : 'record');
@@ -528,9 +529,7 @@
 						<Button
 							variant="outline"
 							command={{
-								label: `${downloadError ? 'Try again' : 'Download model'} · ${Math.round(
-									model.sizeBytes / 1_000_000,
-								)} MB`,
+								label: `${downloadError ? 'Try again' : 'Download model'} · ${modelSize(model)}`,
 								run: download,
 							}}
 						/>

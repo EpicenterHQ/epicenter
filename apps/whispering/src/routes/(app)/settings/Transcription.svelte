@@ -14,10 +14,6 @@
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 
-	const LANGUAGE_OPTIONS = LANGUAGES.map((known) => ({
-		value: known.code,
-		label: known.name,
-	}));
 	const settings = createQuery(() => query(app.settings.read));
 	const models = createQuery(() => query(app.models.list));
 	const chosen = $derived(
@@ -96,7 +92,7 @@
 			<SimpleSelect
 				id="language"
 				label="I dictate in"
-				options={LANGUAGE_OPTIONS}
+				options={LANGUAGES}
 				class="w-44"
 				bind:value={() => language, (code) => void saveSettings(
 					{ 'transcription.language': code },
