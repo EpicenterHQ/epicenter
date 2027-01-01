@@ -14,7 +14,11 @@
 
 	import { toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
-	import { originOf, PRESETS } from '#lib/transcription-server.ts';
+	import {
+		FONADALABS_URL,
+		originOf,
+		PRESETS,
+	} from '#lib/transcription-server.ts';
 
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
@@ -31,28 +35,38 @@
 	let triedToSave = $state(false);
 
 	const origin = $derived(originOf(baseUrl));
+	const isFonadaLabs = $derived(
+		baseUrl.trim().replace(/\/+$/, '') === FONADALABS_URL,
+	);
 	const urlError = $derived(
 		triedToSave && !origin
 			? 'Use HTTPS for remote servers. HTTP works only on localhost, 127.0.0.1 or [::1].'
 			: undefined,
 	);
 	const modelError = $derived(
-		triedToSave && !model.trim()
+		triedToSave && !isFonadaLabs && !model.trim()
 			? 'Enter the model the server should use.'
 			: undefined,
 	);
-
 	/** Whether a key is kept for `origin`'s server; asked again when the origin changes. */
 	const keySaved = createQuery(() => ({
 		...query(app.keys.has, origin ?? ''),
 		enabled: !!origin,
 	}));
+	const keyError = $derived(
+		triedToSave && isFonadaLabs && !key.trim() && !keySaved.data
+			? 'Enter a FonadaLabs API key.'
+			: undefined,
+	);
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		triedToSave = true;
-		if (urlError || modelError) return;
-		const server = { baseUrl: baseUrl.trim(), model: model.trim() };
+		if (urlError || modelError || keyError) return;
+		const server = {
+			baseUrl: baseUrl.trim(),
+			model: isFonadaLabs ? 'kapture_v3_1' : model.trim(),
+		};
 		saving = true;
 		if (key.trim()) {
 			const { error: keyError } = await runMutation(
@@ -75,6 +89,22 @@
 				'transcription.provider': 'server',
 				'transcription.server.baseUrl': server.baseUrl,
 				'transcription.server.model': server.model,
+				...(isFonadaLabs &&
+				![
+					'en',
+					'hi',
+					'ta',
+					'te',
+					'bn',
+					'gu',
+					'kn',
+					'ml',
+					'mr',
+					'or',
+					'pa',
+				].includes(settings.data?.['transcription.language'] ?? '')
+					? { 'transcription.language': 'en' }
+					: {}),
 			},
 		);
 		saving = false;
@@ -99,7 +129,9 @@
 	<SettingsSection
 		title="Server"
 		level={3}
-		description="Any server with an OpenAI-compatible transcription endpoint. Each recording is sent to it when you stop."
+		description={isFonadaLabs
+			? 'FonadaLabs Kapture receives each completed recording through its native API.'
+			: 'Any server with an OpenAI-compatible transcription endpoint. Each recording is sent to it when you stop.'}
 	>
 		<SettingsRow label="Fill in for">
 			{#each PRESETS as preset (preset.label)}
@@ -152,6 +184,7 @@
 				placeholder="whisper-1"
 				autocomplete="off"
 				spellcheck="false"
+				disabled={isFonadaLabs}
 				bind:value={model}
 			/>
 			{#if modelError}
@@ -160,9 +193,9 @@
 				>
 			{/if}
 		</Field.Field>
-		<SettingsRow label="API key" for="api-key">
+		<SettingsRow label="API key" for="api-key" error={keyError}>
 			{#snippet description()}
-				Kept in the macOS Keychain for this server.
+				Kept in this device's credential store for this server.
 				{#if keySaved.data}
 					<Button
 						variant="link"
@@ -173,6 +206,7 @@
 			<Input
 				id="api-key"
 				type="password"
+				aria-invalid={!!keyError}
 				class="w-72 max-w-full"
 				autocomplete="off"
 				placeholder={keySaved.data

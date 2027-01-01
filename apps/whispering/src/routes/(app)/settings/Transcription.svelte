@@ -7,6 +7,7 @@
 	import { toastOnError } from '#lib/feedback.ts';
 	import { LANGUAGES } from '#lib/languages.ts';
 	import { app, queryClient } from '#lib/queries.ts';
+	import { FONADALABS_URL } from '#lib/transcription-server.ts';
 
 	import LocalModels from './LocalModels.svelte';
 	import ServerForm from './ServerForm.svelte';
@@ -17,6 +18,19 @@
 		value: known.code,
 		label: known.name,
 	}));
+	const FONADALABS_LANGUAGES = [
+		{ value: 'en', label: 'English' },
+		{ value: 'hi', label: 'Hindi' },
+		{ value: 'ta', label: 'Tamil' },
+		{ value: 'te', label: 'Telugu' },
+		{ value: 'bn', label: 'Bengali' },
+		{ value: 'gu', label: 'Gujarati' },
+		{ value: 'kn', label: 'Kannada' },
+		{ value: 'ml', label: 'Malayalam' },
+		{ value: 'mr', label: 'Marathi' },
+		{ value: 'or', label: 'Odia' },
+		{ value: 'pa', label: 'Punjabi' },
+	];
 	const settings = createQuery(() => query(app.settings.read));
 	const models = createQuery(() => query(app.models.list));
 	const chosen = $derived(
@@ -26,6 +40,11 @@
 	);
 	const provider = $derived(
 		settings.data?.['transcription.provider'] ?? 'local',
+	);
+	const isFonadaLabs = $derived(
+		provider === 'server' &&
+			settings.data?.['transcription.server.baseUrl']?.replace(/\/+$/, '') ===
+				FONADALABS_URL,
 	);
 
 	const language = $derived(settings.data?.['transcription.language'] ?? '');
@@ -105,15 +124,24 @@
 	<SettingsSection title="Language" level={3}>
 		<SettingsRow
 			label="I dictate in"
-			description="Choose a language for short recordings, or let the model detect it if you switch languages."
+			description={isFonadaLabs
+				? 'Choose the language spoken in the recording.'
+				: 'Choose a language for short recordings, or let the model detect it if you switch languages.'}
 			for="language"
 		>
 			<SimpleSelect
 				id="language"
 				label="I dictate in"
-				options={LANGUAGE_OPTIONS}
+				options={isFonadaLabs ? FONADALABS_LANGUAGES : LANGUAGE_OPTIONS}
 				class="w-44"
-				bind:value={() => language, (code) => void chooseLanguage(code)}
+				bind:value={
+					() =>
+						isFonadaLabs &&
+						!FONADALABS_LANGUAGES.some((option) => option.value === language)
+							? 'en'
+							: language,
+					(code) => void chooseLanguage(code)
+				}
 			/>
 		</SettingsRow>
 	</SettingsSection>

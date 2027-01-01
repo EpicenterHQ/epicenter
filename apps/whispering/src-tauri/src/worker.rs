@@ -1079,6 +1079,11 @@ impl<R: Runtime> Hands for Desktop<R> {
                 )
                 .await
                 .map_err(Unheard::from),
+                Transcriber::Fonadalabs => {
+                    crate::fonadalabs::transcribe(app, audio, language)
+                        .await
+                        .map_err(Unheard::from)
+                }
             }
         }
     }

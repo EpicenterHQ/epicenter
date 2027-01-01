@@ -792,7 +792,7 @@ export type TextFile =
 "cleanup.md";
 
 /**  What transcribes a recording: a model on this computer, or a server. */
-export type Transcriber = { kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string };
+export type Transcriber = { kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string } | { kind: "fonadalabs" };
 
 /**  Completed text available in this process until saved or discarded. */
 export type Unsaved = Unsaved_Serialize | Unsaved_Deserialize;
