@@ -169,6 +169,34 @@ test("the home's vite.config.ts supplies the plugins", async () => {
 	expect(await read('tasks/index.html')).toContain('<title>Marked Tasks');
 });
 
+test('screen projects own their working directory, base and staged output', async () => {
+	const config = `import { basename, dirname } from 'node:path';
+const screen = basename(dirname(process.cwd()));
+export default {
+	base: '/' + screen + '/',
+	plugins: [{ name: 'output', configResolved(config) {
+		if (config.build.outDir !== process.env.EPICENTER_SCREEN_OUTPUT) throw Error('wrong output');
+	} }],
+};`;
+	const { build, folder, read, reports } = await setup({
+		'vite.config.ts': `throw Error('screen builds must not load the home config')`,
+		'apps/tasks/ui/vite.config.mts': config,
+		'apps/chat/ui/vite.config.js': config,
+	});
+	expect((await build()).error).toBeNull();
+	const before = await read('tasks/index.html');
+	expect(before).toContain('/tasks/assets/');
+	expect(await read('chat/index.html')).toContain('/chat/assets/');
+	await writeFile(join(folder, 'apps/tasks/ui/main.js'), 'broken(');
+	reports.length = 0;
+	expect((await build()).error).toMatchObject({ mounts: ['/tasks'] });
+	expect(Object.fromEntries(reports)).toMatchObject({
+		'/chat': 'built',
+		'/tasks': expect.stringContaining('main.js'),
+	});
+	expect(await read('tasks/index.html')).toBe(before);
+});
+
 test('a home without vite does not start, and says so', async () => {
 	const { build, folder } = await setup({}, { vite: false });
 	expect((await build()).error).toMatchObject({
