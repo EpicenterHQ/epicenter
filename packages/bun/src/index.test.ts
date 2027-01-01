@@ -9,7 +9,6 @@ import {
 	type DocumentReference,
 	sync as engineSync,
 } from '@epicenter/core/document';
-import { Err, Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 
 import {
@@ -19,7 +18,6 @@ import {
 	markdown,
 	pull,
 	read,
-	sqlite,
 	stringify,
 	sync,
 } from './index.js';
@@ -81,62 +79,6 @@ test('one editor per file, exchange both ways, pull without sending and reopen a
 	expect((await sync(reopened, b)).error).toBeNull();
 	expect(other.get('one')).toBeUndefined();
 });
-test('default SQLite files reopen from the explicit legacy directory', () => {
-	using home = temporary();
-	const cwd = process.cwd();
-	process.chdir(home.dir);
-	try {
-		const db = expectOk(sqlite('example'));
-		try {
-			expectOk(db.exec('CREATE TABLE items(id INTEGER PRIMARY KEY)'));
-		} finally {
-			expectOk(db.close());
-		}
-	} finally {
-		process.chdir(cwd);
-	}
-	using db = new Database(join(home.dir, '.epicenter/sqlite/example.sqlite'), {
-		readonly: true,
-	});
-	expect(db.query('SELECT * FROM items').all()).toEqual([]);
-});
-
-test('SQL failures roll back the full transaction and leave the connection usable', () => {
-	using home = temporary();
-	const options = { directory: join(home.dir, 'custom') };
-	expect(sqlite('../outside', options).error?.name).toBe('SqliteFailed');
-	const { data: db, error } = sqlite('example', options);
-	if (error) throw Error(error.message);
-	try {
-		expectOk(db.exec('CREATE TABLE items(id INTEGER PRIMARY KEY)'));
-		const result = db.transaction((tx) => {
-			tx.run('INSERT INTO items VALUES (1)');
-			tx.run('INSERT INTO items VALUES (1)');
-		});
-		expect(result.error?.name).toBe('SqliteFailed');
-		expect(expectOk(db.all('SELECT * FROM items'))).toEqual([]);
-		const denied = Err({ name: 'Rejected', key: 'one' });
-		expect(
-			db.transaction((tx) => {
-				tx.run('INSERT INTO items VALUES (1)');
-				return denied;
-			}),
-		).toBe(denied);
-		expect(
-			db.transaction((tx) => {
-				tx.run('INSERT INTO items VALUES (1)');
-				return db.run('INSERT INTO items VALUES (1)');
-			}).error?.name,
-		).toBe('SqliteFailed');
-		expect(expectOk(db.all('SELECT * FROM items'))).toEqual([]);
-		expect(
-			db.transaction((tx) => Ok(tx.run('INSERT INTO items VALUES (1)'))),
-		).toEqual(Ok(1));
-	} finally {
-		expectOk(db.close());
-	}
-});
-
 test('sync without an app handle releases both SQLite writers and keeps a live borrower', async () => {
 	using home = temporary();
 	const source = document('source', undefined, home),

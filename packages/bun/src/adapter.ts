@@ -8,4 +8,3 @@ export function adoptLegacyDocumentName(
 ): void {
 	adopt(path, expected);
 }
-export { bunLocal, bunSqlite, openDatabase } from './sql.js';

@@ -47,16 +47,13 @@ types `Space` and `Model`. If serving the standalone ES module by URL
 instead, import `dist/epicenter.js` as a namespace and use its
 `cloud.connect` alongside its document functions.
 
-This generation uses fresh IndexedDB databases named `epicenter:documents:<name>`
-and worker SQLite directories named `epicenter-sqlite-<name>`. It never imports
-or deletes prior layouts.
+Documents use IndexedDB databases named `epicenter:documents:<name>`. Removing the SQL API does not move or delete existing OPFS files.
 
 | When the app needs… | Open | Value |
 | --- | --- | --- |
 | Collaborative rows | `await browser.document(name).open()` | Named collections of fields and text |
 | Binary attachments | `browser.blobs(name)` | Native Blob values in IndexedDB |
 | Independent online records | `space.records(name, fields)` | Typed Markdown |
-| Many local rows, indexes or SQL | `await sqlite(name)` in the [existing worker entry](#query-a-local-sqlite-file) | SQL rows |
 
 ## Collections
 
@@ -506,52 +503,6 @@ No revision, record handle or automatic merge is involved.
 Serialize autosaves per key. On `Unconfirmed`, retain the proposal and read
 the key again. Replaying an old create could restore a deleted file.
 
-## Query a local SQLite file
+## Migrating local SQL data
 
-In your dedicated module worker, import the worker entry. The page entry
-above stays small. A browser profile and site origin own the files. No
-Epicenter sign-in or OAuth approval is required. Use HTTPS or localhost.
-
-```js
-import { sqlite, removeSqlite } from '@epicenter/browser/worker'
-
-const dbResult = await sqlite('index')
-if (dbResult.error) throw Error(dbResult.error.message)
-const db = dbResult.data
-try {
-  const rows = db.transaction(tx => {
-    tx.exec('CREATE TABLE IF NOT EXISTS search(id TEXT PRIMARY KEY, title TEXT)')
-    tx.run('INSERT OR REPLACE INTO search VALUES (?, ?)', ['one', 'Buy milk'])
-    return tx.all('SELECT title FROM search ORDER BY title')
-  })
-  postMessage(rows)
-} finally {
-  const closed = db.close()
-  if (closed.error) console.warn(closed.error.message)
-}
-```
-
-Pass a name like `index` without a path or extension. Use 1–63 lowercase
-ASCII letters, digits and hyphens starting with a letter. One worker at a
-time can own a file. Workers need Web Locks and OPFS. Reuse the connection
-while serving requests. Bind every `?` parameter. Only `exec` runs a script.
-Bind integers outside the safe number range as `bigint`. They come back
-as `bigint` too.
-
-Use `@epicenter/browser/worker` from the same package as the page.
-SQL and `db.transaction(tx => ...)` are synchronous. Use the supplied
-driver `tx` inside the callback. A driver exception rolls back the
-transaction and returns `SqliteFailed`. Returning a Wellcrafted `Err`
-also rolls back and preserves the error. Returning `Ok` commits and
-passes the Result through. Check the Result on the page before using
-the rows in `data`.
-
-Each origin shares storage across its pages and signed-in users. Separate
-account data by verified identity. After closing a disposable database,
-check the Result of `await removeSqlite('index')` to confirm its
-contents and journals were cleared.
-The directory and empty slots remain available for reuse. Site storage can
-also be cleared or evicted. SQLite has no automatic synchronization.
-
-Use `browser.document('tasks').open()` for an editable list. Rebuild a SQLite index
-from that list. The two stores can share a name and remain independent.
+Use the database library your app needs directly. For example, import `connect` from `@tursodatabase/database-wasm` on a cross-origin isolated page. This is not an automatic migration. Before upgrading, use the 0.23 worker on the original origin to export data from `epicenter-sqlite-<name>`. Verify the import before retiring the old copy. A new OPFS filename cannot open an old SQLite handle pool.

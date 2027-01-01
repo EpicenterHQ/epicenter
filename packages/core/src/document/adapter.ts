@@ -22,12 +22,4 @@ export { writeText } from './text.js';
 export { errors as cloudErrors, isChange } from './transport.js';
 
 export { ConnectionRequired } from './transport.js';
-export {
-	database,
-	openSql,
-	sql,
-	type Connection,
-	type Sqlite,
-	type Transaction,
-} from './database.js';
 export { claimDestination, type Destination } from './local.js';

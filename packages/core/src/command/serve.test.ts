@@ -517,6 +517,18 @@ test("an app's UI is its built files, and nothing outside them", async () => {
 		await (await request('/apps/writing/fonts/my%20font.woff2')).text(),
 	).toBe('font');
 
+	expect(index.headers.has('cross-origin-opener-policy')).toBe(false);
+	await writeFile(join(dist, 'cross-origin-isolated'), '');
+	await writeFile(join(dist, 'worker.js'), '');
+	for (const asset of ['', 'worker.js']) {
+		const { headers } = await request('/apps/writing/' + asset);
+		expect(headers.get('cross-origin-opener-policy')).toBe('same-origin');
+		expect(headers.get('cross-origin-embedder-policy')).toBe('require-corp');
+		expect(headers.get('content-security-policy')).toContain(
+			"script-src 127.0.0.1:4747/apps/writing/ 'wasm-unsafe-eval'",
+		);
+	}
+
 	const bare = await request('/apps/writing');
 	expect(bare.status).toBe(308);
 	expect(bare.headers.get('location')).toBe('/apps/writing/');

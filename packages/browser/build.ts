@@ -1,7 +1,6 @@
 import { rm } from 'node:fs/promises';
 
 import { $ } from 'bun';
-import { build } from 'vite';
 
 // A removed entry point or renamed chunk must disappear from the next pack.
 await rm(new URL('./dist/', import.meta.url), { recursive: true, force: true });
@@ -27,24 +26,6 @@ if (!standalone.success || standalone.outputs.length !== 1)
 	throw new AggregateError(standalone.logs);
 await Bun.write('dist/epicenter.js', standalone.outputs[0]!);
 
-// Keep SQLite and WASM entirely out of the page entry point.
-const { output } = await build({
-	configFile: false,
-	publicDir: false,
-	logLevel: 'error',
-	build: {
-		write: false,
-		assetsInlineLimit: Number.MAX_SAFE_INTEGER,
-		rolldownOptions: {
-			input: 'src/worker.ts',
-			preserveEntrySignatures: 'strict',
-			output: { format: 'es' },
-		},
-	},
-});
-if (output.length !== 1 || output[0].type !== 'chunk')
-	throw Error('Expected a standalone SQLite worker module');
-await Bun.write('dist/worker.js', output[0].code);
 const notices = [await Bun.file('LICENSE').text()];
 for (const name of [
 	'@y/y',
@@ -52,7 +33,6 @@ for (const name of [
 	'oauth4webapi',
 	'typebox',
 	'wellcrafted',
-	'@sqlite.org/sqlite-wasm',
 ]) {
 	const dir = 'node_modules/' + name;
 	const { version, license } = await Bun.file(dir + '/package.json').json();
@@ -61,9 +41,7 @@ for (const name of [
 			? 'LICENSE.md'
 			: name === 'typebox'
 				? 'license'
-				: name === '@sqlite.org/sqlite-wasm'
-					? 'dist/LICENSE.md'
-					: 'LICENSE';
+				: 'LICENSE';
 	const terms =
 		name === 'wellcrafted'
 			? 'https://github.com/wellcrafted-dev/wellcrafted — MIT (same terms as above)'

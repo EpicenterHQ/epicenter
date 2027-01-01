@@ -21,7 +21,6 @@ function checked<R extends Result<unknown, { message: string }>>(result: R) {
 
 import * as browser from '@epicenter/browser';
 import { connect, type Model, type Space } from '@epicenter/browser/cloud';
-import { type Sqlite, sqlite } from '@epicenter/browser/worker';
 
 export async function attachments(file: File) {
 	const { space } = checked(await connect({ clientId, space: true }));
@@ -267,20 +266,6 @@ export async function phrasebook() {
 	await connect({ clientId, space: true, access: 'intelligence' });
 	// @ts-expect-error Renewal never changes permissions.
 	checked(await library.reconnect({ access: 'intelligence' }));
-}
-
-export async function buildIndex() {
-	const index = checked(await sqlite('tasks'));
-	try {
-		const db: Sqlite = index;
-		db.run('INSERT INTO search VALUES (?)', ['Buy milk']);
-		// @ts-expect-error The query contract cannot close the owner's connection.
-		db.close();
-		// @ts-expect-error The page entry point has no synchronous database.
-		browser.sqlite('tasks');
-	} finally {
-		index.close();
-	}
 }
 
 export async function exchangeOnce() {

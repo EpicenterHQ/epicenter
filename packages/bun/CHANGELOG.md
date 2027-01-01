@@ -1,5 +1,9 @@
 # @epicenter/bun
 
+## 0.14.0 (2027-01-01)
+
+Breaking: remove `sqlite`, SQL types and adapter helpers. Open app databases with `bun:sqlite`. Document storage is unchanged.
+
 ## 0.13.0 (2027-01-01)
 
 Use `document`, `documents`, `markdown` and `sqlite` instead of `local` and `localFor`. Import Cloud from `/cloud` and replace `follow` with `keepSynced`. New replicas persist their logical name. Verify legacy store identity before any exchange; moving a file is not a rename.

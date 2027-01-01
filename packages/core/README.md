@@ -228,6 +228,15 @@ not say why they exist:
   freshly packed tarball is byte-identical to the one pinned in the home's
   `vendor/` folder.
 
+## Isolated WASM pages
+
+For a page using shared WebAssembly memory, put a file named
+`cross-origin-isolated` in that page’s Vite `public/` directory. Serve
+sets COOP `same-origin` and COEP `require-corp` on that build and permits
+WASM compilation without allowing arbitrary JavaScript evaluation. Test
+cross-origin resources and sign-in popups before enabling this: a popup
+can lose its opener. Other pages keep their existing policy.
+
 ## Releases
 
 Release only the package that changed when its dependencies are already
