@@ -12,6 +12,7 @@
  * A press that left no recording handed over is why the microphone is idle
  * (its `failure`), until the next press.
  */
+import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
 import {
@@ -23,6 +24,7 @@ import {
 	type NotRecorded,
 	type RecordingChanged,
 	RECORDINGS_CHANGED,
+	UNSAVED_RESOLVED,
 } from './bindings.gen.ts';
 import { isBusy, type Recording } from './result';
 
@@ -32,15 +34,16 @@ function createDictation() {
 	// Listen first, then read once: an event that arrives meanwhile is newer
 	// than what the read answers.
 	let heard = false;
-	void listen<Microphone>(MICROPHONE, ({ payload }) => {
-		heard = true;
-		mic = payload;
-	})
-		.then(() => commands.microphoneRead())
-		.then((now) => {
-			// A failure from before this window loaded is not said again.
-			if (!heard) mic = now.kind === 'idle' ? { kind: 'idle' } : now;
-		});
+	if (typeof window === 'undefined' || isTauri())
+		void listen<Microphone>(MICROPHONE, ({ payload }) => {
+			heard = true;
+			mic = payload;
+		})
+			.then(() => commands.microphoneRead())
+			.then((now) => {
+				// A failure from before this window loaded is not said again.
+				if (!heard) mic = now.kind === 'idle' ? { kind: 'idle' } : now;
+			});
 
 	return {
 		/** The microphone now; idle, it says why the last press made no recording, when it made none. */
@@ -56,7 +59,7 @@ function createDictation() {
 export const dictation = createDictation();
 
 /** A step of a recording or a retry: the recording, and what it was doing or how it ended. */
-export type Step = { id: string; note: Recording };
+export type Step = { unsaved: boolean; id: string; note: Recording };
 
 /**
  * What the pill says while the microphone is idle: why the last press made
@@ -86,7 +89,14 @@ export function watchPill() {
 
 	void listen<RecordingChanged | null>(RECORDINGS_CHANGED, ({ payload }) => {
 		if (payload && (!step || payload.id >= step.id))
-			step = { id: payload.id, note: payload.note as Recording };
+			step = {
+				unsaved: payload.unsaved,
+				id: payload.id,
+				note: payload.note as Recording,
+			};
+	});
+	void listen<string>(UNSAVED_RESOLVED, ({ payload }) => {
+		if (step?.unsaved && step.id === payload) retired = step;
 	});
 	// A new press clears how the last one ended. A recording still being
 	// worked on has not ended, and is shown again if the press comes to nothing.

@@ -72,7 +72,7 @@ impl Dictionary {
             PreferencesSource::Home => crate::home_dictionary::load(data)
                 .ok()
                 .flatten()
-                .map(|shared| shared.text),
+                .and_then(|shared| shared.dictionary),
         };
         match shared {
             Some(text) => Self::parse(&format!("{text}\n{local}")),
@@ -408,8 +408,8 @@ mod tests {
             data.join("home-dictionary.json"),
             serde_json::to_vec(&HomeSnapshot {
                 home: "https://home.example".into(),
-                revision: "r1".into(),
-                text: "HomeWord\nfoo -> HomeFoo\nhomeonly -> HomeOnly".into(),
+                cleanup_prompt: None,
+                dictionary: Some("HomeWord\nfoo -> HomeFoo\nhomeonly -> HomeOnly".into()),
             })
             .unwrap(),
         )
@@ -461,7 +461,7 @@ mod tests {
         );
 
         // Revoking Cloud while preferences.source == Epicenter falls back to local ONLY —
-        // NEVER silently reactivates an old Personal Home dictionary!
+        // Never reactivate a cached dictionary from your Epicenter implicitly.
         meta.data.as_mut().unwrap().state = GrantState::Revoked;
         epicenter::save_metadata(data, Some(&meta)).unwrap();
         let revoked = Dictionary::read_for(data, PreferencesSource::Epicenter);

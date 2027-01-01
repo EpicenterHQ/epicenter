@@ -60,9 +60,11 @@
 		},
 		"apps/whispering": {
 			// Bun runs the browser checks directly.
-			"entry": ["checks/history-copy.mjs", "checks/dictionary.mjs"],
+			"entry": ["checks/*.mjs"],
 			// The standalone checks pin playwright-core in their imports.
 			"ignoreIssues": {
+				"checks/browser-history.mjs": ["unlisted"],
+				"checks/recordings.browser.mjs": ["unlisted"],
 				"checks/history-copy.mjs": ["unlisted"],
 				"checks/dictionary.mjs": ["unlisted"],
 			},

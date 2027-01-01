@@ -109,7 +109,7 @@
 					href={sectionHref('dictionary')}
 				>
 					{source === 'home'
-						? 'Manage your Personal Home dictionary'
+						? 'Manage dictionary and prompt on Your Epicenter'
 						: 'Edit shared dictionary and prompt'}
 				</a>
 			{/if}
@@ -121,7 +121,7 @@
 			options={[
 				{ value: 'off', label: 'None' },
 				{ value: 'epicenter', label: 'Epicenter Cloud' },
-				{ value: 'home', label: 'Personal Home' },
+				{ value: 'home', label: 'Your Epicenter' },
 			]}
 			bind:value={
 				() => source,

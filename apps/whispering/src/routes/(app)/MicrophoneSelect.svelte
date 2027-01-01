@@ -76,6 +76,8 @@
 <SimpleSelect
 	{id}
 	label="Microphone"
+	variant={compact ? 'ghost' : 'default'}
+	size={compact ? 'sm' : 'default'}
 	{options}
 	{disabled}
 	icon={compact ? MicIcon : undefined}

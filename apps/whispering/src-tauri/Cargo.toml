@@ -12,6 +12,9 @@ publish = false
 tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
+# Local recording history, including captures made without a window.
+rusqlite = { version = "0.40", default-features = false, features = ["bundled"] }
+tempfile = "3.8"
 # The transcription server's API key, as a Keychain item per server (`keys.rs`).
 keyring = "4.2"
 # Has the system open Whispering at login (`autostart.rs`).
@@ -60,7 +63,7 @@ tokio = { version = "1", features = ["net", "io-util", "sync", "time", "macros"]
 
 [target.'cfg(windows)'.dependencies]
 # Pauses and resumes system media through GSMTC (`media/windows.rs`).
-windows = { version = "0.101", features = ["Media_Control", "Foundation", "Foundation_Collections", "Win32_System_Com"] }
+windows = { version = "0.101", features = ["Media_Control", "Foundation", "Foundation_Collections", "Win32_System_Com", "Win32_UI_WindowsAndMessaging", "Win32_System_DataExchange"] }
 tokio = { version = "1", features = ["rt"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -69,12 +72,14 @@ zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] 
 tokio = { version = "1", features = ["time"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# Compare running applications at Stop and delivery, without inspecting their windows.
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSWorkspace", "NSRunningApplication", "NSPasteboard"] }
 # Reads which apps are playing sound, so media is resumed only if it was playing (`media/macos/audio.rs`).
 core-foundation-sys = "0.8.7"
 # The pill's window as a panel that takes clicks without activating Whispering (`pill.rs`).
 tauri-nspanel = "2.1.1"
 
 [dev-dependencies]
-tempfile = "3.8"
 # An app with no windows or system behind it, for what needs an `AppHandle`.
 tauri = { version = "2.13", features = ["test"] }

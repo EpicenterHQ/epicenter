@@ -25,7 +25,7 @@
 //!
 //! # A recording is a file from the first sample
 //!
-//! The recording, a WebM at `working/<id>.recording.webm` in the folder, is created
+//! The recording, a WebM at `recordings/<id>.webm` in the folder, is created
 //! when it starts, and each second of it is written there whole as soon as it
 //! is encoded, so a process that ends mid-recording leaves every second but
 //! the last behind a head that does not state its length. Nothing repairs
@@ -312,7 +312,7 @@ fn remove_recording(path: &Path) -> Result<()> {
     }
 }
 
-/// What `stop` answers once the file is finished at `working/<id>.recording.webm`
+/// What `stop` answers once the file is finished at `recordings/<id>.webm`
 /// and the microphone released: the recording's id and how long it plays.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -343,7 +343,7 @@ pub(crate) struct HeldRecording {
     /// The serial the host minted at `start`, which a capture's ending names.
     serial: String,
     /// The recording's id, as the host named it: its file is
-    /// `working/<id>.recording.webm`.
+    /// `recordings/<id>.webm`.
     id: String,
     /// `None` while capture is running. `Some` once capture ended on its own,
     /// which is a fact about this recording and not a separate state machine:
@@ -512,7 +512,7 @@ impl Recorder {
     /// ([`resolve_device`]). `None` is the system default.
     ///
     /// `path` is the absolute path the recording is written at,
-    /// `working/<id>.recording.webm` in its folder, whose directory exists.
+    /// `recordings/<id>.webm` in its folder, whose directory exists.
     /// The file is created only after the device and its configuration
     /// resolve, and never over anything already there.
     ///

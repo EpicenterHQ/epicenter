@@ -1,7 +1,7 @@
 import { toast } from 'svelte-sonner';
 
 import { copyCommands } from './actions.ts';
-import { commands } from './bindings.gen.ts';
+import { recordings } from './recordings.ts';
 import { hasTranscript, type Listed } from './result.ts';
 import { isMac } from './shortcut.ts';
 
@@ -9,9 +9,13 @@ export function revealRecording(item: Listed) {
 	const transcript = hasTranscript(item);
 	return {
 		id: `reveal:${transcript ? 'note' : 'audio'}:${item.id}`,
-		label: isMac() ? 'Show in Finder' : 'Show in folder',
+		label: !recordings.desktop
+			? 'Download audio'
+			: isMac()
+				? 'Show in Finder'
+				: 'Show in folder',
 		run: async () => {
-			const { error } = await commands.recordingReveal(item.id, transcript);
+			const { error } = await recordings.reveal(item.id, transcript);
 			if (error !== null)
 				toast.error('Could not show the recording', { description: error });
 		},
@@ -24,7 +28,7 @@ export function toastOnError(error: { message: string } | null, title: string) {
 }
 
 /** Copy saved words on request. Rust handles delivery at the end of dictation. */
-async function copyText(text: string, what: string) {
+export async function copyText(text: string, what: string) {
 	try {
 		await navigator.clipboard.writeText(text);
 		toast.success(`${what} copied`);
@@ -34,7 +38,7 @@ async function copyText(text: string, what: string) {
 }
 
 export const copies = copyCommands(copyText, async () => {
-	const { error } = await commands.recordingCopyLatest();
+	const { error } = await recordings.copyLatest();
 	if (error)
 		toast.error('Could not copy the latest transcript', { description: error });
 	else toast.success('Copied');

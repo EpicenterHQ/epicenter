@@ -30,7 +30,7 @@ file that runs it. The gallery builds from the public package and
 | `ToggleGroup` | Choose a view or toggle independent options. Use `Root` with `type="single"` or `type="multiple"` and an `Item` for each value. |
 | `Tabs` | Show one panel at a time. Inside `Root`, put each `Trigger` in a labelled `List` and pair it with a `Content` of the same value. |
 | `ButtonGroup` | Join related actions, such as Previous and Next, inside a labelled `Root`. Optional `Text` and `Separator` label and divide the actions. |
-| `Input`, `Textarea`, `SimpleSelect`, `Select` | Things you fill. Input accepts file binding. Use `SimpleSelect` for a list of labels. For richer rows compose `Select.Root`, `Trigger`, `Value`, `Content` and `Item`. |
+| `Input`, `Textarea`, `SimpleSelect`, `Select` | Things you fill. Input accepts file binding. Use `SimpleSelect` for a list of labels. Set `variant="ghost"` on `SimpleSelect` or `Select.Trigger` for a quiet toolbar picker. Keep the default for forms. For richer rows compose `Select.Root`, `Trigger`, `Value`, `Content` and `Item`. |
 | `index.ts` | The whole of what an app may use, imported as `import { Button, Field, Input } from '@epicenter/ui'`. Import compound parts such as `Tabs` as a namespace from the package too |
 | `Checkbox`, `RadioGroup`, `Switch` | Put each `RadioGroup.Item` in a label inside `RadioGroup.Root`. Bind the value on Root and use `class="flex flex-wrap"` for a row. Use `aria-labelledby` on the group to reference its visible label. |
 | `ListHeader` | Tools above a List. Put a checkbox in the optional `start` snippet and search or actions in the body. Use it alone or as the contents of `Head`’s `under` snippet. |

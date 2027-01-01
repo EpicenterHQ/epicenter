@@ -1,88 +1,37 @@
-<!--
-	Home before the first model is downloaded: what Whispering needs, and
-	one button that gets it. It takes the recorder's place, since a recording
-	made now would get no text. No setting says "first run": Home shows this
-	whenever the chosen model is not on the computer, so removing the model
-	brings it back.
--->
 <script lang="ts">
-	import { Button, buttonStyles, Progress } from '@epicenter/ui';
+	import { buttonStyles, cn, CommandTrigger } from '@epicenter/ui';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 
 	import microphone from '#lib/assets/studio-microphone.png';
 	import { sectionHref } from '#lib/settings-sections.ts';
 
 	let {
-		name,
-		description,
-		sizeBytes,
-		share,
-		error,
-		ondownload,
+		model,
+		onstart,
 	}: {
-		name: string;
-		description: string;
-		sizeBytes: number;
-		/** How far the download is, from 0 to 1; undefined when none is under way. */
-		share?: number;
-		/** Why the last download stopped, when it did. */
-		error?: string;
-		ondownload: () => void;
+		model?: { name: string; sizeBytes: number };
+		onstart: () => void;
 	} = $props();
-
-	const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
+	const start = $derived({ label: 'Get started', run: onstart });
 </script>
 
-<section
-	class="card from-sidebar-primary/15 flex flex-col items-center gap-5 bg-linear-to-b to-transparent px-5 py-7 text-center"
-	aria-label="Set up transcription"
+<img src={microphone} alt="" class="size-36 drop-shadow-xl" />
+<h1>Welcome to Whispering</h1>
+<p>Turn your voice into text in any app.</p>
+{#if model}
+	<p class="text-muted-foreground max-w-sm text-sm">
+		Whispering will download {model.name} ({Math.round(
+			model.sizeBytes / 1_000_000,
+		)} MB) once for offline dictation. No account needed.
+	</p>
+{/if}
+<CommandTrigger
+	class={cn(buttonStyles(), 'h-12 px-8 text-base')}
+	command={start}
+	>{start.label} <ArrowRight aria-hidden="true" /></CommandTrigger
 >
-	<img src={microphone} alt="" class="size-24 drop-shadow-lg" />
-	<div class="flex flex-col gap-1">
-		<h2 class="text-2xl font-semibold tracking-tight">
-			Dictate on this device
-		</h2>
-		<p class="text-muted-foreground text-sm">
-			Download once to transcribe offline. No account needed.
-		</p>
-	</div>
-
-	{#if share !== undefined}
-		<div class="flex w-full max-w-sm flex-col gap-2" role="status">
-			<Progress max={1} value={share} aria-label="Downloading {name}" />
-			<p
-				class="text-muted-foreground flex justify-between text-sm tabular-nums"
-			>
-				<span>{megabytes(share * sizeBytes)} of {megabytes(sizeBytes)}</span>
-				<span>{Math.round(share * 100)}%</span>
-			</p>
-			<p class="text-muted-foreground text-xs">
-				Next, record a short sentence. You can leave this screen while the model
-				downloads.
-			</p>
-		</div>
-	{:else}
-		{#if error}
-			<p class="text-destructive max-w-full text-sm wrap-anywhere" role="alert">
-				{error}
-			</p>
-		{/if}
-		<div class="flex flex-col items-center gap-1">
-			<Button
-				command={{
-					label: `${error ? 'Try again' : 'Download'} · ${megabytes(sizeBytes)}`,
-					run: ondownload,
-				}}
-			/>
-			<a
-				class={buttonStyles({ variant: 'link' })}
-				href={sectionHref('dictation')}
-			>
-				Choose another model or server
-			</a>
-		</div>
-	{/if}
-	<div class="text-muted-foreground w-full border-t pt-4 text-sm">
-		<p class="text-foreground font-medium">{name}</p>
-		<p>{description}</p>
-	</div>
-</section>
+{#if model}
+	<a class={buttonStyles({ variant: 'link' })} href={sectionHref('dictation')}
+		>Choose another model or server</a
+	>
+{/if}

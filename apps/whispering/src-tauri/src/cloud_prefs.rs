@@ -91,9 +91,9 @@ pub enum SaveOutcome {
 
 pub fn load(data: &Path) -> Result<Option<CloudPrefs>, String> {
     match std::fs::read(data.join(FILE)) {
-        Ok(bytes) => serde_json::from_slice(&bytes)
-            .map(Some)
-            .map_err(|_| "Cannot read cached Epicenter preferences. Refresh to reload.".to_string()),
+        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|_| {
+            "Cannot read cached Epicenter preferences. Refresh to reload.".to_string()
+        }),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error.to_string()),
     }
@@ -133,7 +133,7 @@ pub fn load_active_cleanup_prompt(data: &Path) -> Option<String> {
         .filter(|prompt| !prompt.trim().is_empty())
 }
 
-fn validate_record_text(text: &str) -> Result<(), String> {
+pub(crate) fn validate_record_text(text: &str) -> Result<(), String> {
     if text.len() > MAX_RECORD_BYTES {
         return Err("Preference exceeds the 256 KiB limit.".to_string());
     }
@@ -157,6 +157,7 @@ enum CasOutcome {
 
 #[derive(Debug, Deserialize)]
 struct RecordReply {
+    key: String,
     source: String,
 }
 
@@ -169,7 +170,6 @@ struct ErrorEnvelope {
 struct ErrorBody {
     code: Option<String>,
     message: Option<String>,
-    current: Option<String>,
 }
 
 async fn send_request(
@@ -211,6 +211,25 @@ fn is_scope_revoked(status: u16, body: &[u8]) -> bool {
     false
 }
 
+// Match Core stringify({ fields: {}, body }) exactly. Only canonical body-only
+// records have a reversible source. Never strip unknown metadata or send it to AI.
+fn encode_body(body: &str) -> String {
+    if body.starts_with("---\n") || body.starts_with("---\r\n") || body.starts_with('\u{feff}') {
+        format!("---\n---\n{body}")
+    } else {
+        body.to_owned()
+    }
+}
+
+fn decode_body(source: String) -> Result<String, HttpError> {
+    validate_record_text(&source).map_err(HttpError::Other)?;
+    let body = source.strip_prefix("---\n---\n").unwrap_or(&source);
+    if encode_body(body) != source {
+        return Err(HttpError::Other("This preference has an unsupported Markdown header. Review the original before editing.".into()));
+    }
+    Ok(body.to_owned())
+}
+
 async fn fetch_record(
     origin: &str,
     token: &str,
@@ -220,19 +239,41 @@ async fn fetch_record(
         send_request(reqwest::Method::GET, &key.endpoint(origin), token, None).await?;
     match status {
         200 => {
-            let reply: RecordReply = serde_json::from_slice(&body)
-                .map_err(|_| HttpError::Other("Unexpected preference reply from Epicenter.".into()))?;
-            if reply.source.len() > MAX_RECORD_BYTES {
+            let reply: RecordReply = serde_json::from_slice(&body).map_err(|_| {
+                HttpError::Other("Unexpected preference reply from Epicenter.".into())
+            })?;
+            if reply.key != key.api_key() {
                 return Err(HttpError::Other(
-                    "Preference from Epicenter exceeds 256 KiB.".into(),
+                    "Unexpected preference key from Epicenter.".into(),
                 ));
             }
-            Ok(Some(reply.source))
+            decode_body(reply.source).map(Some)
         }
-        404 => Ok(None),
+        404 if serde_json::from_slice::<ErrorEnvelope>(&body)
+            .is_ok_and(|env| env.error.code.as_deref() == Some("NotFound")) =>
+        {
+            Ok(None)
+        }
         _ if is_scope_revoked(status, &body) => Err(HttpError::Unauthorized),
         _ => Err(HttpError::Other(error_message(status, &body))),
     }
+}
+
+fn conflict(body: &[u8]) -> Result<CasOutcome, HttpError> {
+    let reply = serde_json::from_slice::<serde_json::Value>(body).unwrap_or_default();
+    let error = &reply["error"];
+    if error["code"] == "conflict" {
+        match error.get("current") {
+            Some(serde_json::Value::Null) => return Ok(CasOutcome::Conflict(None)),
+            Some(serde_json::Value::String(source)) => {
+                return Ok(CasOutcome::Conflict(Some(decode_body(source.clone())?)))
+            }
+            _ => {}
+        }
+    }
+    Err(HttpError::Other(
+        "Unconfirmed preference change. Refresh before saving.".into(),
+    ))
 }
 
 async fn put_record(
@@ -242,7 +283,9 @@ async fn put_record(
     base: Option<&str>,
     next: &str,
 ) -> Result<CasOutcome, HttpError> {
-    validate_record_text(next).map_err(HttpError::Other)?;
+    let next = encode_body(next);
+    let base = base.map(encode_body);
+    validate_record_text(&next).map_err(HttpError::Other)?;
     let payload = serde_json::json!({ "base": base, "next": next });
     let (status, body) = send_request(
         reqwest::Method::PUT,
@@ -252,21 +295,13 @@ async fn put_record(
     )
     .await?;
     match status {
-        200 | 201 => Ok(CasOutcome::Written),
-        409 => {
-            let env: ErrorEnvelope = serde_json::from_slice(&body).map_err(|_| {
-                HttpError::Other("Preference changed on another device. Refresh and try again.".into())
-            })?;
-            if env.error.code.as_deref() == Some("conflict") {
-                Ok(CasOutcome::Conflict(env.error.current))
-            } else {
-                Err(HttpError::Other(
-                    env.error
-                        .message
-                        .unwrap_or_else(|| "Epicenter rejected the update (409).".into()),
-                ))
-            }
+        200 | 201
+            if serde_json::from_slice::<serde_json::Value>(&body)
+                .is_ok_and(|v| v["ok"] == true) =>
+        {
+            Ok(CasOutcome::Written)
         }
+        409 => conflict(&body),
         _ if is_scope_revoked(status, &body) => Err(HttpError::Unauthorized),
         _ => Err(HttpError::Other(error_message(status, &body))),
     }
@@ -278,7 +313,7 @@ async fn delete_record(
     key: PrefKey,
     base: &str,
 ) -> Result<CasOutcome, HttpError> {
-    let payload = serde_json::json!({ "base": base });
+    let payload = serde_json::json!({ "base": encode_body(base) });
     let (status, body) = send_request(
         reqwest::Method::DELETE,
         &key.endpoint(origin),
@@ -287,21 +322,8 @@ async fn delete_record(
     )
     .await?;
     match status {
-        200 | 204 => Ok(CasOutcome::Written),
-        409 => {
-            let env: ErrorEnvelope = serde_json::from_slice(&body).map_err(|_| {
-                HttpError::Other("Preference changed on another device. Refresh and try again.".into())
-            })?;
-            if env.error.code.as_deref() == Some("conflict") {
-                Ok(CasOutcome::Conflict(env.error.current))
-            } else {
-                Err(HttpError::Other(
-                    env.error
-                        .message
-                        .unwrap_or_else(|| "Epicenter rejected the delete (409).".into()),
-                ))
-            }
-        }
+        204 => Ok(CasOutcome::Written),
+        409 => conflict(&body),
         _ if is_scope_revoked(status, &body) => Err(HttpError::Unauthorized),
         _ => Err(HttpError::Other(error_message(status, &body))),
     }
@@ -477,13 +499,19 @@ async fn refresh_inner<R: Runtime>(
     };
 
     let acct = account_id.clone();
-    let prefs = commit_if_current(app, auth, &data, captured_gen, &account_id, &token, move |_| {
-        CloudPrefs {
+    let prefs = commit_if_current(
+        app,
+        auth,
+        &data,
+        captured_gen,
+        &account_id,
+        &token,
+        move |_| CloudPrefs {
             account_id: acct,
             dictionary,
             cleanup_prompt,
-        }
-    })
+        },
+    )
     .await?;
     Ok(prefs)
 }
@@ -586,6 +614,37 @@ mod tests {
     use super::*;
     use crate::epicenter::{save_metadata, DataGrant, EpicenterMetadata};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn body_only_markdown_matches_the_published_sdk() {
+        for (body, source) in [
+            ("", ""),
+            ("---", "---"),
+            ("語\r\n", "語\r\n"),
+            ("---\nexample", "---\n---\n---\nexample"),
+            ("---\r\nexample", "---\n---\n---\r\nexample"),
+            ("\u{feff}literal", "---\n---\n\u{feff}literal"),
+        ] {
+            assert_eq!(encode_body(body), source);
+            assert_eq!(decode_body(source.into()).unwrap(), body);
+        }
+        for source in ["---\nname: 1\n---\nx", "---\n---\nx", "---\nunfinished"] {
+            assert!(decode_body(source.into()).is_err());
+        }
+    }
+
+    #[test]
+    fn conflict_requires_explicit_current_and_decodes_the_body() {
+        assert!(conflict(br#"{"error":{"code":"conflict"}}"#).is_err());
+        assert_eq!(
+            conflict(br#"{"error":{"code":"conflict","current":null}}"#).unwrap(),
+            CasOutcome::Conflict(None)
+        );
+        assert_eq!(
+            conflict(br#"{"error":{"code":"conflict","current":"---\n---\n---\nx"}}"#).unwrap(),
+            CasOutcome::Conflict(Some("---\nx".into()))
+        );
+    }
 
     async fn serve_sequence(
         responses: Vec<(&'static str, String)>,
@@ -759,7 +818,9 @@ mod tests {
         auth.bump_prefs_generation();
         drop(changing);
         assert!(read.await.is_err());
-        assert!(credential_guard(&auth, auth.prefs_generation()).await.is_ok());
+        assert!(credential_guard(&auth, auth.prefs_generation())
+            .await
+            .is_ok());
     }
 
     #[test]
@@ -795,7 +856,10 @@ mod tests {
         let generation = auth.prefs_generation();
         let mut check = |key| epicenter::reconcile_data_key(dir.path(), &mut meta, key, &auth);
         assert!(check(Err("locked".into())).is_err());
-        assert_eq!(check(Ok(Some("valid".into()))).unwrap().as_deref(), Some("valid"));
+        assert_eq!(
+            check(Ok(Some("valid".into()))).unwrap().as_deref(),
+            Some("valid")
+        );
         assert!(load_active(dir.path()).is_some());
         assert_eq!(auth.prefs_generation(), generation);
         assert_eq!(check(Ok(None)).unwrap(), None);

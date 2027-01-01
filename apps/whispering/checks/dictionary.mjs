@@ -89,17 +89,19 @@ try {
 				if (name === 'home_snapshot')
 					return JSON.parse(localStorage.getItem('snapshot'));
 				if (name === 'home_update') {
-					if (args.save)
+					const updated = args.address && {
+						home: args.address,
+						dictionary: window.changed ? 'New spelling' : 'First spelling',
+						cleanupPrompt: null,
+					};
+					if (args.save) {
+						window.submitted = args.save;
+						const saved = JSON.parse(localStorage.snapshot);
 						await new Promise((resolve) => {
 							window.finishSave = resolve;
 						});
-					const updated = args.address && {
-						home: args.address,
-						revision: args.save ? 'three' : window.changed ? 'two' : 'one',
-						text:
-							args.save?.text ??
-							(window.changed ? 'New spelling' : 'First spelling'),
-					};
+						Object.assign(updated, saved, { [args.save.key]: args.save.next });
+					}
 					localStorage.setItem('snapshot', JSON.stringify(updated));
 					return updated;
 				}
@@ -124,26 +126,63 @@ try {
 		.getByRole('button', { name: 'Connect', exact: true })
 		.click();
 	const dictionary = page.getByRole('textbox', {
-		name: 'Epicenter dictionary',
+		name: 'Shared dictionary',
 		exact: true,
 	});
-	await dictionary.fill('Unsent');
+	await page.evaluate(() => {
+		localStorage.setItem(
+			'dictionary-draft:https://home.example',
+			JSON.stringify({
+				original: {
+					home: 'https://home.example',
+					revision: 'old',
+					text: 'First spelling',
+				},
+				text: 'Unsent',
+			}),
+		);
+	});
 	await page.reload();
 	assert.equal(await dictionary.inputValue(), 'Unsent');
 	await page.evaluate(() => (window.changed = true));
 	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-	await page.getByText('Use reviewed draft').waitFor();
+	await page.getByText('Replace with my draft').waitFor();
 	assert.equal(await dictionary.inputValue(), 'Unsent');
 	await dictionary.fill('Reviewed');
-	await page.getByText('Use reviewed draft').click();
-	await page.getByText('Save to Epicenter').click();
+	await page.getByText('Replace with my draft').click();
 	await page.waitForFunction(() => !!window.finishSave);
+	assert.deepEqual(await page.evaluate(() => window.submitted), {
+		key: 'dictionary',
+		base: 'New spelling',
+		next: 'Reviewed',
+	});
 	await dictionary.fill('Later words');
 	await page.evaluate(() => window.finishSave());
-	await page.getByText('Saved to Epicenter.').waitFor();
+	await page.getByText('Saved to Your Epicenter').waitFor();
 	await page.reload();
 	assert.equal(await dictionary.inputValue(), 'Later words');
 	await page.getByText('Discard draft').click();
+	assert.equal(await dictionary.inputValue(), 'Reviewed');
+
+	const personalPrompt = page.getByRole('textbox', {
+		name: 'Shared cleanup prompt',
+		exact: true,
+	});
+	await personalPrompt.fill('Keep names.');
+	await page.evaluate(() => {
+		window.finishSave = null;
+	});
+	await page.getByRole('button', { name: 'Save prompt' }).click();
+	await page.waitForFunction(() => !!window.finishSave);
+	assert.deepEqual(await page.evaluate(() => window.submitted), {
+		key: 'cleanupPrompt',
+		base: null,
+		next: 'Keep names.',
+	});
+	await page.evaluate(() => window.finishSave());
+	await page.getByRole('button', { name: 'Use built-in default' }).waitFor();
+	await page.reload();
+	assert.equal(await personalPrompt.inputValue(), 'Keep names.');
 	assert.equal(await dictionary.inputValue(), 'Reviewed');
 
 	// Cloud drafts belong to one account. A missing cache does not prove

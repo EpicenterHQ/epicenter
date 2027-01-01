@@ -29,7 +29,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::ThreadId;
 
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::microphone::Engine;
@@ -244,6 +244,67 @@ fn same(a: &str, b: &str) -> bool {
     }
 }
 
+/// Only the foreground setup page can claim a single new take. The normal
+/// global shortcut stays registered throughout, including when hidden.
+#[derive(Default)]
+pub struct Practice(Mutex<Option<String>>);
+
+impl Practice {
+    pub fn clear(&self) {
+        self.0.lock().unwrap().take();
+    }
+
+    fn take(&self, focused: impl FnOnce() -> bool) -> Option<String> {
+        let mut token = self.0.lock().unwrap();
+        token.as_ref()?;
+        if focused() {
+            token.take()
+        } else {
+            None
+        }
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn shortcut_practice(practice: State<'_, Practice>, token: Option<String>) {
+    *practice.0.lock().unwrap() = token;
+}
+
+/// A fresh ID ties a single practice page to this recording, including
+/// when the page is replaced before transcription finishes.
+fn pressed<R: Runtime>(app: &AppHandle<R>, name: ShortcutName) {
+    let engine = app.state::<Engine>();
+    if name != ShortcutName::Toggle
+        || !matches!(engine.read(), crate::microphone::Microphone::Idle { .. })
+    {
+        return engine.key(name);
+    }
+    let Some(token) = app.state::<Practice>().take(|| {
+        app.get_webview_window(crate::WINDOW).is_some_and(|window| {
+            window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false)
+        })
+    }) else {
+        return engine.key(name);
+    };
+
+    let reply = engine.practice();
+    let app = app.clone();
+    let _ = app.emit_to(
+        crate::WINDOW,
+        "shortcut-review",
+        serde_json::json!({"token": token, "result": null}),
+    );
+    tauri::async_runtime::spawn(async move {
+        let result = reply.await;
+        let _ = app.emit_to(
+            crate::WINDOW,
+            "shortcut-review",
+            serde_json::json!({"token": token, "result": result}),
+        );
+    });
+}
+
 /// The system's shortcuts in the app: the global shortcut plugin.
 struct Desktop<R: Runtime>(AppHandle<R>);
 
@@ -258,7 +319,7 @@ impl<R: Runtime> System for Desktop<R> {
                 // This runs on the main thread, and only sends. Letting
                 // the keys go means nothing.
                 if event.state == ShortcutState::Pressed {
-                    app.state::<Engine>().key(name);
+                    pressed(app, name);
                 }
             })
             .map_err(|error| {
@@ -289,6 +350,17 @@ pub(crate) mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
+
+    #[test]
+    fn only_the_foreground_guide_can_take_one_shortcut() {
+        let practice = Practice(Mutex::new(Some("first".into())));
+        assert_eq!(practice.take(|| false), None);
+        assert_eq!(practice.take(|| true).as_deref(), Some("first"));
+        assert_eq!(practice.take(|| true), None);
+        *practice.0.lock().unwrap() = Some("second".into());
+        practice.clear();
+        assert_eq!(practice.take(|| true), None);
+    }
 
     /// The system with no keyboard: what it holds, the keys it refuses,
     /// and everything it was asked, in order.

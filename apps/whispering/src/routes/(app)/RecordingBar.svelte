@@ -14,7 +14,6 @@
 	import SquareIcon from '@lucide/svelte/icons/square';
 
 	import { recordingCommands } from '#lib/actions.ts';
-	import { commands } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 
 	import Elapsed from '../Elapsed.svelte';
@@ -22,9 +21,7 @@
 
 	const dictation = getDictation();
 	const microphone = $derived(dictation.microphone());
-	const recorder = $derived(
-		recordingCommands(microphone, commands.microphonePress),
-	);
+	const recorder = $derived(recordingCommands(microphone, dictation.press));
 </script>
 
 <div

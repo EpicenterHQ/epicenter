@@ -5,6 +5,7 @@
 
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { showNeed } from '#lib/needs.ts';
+	import { recordings } from '#lib/recordings.ts';
 	import {
 		sectionHref,
 		type SectionId,
@@ -13,6 +14,8 @@
 
 	import Page from '../Page.svelte';
 	import Account from './Account.svelte';
+	import BrowserDictation from './BrowserDictation.svelte';
+	import BrowserDictionary from './BrowserDictionary.svelte';
 	import Dictation from './Dictation.svelte';
 	import Dictionary from './Dictionary.svelte';
 	import General from './General.svelte';
@@ -23,8 +26,8 @@
 
 	/** What each section holds. A new section does not compile until it has its own. */
 	const BODY: Record<SectionId, Component> = {
-		dictation: Dictation,
-		dictionary: Dictionary,
+		dictation: recordings.desktop ? Dictation : BrowserDictation,
+		dictionary: recordings.desktop ? Dictionary : BrowserDictionary,
 		account: Account,
 		microphone: Microphone,
 		shortcuts: Shortcuts,
@@ -33,10 +36,10 @@
 		general: General,
 	};
 
-	const dictation = getDictation();
+	const dictation = recordings.desktop ? getDictation() : undefined;
 
 	const marked = $derived(
-		new Set(dictation.needs().map((need) => showNeed(need).fix.href)),
+		new Set(dictation?.needs().map((need) => showNeed(need).fix.href)),
 	);
 	const jumps = $derived([
 		{ value: '', label: 'Jump to section', disabled: true },

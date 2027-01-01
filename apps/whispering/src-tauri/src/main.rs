@@ -1,9 +1,8 @@
 //! Whispering's desktop window. Recordings live in the app's local data
 //! directory, which the person cannot move: the native recorder writes
-//! `working/<id>.recording.webm` from the first second, the worker finishes
-//! it as `working/<id>.webm`, and a finished recording is `<id>.webm` and its note
-//! `<id>.md` in `recordings/` (`recordings.rs` is the one reader and writer
-//! of notes). The page touches no file: it asks through the commands here,
+//! `recordings/<id>.webm` from the first second. The worker saves its
+//! outcome and transcripts in `whispering.sqlite` through `recordings.rs`.
+//! The page asks through the commands here
 //! and plays a recording through the asset protocol. A second launch
 //! focuses the open window, so the app is the directory's one writer.
 //!
@@ -14,7 +13,7 @@
 //! person's server (`servers.rs`, the API key from the Keychain in
 //! `keys.rs`) or a model on this computer (`local.rs`), cleans up
 //! (`cleanup.rs`), applies the dictionary (`dictionary.rs`), delivers, writes
-//! the note into `recordings/` and moves the audio in beside it. The settings are defined,
+//! the outcome to the library and leaves the audio in place. The settings are defined,
 //! read and written here and nowhere else (`settings.rs`). The global shortcuts they
 //! name are held here too, and reach the microphone from any app (`shortcuts.rs`). What dictation
 //! still needs is worked out here, for the window and for a hidden start (`needs.rs`). A second, small window floats the
@@ -97,6 +96,12 @@ fn main() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec![autostart::HIDDEN]),
         ))
+        .manage(shortcuts::Practice::default())
+        .on_page_load(|webview, _| {
+            if webview.label() == WINDOW {
+                webview.state::<shortcuts::Practice>().clear();
+            }
+        })
         .on_window_event(|window, event| {
             if window.label() != WINDOW {
                 return;
@@ -113,6 +118,7 @@ fn main() {
                 api.prevent_close();
                 let _ = window.hide();
             } else {
+                api.prevent_close();
                 window.app_handle().exit(0);
             }
         })
@@ -125,11 +131,18 @@ fn main() {
             let worker = worker::start(app.handle())?;
             let data = files::data_dir(app.handle())?;
             let startup_settings = settings::Settings::read(&data);
-            if startup_settings.as_ref().is_ok_and(|s| {
-                s.preferences_source == settings::PreferencesSource::Epicenter
-            }) && epicenter::is_data_active(&data)
+            if startup_settings
+                .as_ref()
+                .is_ok_and(|s| s.preferences_source == settings::PreferencesSource::Epicenter)
+                && epicenter::is_data_active(&data)
             {
                 cloud_prefs::refresh_best_effort(app.handle().clone());
+            }
+            if startup_settings
+                .as_ref()
+                .is_ok_and(|s| s.preferences_source == settings::PreferencesSource::Home)
+            {
+                home_dictionary::refresh_best_effort(data.clone());
             }
             // Held from here, before any window has loaded a page. This is
             // the main thread's one call to them.
@@ -157,6 +170,15 @@ fn main() {
     // On a Mac this exits without running C++ static finalizers, which can
     // race a model still loaded on the GPU (the transcription plugin's README).
     tauri_plugin_epicenter_transcription::run(app, |app, event| {
+        if let tauri::RunEvent::ExitRequested { api, .. } = &event {
+            if app
+                .try_state::<worker::Worker>()
+                .is_some_and(|worker| worker.folder.has_unsaved())
+            {
+                api.prevent_exit();
+                main_show(app.clone(), Some("/recordings?quit=blocked".into()));
+            }
+        }
         // A click on the Dock icon brings back a window that was closed.
         #[cfg(target_os = "macos")]
         if let tauri::RunEvent::Reopen { .. } = event {
@@ -171,10 +193,8 @@ fn main() {
 /// which the page's audio player streams from, may read `recordings/` only.
 fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let folder = files::recordings_dir(app)?;
-    for dir in [folder.clone(), files::working_dir(app)?] {
-        std::fs::create_dir_all(&dir)
-            .map_err(|error| format!("{} could not be made: {error}", dir.display()))?;
-    }
+    std::fs::create_dir_all(&folder)
+        .map_err(|error| format!("{} could not be made: {error}", folder.display()))?;
     let data = folder.parent().unwrap_or(&folder).to_path_buf();
     // From here on, what is only logged is in `whispering.log` there.
     logs::start(&data);
@@ -240,11 +260,15 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             files::text_file_write::<tauri::Wry>,
             files::text_file_delete::<tauri::Wry>,
             files::recordings_size::<tauri::Wry>,
+            files::files_legacy::<tauri::Wry>,
             files::files_reveal::<tauri::Wry>,
             worker::recordings_list,
+            worker::unsaved_list,
+            worker::unsaved_resolve::<tauri::Wry>,
             worker::recording_copy_latest::<tauri::Wry>,
             worker::recording_transcribe::<tauri::Wry>,
             worker::recording_reveal,
+            worker::recording_correct,
             worker::recording_delete,
             worker::recordings_delete_older,
             worker::recordings_count_older,
@@ -259,6 +283,10 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             updates::update::<tauri::Wry>,
             autostart::autostart_enabled::<tauri::Wry>,
             autostart::autostart_set::<tauri::Wry>,
+            microphone::microphone_pending,
+            microphone::microphone_request::<tauri::Wry>,
+            microphone::microphone_practice,
+            shortcuts::shortcut_practice,
             microphone::microphone_read,
             microphone::microphone_press,
             microphone::microphone_allow::<tauri::Wry>,
@@ -267,6 +295,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
         .typ::<local::LivePreview>()
         .constant("LIVE_PREVIEW", local::LIVE_PREVIEW)
         .typ::<worker::RecordingChanged>()
+        .constant("UNSAVED_RESOLVED", worker::UNSAVED_RESOLVED)
         .constant("RECORDINGS_CHANGED", worker::RECORDINGS_CHANGED)
         .constant("EPICENTER_AUTH_CHANGED", epicenter::EPICENTER_AUTH_CHANGED)
         .constant("CLOUD_PREFS_CHANGED", cloud_prefs::CLOUD_PREFS_CHANGED)

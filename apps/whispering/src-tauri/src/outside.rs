@@ -140,6 +140,7 @@ async fn dictate(engine: &Engine) -> Result<Value, Value> {
     }
     text.await
         .unwrap_or_else(|_| Err("Dictation ended without a transcript.".into()))
+        .and_then(crate::worker::Review::for_script)
         .map(Value::String)
         .map_err(|message| json!({"name": "NoTranscript", "message": message}))
 }
@@ -423,12 +424,7 @@ mod tests {
         let open = app.world.hands.opening.shut();
         let caller = app.calling("{\"action\":\"dictate\"}\n");
         // Wait until the fake device holds the recording, before it answers open.
-        eventually(|| {
-            app.world
-                .files()
-                .iter()
-                .any(|f| f.ends_with(".recording.webm"))
-        });
+        eventually(|| app.world.files().iter().any(|f| f.ends_with(".webm")));
         drop(caller);
         app.world
             .until(|state| matches!(state, Microphone::Idle { .. }));
@@ -497,9 +493,9 @@ mod tests {
             // Handed over before the call is answered, as for any press.
             let id = id.as_str().unwrap();
             let left = match press {
-                Press::Start => vec![format!("working/{id}.recording.webm")],
+                Press::Start => vec![format!("recordings/{id}.webm")],
                 Press::Cancel => Vec::new(),
-                Press::Stop | Press::Toggle => vec![format!("working/{id}.webm")],
+                Press::Stop | Press::Toggle => vec![format!("recordings/{id}.webm")],
             };
             assert_eq!(app.world.files(), left, "{action}");
         }
@@ -590,7 +586,7 @@ mod tests {
         stop(&second);
         // The second is recorded and handed over, and the first is not out
         // yet. (Made in one millisecond here, the two ids sort either way.)
-        let mut handed = [first.clone(), second.clone()].map(|id| format!("working/{id}.webm"));
+        let mut handed = [first.clone(), second.clone()].map(|id| format!("recordings/{id}.webm"));
         handed.sort();
         assert_eq!(app.world.files(), handed);
         assert_eq!(hands.steps(), [format!("transcribe {first}")]);

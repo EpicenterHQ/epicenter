@@ -1692,6 +1692,20 @@
 			box-shadow: none;
 		}
 	}
+	[data-slot="select-trigger"][data-variant="ghost"] {
+		background-color: transparent;
+		color: var(--muted-foreground);
+		&:enabled:is(:focus-visible, [aria-expanded="true"]) {
+			background-color: var(--field-fill);
+			color: var(--foreground);
+		}
+		@media (hover: hover) {
+			&:enabled:hover {
+				background-color: var(--field-fill);
+				color: var(--foreground);
+			}
+		}
+	}
 	@media (hover: hover) {
 		[data-slot="select-trigger"]:enabled:hover {
 			background-color: color-mix(

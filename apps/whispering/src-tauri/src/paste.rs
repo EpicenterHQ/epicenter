@@ -1,15 +1,7 @@
-//! Paste at the cursor: press the paste keys (⌘V on a Mac, Ctrl+V
-//! elsewhere) in whatever app is in front, after the worker has put the text
-//! on the clipboard. The clipboard is always written first and never
-//! restored, so a paste that does not land costs the person one ⌘V.
-//!
-//! On a Mac a made-up key press reaches other apps only with the
-//! Accessibility permission. Without it the press is dropped and nothing
-//! says so, so `paste` asks macOS first (`AXIsProcessTrusted`) and refuses
-//! when it is not granted; it never reports a paste it could not make.
-//! A grant that went stale after an update can still read as trusted while
-//! macOS drops the press: that one case reports a paste that did not land,
-//! and the text is on the clipboard all the same.
+//! Best-effort paste. Sending keys cannot confirm insertion. Never retry
+//! or bring another app forward if the destination changes.
+mod destination;
+pub use destination::{clipboard_version, Destination, Skip};
 
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 use tauri::{AppHandle, Runtime};
@@ -98,11 +90,12 @@ pub fn paste_ask<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
 /// Press the paste keys in the app in front. Refused when macOS has not
 /// allowed it, since the press would be dropped without a word. The worker
 /// calls it after the text is on the clipboard (`worker.rs`).
-pub async fn paste() -> Result<(), String> {
+pub fn paste(target: &Destination, written: Option<u64>) -> Result<(), Skip> {
     if !allowed() {
-        return Err("macOS has not allowed pasting.".to_string());
+        return Err(Skip::Failed("macOS has not allowed pasting.".to_string()));
     }
-    let mut enigo = Enigo::new(&Settings::default()).map_err(|error| error.to_string())?;
+    let mut enigo =
+        Enigo::new(&Settings::default()).map_err(|error| Skip::Failed(error.to_string()))?;
     // Key codes, not characters: the V key pastes on every keyboard layout.
     #[cfg(target_os = "macos")]
     let (modifier, v) = (Key::Meta, Key::Other(9));
@@ -113,6 +106,7 @@ pub async fn paste() -> Result<(), String> {
 
     // Every press and release is sent even after one fails, so a failure
     // never leaves the modifier held down.
+    target.check_paste(written)?;
     let modifier_down = enigo.key(modifier, Direction::Press);
     let v_down = enigo.key(v, Direction::Press);
     let v_up = enigo.key(v, Direction::Release);
@@ -121,5 +115,5 @@ pub async fn paste() -> Result<(), String> {
         .and(v_down)
         .and(v_up)
         .and(modifier_up)
-        .map_err(|error| format!("The paste keys could not be pressed: {error}"))
+        .map_err(|error| Skip::Failed(format!("The paste keys could not be pressed: {error}")))
 }

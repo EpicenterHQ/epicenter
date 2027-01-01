@@ -12,7 +12,7 @@ use serde::Deserialize;
 use tauri::{AppHandle, Manager, Runtime};
 
 /// The app's local data directory, which holds `settings.json`,
-/// `recordings/` and `working/`.
+/// `whispering.sqlite` and `recordings/`.
 pub fn data_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     app.path().app_local_data_dir().map_err(|error| {
         format!("The system did not say where Whispering keeps its files: {error}")
@@ -20,41 +20,29 @@ pub fn data_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
 }
 
 /// Replace the file at `path` with `contents`, whole or not at all. The
-/// bytes go to `<path>.<n>.tmp` beside it and are flushed to the disk before
-/// the rename, so a crash or a power loss leaves the old file or the new
-/// one, never an empty one. Each write has its own temporary file, so two
-/// writes of one file at once never write into the same one: the last
-/// renamed is what the file holds, whole.
+/// temporary file is flushed beside the destination. Dropping it on
+/// any write, sync or rename error cleans up this attempt alone.
 pub fn replace(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static WRITES: AtomicU64 = AtomicU64::new(0);
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(format!(".{}.tmp", WRITES.fetch_add(1, Ordering::Relaxed)));
-    let mut file = std::fs::File::create(&temporary)?;
+    let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
     file.write_all(contents)?;
-    file.sync_all()?;
-    drop(file);
-    std::fs::rename(&temporary, path)
+    file.as_file().sync_all()?;
+    file.persist(path).map_err(|e| e.error)?;
+    Ok(())
 }
 
-/// The folder in the data directory that holds every recording's note, and
-/// the audio of each one the worker does not have.
+/// Completed recordings and transcripts live alongside the audio directory.
+pub const LIBRARY: &str = "whispering.sqlite";
+
+/// Permanent location for all captured audio.
 pub const RECORDINGS: &str = "recordings";
 
-/// The folder in the data directory that holds what is not finished yet:
-/// the recording the microphone is writing, and the ones handed to the
-/// worker (`worker.rs`).
+/// Read only during legacy import.
 pub const WORKING: &str = "working";
 
 /// The `recordings/` folder.
 pub fn recordings_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     data_dir(app).map(|data| data.join(RECORDINGS))
-}
-
-/// The `working/` folder.
-pub fn working_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
-    data_dir(app).map(|data| data.join(WORKING))
 }
 
 /// A text file a person edits in the folder, by the name it has there.
@@ -161,7 +149,21 @@ pub async fn text_file_delete<R: Runtime>(app: AppHandle<R>, file: TextFile) -> 
 #[tauri::command]
 #[specta::specta]
 pub async fn recordings_size<R: Runtime>(app: AppHandle<R>) -> Result<u64, String> {
-    in_data(app, |data| size(&data.join(RECORDINGS))).await
+    in_data(app, library_size).await
+}
+
+fn library_size(data: &Path) -> Result<u64, String> {
+    let mut bytes = size(&data.join(RECORDINGS))?;
+    for suffix in ["", "-journal", "-wal", "-shm"] {
+        let name = format!("{LIBRARY}{suffix}");
+        match data.join(&name).symlink_metadata() {
+            Ok(meta) if meta.is_file() => bytes += meta.len(),
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("{name} could not be measured: {e}")),
+        }
+    }
+    Ok(bytes)
 }
 
 /// The bytes of the files directly in `dir`; a file that goes away while
@@ -179,20 +181,211 @@ fn size(dir: &Path) -> Result<u64, String> {
         .sum())
 }
 
-/// Show Whispering's folder in the system's file manager.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum Folder {
+    Current,
+    LegacyRecordings,
+    LegacyFiles,
+}
+
+fn directory(path: &Path) -> bool {
+    let Ok(meta) = path.symlink_metadata() else {
+        return false;
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // Reject reparse points, including junctions.
+        if meta.file_attributes() & 0x400 != 0 {
+            return false;
+        }
+    }
+    meta.is_dir()
+}
+
+// Version 7 used appDataDir (Roaming on Windows), not appLocalDataDir.
+// A folder alone is not evidence of history. Never open the files.
+fn legacy_folder(data: &Path) -> Option<(Folder, PathBuf)> {
+    let root = data.join("com.bradenwong.whispering");
+    if !directory(&root) {
+        return None;
+    }
+    ["recordings", "transformations", "transformation-runs"]
+        .into_iter()
+        .find(|folder| {
+            let folder = *folder;
+            let path = root.join(folder);
+            if !directory(&path) {
+                return false;
+            }
+            let Ok(mut entries) = path.read_dir() else {
+                return false;
+            };
+            entries.any(|entry| {
+                let Ok(entry) = entry else { return false };
+                let path = entry.path();
+                let Some(ext) = path.extension().and_then(|ext| ext.to_str()) else {
+                    return false;
+                };
+                let recognized = ext.eq_ignore_ascii_case("md")
+                    || (folder == "recordings"
+                        && matches!(
+                            ext.to_ascii_lowercase().as_str(),
+                            "wav"
+                                | "webm"
+                                | "mp3"
+                                | "ogg"
+                                | "m4a"
+                                | "opus"
+                                | "flac"
+                                | "mp4"
+                                | "aac"
+                        ));
+                recognized && entry.file_type().is_ok_and(|kind| kind.is_file())
+            })
+        })
+        .map(|folder| {
+            if folder == RECORDINGS {
+                (Folder::LegacyRecordings, root.join(RECORDINGS))
+            } else {
+                (Folder::LegacyFiles, root)
+            }
+        })
+}
+
 #[tauri::command]
 #[specta::specta]
-pub fn files_reveal<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+pub async fn files_legacy<R: Runtime>(app: AppHandle<R>) -> Result<Option<Folder>, String> {
+    let data = app.path().data_dir().map_err(|error| error.to_string())?;
+    blocking(move || Ok(legacy_folder(&data).map(|(folder, _)| folder))).await
+}
+
+// Recheck at click time. Never redirect a stale button to a different folder.
+fn legacy_path(data: &Path, requested: Folder) -> Result<PathBuf, String> {
+    legacy_folder(data)
+        .filter(|(folder, _)| *folder == requested)
+        .map(|(_, path)| path)
+        .ok_or_else(|| "The Whispering 7 folder is no longer available.".to_owned())
+}
+
+/// Show a known folder in the system's file manager. The page supplies no path.
+#[tauri::command]
+#[specta::specta]
+pub async fn files_reveal<R: Runtime>(app: AppHandle<R>, folder: Folder) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    let dir = data_dir(&app)?;
+    let dir = match folder {
+        Folder::Current => data_dir(&app)?,
+        Folder::LegacyRecordings | Folder::LegacyFiles => {
+            let data = app.path().data_dir().map_err(|error| error.to_string())?;
+            blocking(move || legacy_path(&data, folder)).await?
+        }
+    };
+    // The opener requires UTF-8. A lossy conversion could name a different folder.
+    let path = dir
+        .to_str()
+        .ok_or("The folder path cannot be opened as text.")?;
     app.opener()
-        .open_path(dir.to_string_lossy(), None::<&str>)
+        .open_path(path, None::<&str>)
         .map_err(|error| format!("The folder could not be opened: {error}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_recognizable_legacy_files_suggest_the_guide() {
+        let temp = tempfile::tempdir().unwrap();
+        let data = temp.path();
+        let old = data.join("com.bradenwong.whispering");
+        assert_eq!(legacy_folder(data), None);
+        std::fs::create_dir_all(data.join("so.epicenter.whispering/recordings")).unwrap();
+        std::fs::write(
+            data.join("so.epicenter.whispering/recordings/current.md"),
+            "new",
+        )
+        .unwrap();
+        std::fs::create_dir_all(old.join("recordings/folder.wav")).unwrap();
+        std::fs::create_dir_all(old.join("transformations")).unwrap();
+        std::fs::write(old.join("recordings/.DS_Store"), "").unwrap();
+        std::fs::write(old.join("transformations/audio.wav"), "").unwrap();
+        std::fs::write(old.join("other.md"), "").unwrap();
+        assert_eq!(legacy_folder(data), None);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            symlink(
+                data.join("so.epicenter.whispering/recordings"),
+                old.join("transformation-runs"),
+            )
+            .unwrap();
+            symlink(old.join("other.md"), old.join("recordings/link.md")).unwrap();
+            assert_eq!(legacy_folder(data), None);
+        }
+        for file in [
+            "recordings/a.WAV",
+            "recordings/a.webm",
+            "recordings/a.md",
+            "transformations/a.md",
+            "transformation-runs/a.md",
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let path = temp.path().join("com.bradenwong.whispering").join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "original").unwrap();
+            let root = temp.path().join("com.bradenwong.whispering");
+            let (target, expected) = if file.starts_with("recordings/") {
+                (Folder::LegacyRecordings, root.join(RECORDINGS))
+            } else {
+                (Folder::LegacyFiles, root)
+            };
+            assert_eq!(legacy_path(temp.path(), target).unwrap(), expected);
+            assert_eq!(std::fs::read_to_string(path).unwrap(), "original");
+        }
+    }
+
+    #[test]
+    fn a_stale_recordings_button_cannot_open_another_folder() {
+        let temp = tempfile::tempdir().unwrap();
+        let data = temp.path();
+        let root = data.join("com.bradenwong.whispering");
+        let recordings = root.join(RECORDINGS);
+        std::fs::create_dir_all(&recordings).unwrap();
+        std::fs::create_dir(root.join("transformations")).unwrap();
+        std::fs::write(root.join("transformations/old.md"), "").unwrap();
+        std::fs::write(recordings.join("a.wav"), "").unwrap();
+        assert_eq!(
+            legacy_folder(data),
+            Some((Folder::LegacyRecordings, recordings.clone()))
+        );
+        let moved = root.join("moved");
+        std::fs::rename(&recordings, &moved).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&moved, &recordings).unwrap();
+        assert!(legacy_path(data, Folder::LegacyRecordings).is_err());
+        assert_eq!(legacy_path(data, Folder::LegacyFiles).unwrap(), root);
+        assert!(serde_json::from_str::<Folder>(r#""../../other""#).is_err());
+    }
+
+    #[test]
+    fn a_missing_or_redirected_legacy_root_is_not_reopened() {
+        let temp = tempfile::tempdir().unwrap();
+        let data = temp.path();
+        let root = data.join("com.bradenwong.whispering");
+        let moved = data.join("elsewhere");
+        std::fs::create_dir_all(root.join("transformation-runs")).unwrap();
+        std::fs::write(root.join("transformation-runs/old.md"), "original").unwrap();
+        assert_eq!(legacy_path(data, Folder::LegacyFiles).unwrap(), root);
+        std::fs::rename(&root, &moved).unwrap();
+        assert!(legacy_path(data, Folder::LegacyFiles).is_err());
+        assert!(!root.exists());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&moved, &root).unwrap();
+            assert!(legacy_path(data, Folder::LegacyFiles).is_err());
+        }
+    }
 
     #[test]
     fn a_text_file_is_written_whole_ending_in_one_newline_read_back_and_deleted() {
@@ -226,6 +419,16 @@ mod tests {
     /// Settings and text files are written with no lock: two writes at once
     /// leave one of them, whole, and nothing beside it.
     #[test]
+    fn failed_replace_leaves_no_temporary_transcript() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.md");
+        std::fs::create_dir(&path).unwrap();
+        assert!(replace(&path, b"private").is_err());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert!(path.is_dir());
+    }
+
+    #[test]
     fn writes_of_one_file_at_once_leave_one_of_them_whole() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
@@ -253,6 +456,20 @@ mod tests {
         }
         assert!(serde_json::from_value::<TextFile>("settings.json".into()).is_err());
         assert!(serde_json::from_value::<TextFile>("../dictionary.txt".into()).is_err());
+    }
+
+    #[test]
+    fn storage_includes_the_database_and_audio_but_excludes_other_app_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let data = temp.path();
+        assert_eq!(library_size(data).unwrap(), 0);
+        std::fs::create_dir(data.join(RECORDINGS)).unwrap();
+        std::fs::write(data.join("recordings/a.webm"), [0; 51]).unwrap();
+        std::fs::write(data.join("recordings/a.md"), [0; 2]).unwrap();
+        std::fs::write(data.join(LIBRARY), [0; 100]).unwrap();
+        std::fs::write(data.join("whispering.sqlite-wal"), [0; 10]).unwrap();
+        std::fs::write(data.join("settings.json"), [0; 5]).unwrap();
+        assert_eq!(library_size(data).unwrap(), 163);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! The only home data used by the worker is the last confirmed snapshot.
 //! The editor keeps unsent text separately, scoped to the trusted origin.
-use crate::{files, servers};
+use crate::{cloud_prefs::PrefKey, files, servers};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{path::Path, time::Duration};
@@ -13,8 +13,17 @@ static UPDATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 pub struct HomeSnapshot {
     pub home: String,
-    pub revision: String,
-    pub text: String,
+    #[serde(alias = "text")]
+    pub dictionary: Option<String>,
+    #[serde(rename = "cleanupPrompt")]
+    pub cleanup_prompt: Option<String>,
+}
+
+#[derive(Debug, Deserialize, specta::Type)]
+pub struct HomeEdit {
+    pub key: PrefKey,
+    pub base: Option<String>,
+    pub next: Option<String>,
 }
 
 pub fn load(data: &Path) -> Result<Option<HomeSnapshot>, String> {
@@ -43,10 +52,31 @@ fn origin(address: &str) -> Result<String, String> {
     Ok(url.origin().ascii_serialization())
 }
 
-async fn request(home: &str, save: Option<&HomeSnapshot>) -> Result<HomeSnapshot, String> {
+fn markdown(body: &Option<String>) -> Value {
+    match body {
+        Some(text) => json!({"fields": {}, "body": text}),
+        None => Value::Null,
+    }
+}
+
+fn validate(key: PrefKey, text: &str) -> Result<(), String> {
+    if key == PrefKey::Dictionary && text.len() > LIMIT {
+        return Err("The dictionary exceeds 64 KiB.".into());
+    }
+    crate::cloud_prefs::validate_record_text(text)
+}
+
+async fn request(
+    home: &str,
+    key: PrefKey,
+    save: Option<&HomeEdit>,
+) -> Result<Option<String>, String> {
     let (action, input) = match save {
-        Some(s) => ("save", json!({"text":s.text,"revision":s.revision})),
-        None => ("read", json!({})),
+        Some(edit) => (
+            "write",
+            json!({"key":key.api_key(),"base":markdown(&edit.base),"next":markdown(&edit.next)}),
+        ),
+        None => ("get", json!({"key":key.api_key()})),
     };
     let offline = "Could not confirm with your Epicenter. Refresh before trying again.";
     let invalid = "Unexpected reply. Check your Epicenter address and refresh.";
@@ -67,7 +97,7 @@ async fn request(home: &str, save: Option<&HomeSnapshot>) -> Result<HomeSnapshot
     }
     let mut buf = Vec::new();
     while let Some(bytes) = response.chunk().await.map_err(|_| offline)? {
-        if buf.len() + bytes.len() > LIMIT * 7 {
+        if buf.len() + bytes.len() > 256 * 1024 * 7 {
             return Err(invalid.into());
         }
         buf.extend_from_slice(&bytes);
@@ -78,22 +108,39 @@ async fn request(home: &str, save: Option<&HomeSnapshot>) -> Result<HomeSnapshot
         return Err("Epicenter declined the request. Refresh to check for changes.".into());
     }
     let data = &answer["data"];
-    let revision = data["revision"]
-        .as_str()
-        .filter(|r| !r.is_empty())
-        .ok_or(invalid)?;
-    let text = match save {
-        Some(s) => s.text.as_str(),
-        None => data["text"].as_str().ok_or(invalid)?,
-    };
-    if text.len() > LIMIT {
-        return Err("The Epicenter dictionary exceeds 64 KiB.".into());
+    let record = if let Some(edit) = save {
+        match data["ok"].as_bool() {
+            Some(true)
+                if data["current"] == markdown(&edit.next) && data.get("current").is_some() =>
+            {
+                ()
+            }
+            Some(false) => (),
+            _ => return Err(invalid.into()),
+        }
+        data.get("current")
+    } else {
+        data.get("value")
     }
-    Ok(HomeSnapshot {
-        home: home.into(),
-        revision: revision.into(),
-        text: text.into(),
-    })
+    .ok_or(invalid)?;
+    if record.is_null() {
+        return Ok(None);
+    }
+    if record["fields"] != json!({}) {
+        return Err(invalid.into());
+    }
+    let text = record["body"].as_str().ok_or(invalid)?;
+    validate(key, text)?;
+    Ok(Some(text.to_owned()))
+}
+
+pub fn refresh_best_effort(data: std::path::PathBuf) {
+    tauri::async_runtime::spawn(async move {
+        let _guard = UPDATE.lock().await;
+        if let Ok(Some(snapshot)) = load(&data) {
+            let _ = update(&data, Some(&snapshot.home), None).await;
+        }
+    });
 }
 
 #[tauri::command]
@@ -107,7 +154,7 @@ pub async fn home_snapshot<R: Runtime>(app: AppHandle<R>) -> Result<Option<HomeS
 pub async fn home_update<R: Runtime>(
     app: AppHandle<R>,
     address: Option<String>,
-    save: Option<HomeSnapshot>,
+    save: Option<HomeEdit>,
 ) -> Result<Option<HomeSnapshot>, String> {
     let _guard = UPDATE.lock().await;
     let data = files::data_dir(&app)?;
@@ -117,7 +164,7 @@ pub async fn home_update<R: Runtime>(
 async fn update(
     data: &Path,
     address: Option<&str>,
-    save: Option<&HomeSnapshot>,
+    save: Option<&HomeEdit>,
 ) -> Result<Option<HomeSnapshot>, String> {
     let Some(address) = address else {
         if save.is_some() {
@@ -129,17 +176,35 @@ async fn update(
         }
     };
     let home = origin(address)?;
-    if let Some(s) = save {
-        if s.text.len() > LIMIT {
-            return Err("The dictionary exceeds 64 KiB.".into());
+    let snapshot = if let Some(edit) = save {
+        let mut snapshot = load(data)?
+            .filter(|old| old.home == home)
+            .ok_or("Your Epicenter changed. Refresh before saving.")?;
+        let value = match edit.key {
+            PrefKey::Dictionary => &mut snapshot.dictionary,
+            PrefKey::CleanupPrompt => &mut snapshot.cleanup_prompt,
+        };
+        if *value != edit.base {
+            return Err("Review the latest preference before saving.".into());
         }
-        if s.home != home
-            || !load(data)?.is_some_and(|old| old.home == home && old.revision == s.revision)
-        {
-            return Err("Your Epicenter or dictionary changed. Refresh before saving.".into());
+        if let Some(text) = &edit.next {
+            validate(edit.key, text)?;
         }
-    }
-    let snapshot = request(&home, save).await?;
+        if edit.next.is_some() || edit.base.is_some() {
+            *value = request(&home, edit.key, Some(edit)).await?;
+        }
+        snapshot
+    } else {
+        let (dictionary, cleanup_prompt) = tokio::try_join!(
+            request(&home, PrefKey::Dictionary, None),
+            request(&home, PrefKey::CleanupPrompt, None)
+        )?;
+        HomeSnapshot {
+            home,
+            dictionary,
+            cleanup_prompt,
+        }
+    };
     let bytes = serde_json::to_vec(&snapshot).map_err(|e| e.to_string())?;
     files::replace(&data.join(FILE), &bytes)
         .map_err(|_| "Could not store the confirmed copy. Refresh before saving again.")?;
@@ -151,6 +216,18 @@ mod tests {
     use super::*;
     use crate::dictionary::Dictionary;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn original_offline_cache_is_read_without_rewriting_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let saved = br#"{"home":"https://old.example","revision":"v1","text":"Local word"}"#;
+        let path = dir.path().join(FILE);
+        std::fs::write(&path, saved).unwrap();
+        let result = load(dir.path()).unwrap().unwrap();
+        assert_eq!(result.dictionary.as_deref(), Some("Local word"));
+        assert_eq!(result.cleanup_prompt, None);
+        assert_eq!(std::fs::read(path).unwrap(), saved);
+    }
 
     #[test]
     fn trusted_origins_only() {
@@ -178,17 +255,10 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let home = format!("http://{}", listener.local_addr().unwrap());
         let server = tokio::spawn(async move {
-            for (action, answer) in [
-                (
-                    "read",
-                    json!({"data":{"text":"Shared\ncloud code -> Shadowed\ncloud code app -> Editor\num -> Noise","revision":"one"},"error":null}),
-                ),
-                ("save", json!({"error":{"message":"changed"},"data":null})),
-                ("save", json!({"data":{"revision":"two"},"error":null})),
-            ] {
+            for _ in 0..4 {
                 let (mut socket, _) = listener.accept().await.unwrap();
                 let mut request = vec![];
-                loop {
+                let (headers, value) = loop {
                     let mut chunk = [0; 1024];
                     let n = socket.read(&mut chunk).await.unwrap();
                     assert!(n > 0);
@@ -197,34 +267,62 @@ mod tests {
                         String::from_utf8_lossy(&request).split_once("\r\n\r\n")
                     {
                         if let Ok(value) = serde_json::from_str::<Value>(body) {
-                            assert!(
-                                headers.starts_with(&format!("POST /actions/whispering/{action} "))
-                            );
-                            if action == "save" {
-                                assert_eq!(value, json!({"revision":"one","text":"New"}));
-                            }
-                            break;
+                            break (headers.to_owned(), value);
                         }
                     }
-                }
-                let body = json!({"answer":answer}).to_string();
+                };
+                let shared =
+                    "Shared\ncloud code -> Shadowed\ncloud code app -> Editor\num -> Noise";
+                let result = if headers.starts_with("POST /actions/whispering/get ") {
+                    let text = match value["key"].as_str().unwrap() {
+                        "dictionary" => shared,
+                        "cleanup-prompt" => "Proofread",
+                        _ => panic!(),
+                    };
+                    json!({"value":{"fields":{},"body":text}})
+                } else {
+                    assert!(headers.starts_with("POST /actions/whispering/write "));
+                    let base = value["base"]["body"].as_str().unwrap();
+                    assert_eq!(value["key"], "dictionary");
+                    assert_eq!(value["next"], json!({"fields": {}, "body":"New"}));
+                    if base == shared {
+                        json!({"ok":false,"current":{"fields":{},"body":"Other"}})
+                    } else {
+                        assert_eq!(base, "Other");
+                        json!({"ok":true,"current":value["next"]})
+                    }
+                };
+                let body = json!({"answer":{"data":result,"error":null}}).to_string();
                 socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await.unwrap();
             }
         });
-        let mut draft = update(path, Some(&home), None).await.unwrap().unwrap();
+        let snapshot = update(path, Some(&home), None).await.unwrap().unwrap();
+        assert_eq!(snapshot.cleanup_prompt.as_deref(), Some("Proofread"));
         let dict = Dictionary::read(path);
         assert_eq!(dict.terms(), ["Shared"]);
         assert_eq!(dict.replace("Cloud code app cloud code um"), "Editor Local");
-        draft.text = "New".into();
-        assert!(update(path, Some("https://other.example"), Some(&draft))
+        let mut edit = HomeEdit {
+            key: PrefKey::Dictionary,
+            base: snapshot.dictionary,
+            next: Some("New".into()),
+        };
+        assert!(update(path, Some("https://other.example"), Some(&edit))
             .await
             .is_err());
-        assert!(update(path, Some(&home), Some(&draft)).await.is_err());
-        assert_eq!(Dictionary::read(path), dict);
-        update(path, Some(&home), Some(&draft)).await.unwrap();
+        let conflict = update(path, Some(&home), Some(&edit))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(conflict.dictionary.as_deref(), Some("Other"));
+        assert!(update(path, Some(&home), Some(&edit)).await.is_err());
+        edit.base = conflict.dictionary;
+        update(path, Some(&home), Some(&edit)).await.unwrap();
         server.await.unwrap();
         assert!(update(path, Some(&home), None).await.is_err());
-        assert_eq!(load(path).unwrap().unwrap().revision, "two");
+        assert_eq!(
+            load(path).unwrap().unwrap().cleanup_prompt,
+            snapshot.cleanup_prompt
+        );
         assert_eq!(Dictionary::read(path).terms(), ["New", "Shared"]);
         update(path, None, None).await.unwrap();
         assert_eq!(Dictionary::read(path), Dictionary::parse(local));

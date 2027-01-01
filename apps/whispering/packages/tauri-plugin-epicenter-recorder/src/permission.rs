@@ -55,6 +55,17 @@ pub fn ensure_access() -> Result<()> {
     }
 }
 
+pub fn pending() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        macos::access() == Access::NotDetermined
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
 /// Whether the system has refused this process the microphone. It reads the
 /// stored decision and never asks: a person not yet asked has refused
 /// nothing, so this is false until they answer the prompt with no. Off

@@ -87,7 +87,7 @@ pub struct Settings {
     /// The chat model that cleans up transcripts.
     #[serde(rename = "cleanup.model")]
     pub cleanup_model: String,
-    /// Where shared dictionary and cleanup prompt come from: off, Epicenter Cloud, or Personal Home.
+    /// Where shared dictionary and cleanup prompt come from: None, Epicenter Cloud, or Your Epicenter.
     #[serde(rename = "preferences.source")]
     pub preferences_source: PreferencesSource,
 }
@@ -124,7 +124,7 @@ pub enum PreferencesSource {
     Off,
     /// Epicenter Cloud shared preferences (`cloud-prefs.json` + local overrides).
     Epicenter,
-    /// Personal Home dictionary (`home-dictionary.json` + local overrides).
+    /// Dictionary from your Epicenter (`home-dictionary.json` + local overrides).
     Home,
 }
 
@@ -395,16 +395,23 @@ mod tests {
         )
         .unwrap();
         let original = file(&dir);
-        assert_eq!(Settings::read(data).unwrap().preferences_source, PreferencesSource::Home);
+        assert_eq!(
+            Settings::read(data).unwrap().preferences_source,
+            PreferencesSource::Home
+        );
         assert_eq!(file(&dir), original);
         Settings::update(data, change(json!({"output.sounds":false}))).unwrap();
         let reopened = Settings::read(data).unwrap();
         assert_eq!(reopened.preferences_source, PreferencesSource::Home);
         assert_eq!(reopened.cleanup_provider, CleanupProvider::Server);
         assert_eq!(file(&dir)["extra"], 42);
-        Settings::update(data, change(json!({
-            "preferences.source":"off", "cleanup.provider":"off"
-        }))).unwrap();
+        Settings::update(
+            data,
+            change(json!({
+                "preferences.source":"off", "cleanup.provider":"off"
+            })),
+        )
+        .unwrap();
         Settings::update(data, change(json!({"output.sounds":true}))).unwrap();
         let reopened = Settings::read(data).unwrap();
         assert_eq!(reopened.preferences_source, PreferencesSource::Off);

@@ -2,12 +2,15 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { Checkbox, IconButton, Row, Spinner } from '@epicenter/ui';
+	import AudioLinesIcon from '@lucide/svelte/icons/audio-lines';
 	import CopyIcon from '@lucide/svelte/icons/copy';
+	import FileTextIcon from '@lucide/svelte/icons/file-text';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 
-	import { excerpt } from '#lib/feed.ts';
+	import { excerpt, formatDuration } from '#lib/feed.ts';
 	import { copies } from '#lib/feedback.ts';
+	import { recordings } from '#lib/recordings.ts';
 	import { isBusy, type Listed, showUntranscribed } from '#lib/result.ts';
 
 	import ToneIcon from '../../ToneIcon.svelte';
@@ -62,7 +65,16 @@
 >
 	{#snippet detail()}
 		{@const name = travel ? travelName(item.id) : undefined}
-		{#if instead}
+		{#if instead && !recordings.desktop && item.audio && !busy}
+			<span class="flex items-center gap-2" style:view-transition-name={name}>
+				<AudioLinesIcon class="size-3.5 shrink-0" />
+				<span class="truncate">
+					Audio only{item.note?.durationMs
+						? ` · ${formatDuration(item.note.durationMs)}`
+						: ''}
+				</span>
+			</span>
+		{:else if instead}
 			<span class="flex items-center gap-2" style:view-transition-name={name}>
 				{#if busy}<Spinner />{:else}<ToneIcon
 						tone={instead.tone}
@@ -98,12 +110,12 @@
 				>
 					<SettingsIcon />
 				</IconButton>
-			{:else if item.audio}
+			{:else if item.audio && recordings.canTranscribe}
 				<IconButton
 					{tabindex}
 					command={{ label: 'Transcribe', run: ontranscribe }}
 				>
-					<RotateCwIcon />
+					{#if recordings.desktop}<RotateCwIcon />{:else}<FileTextIcon />{/if}
 				</IconButton>
 			{/if}
 		{/if}

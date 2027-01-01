@@ -17,13 +17,14 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { query } from 'wellcrafted/query';
 
-	import { commands, HEARD } from '#lib/bindings.gen.ts';
+	import { HEARD } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { app } from '#lib/queries.ts';
 	import { recorder } from '#lib/recorder.ts';
 
 	import LevelMeter from '../../LevelMeter.svelte';
 	import MicrophoneSelect from '../MicrophoneSelect.svelte';
+	import Permission from '../Permission.svelte';
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 
@@ -99,21 +100,9 @@
 <SettingsSection
 	description="A choice is used from the next recording on. While it is not connected, the system default is used."
 >
-	<SettingsRow
-		label="Record from"
-		for="record-from"
-		error={refused
-			? 'macOS has not allowed Whispering the microphone. Until it does, nothing can be recorded.'
-			: listError}
-	>
+	<SettingsRow label="Record from" for="record-from" error={listError}>
 		{#if refused}
-			<Button
-				variant="outline"
-				command={{
-					label: 'Allow in System Settings',
-					run: () => void commands.microphoneAllow(),
-				}}
-			/>
+			<Permission kind="microphone" />
 		{/if}
 		<div class="w-64 max-w-full"><MicrophoneSelect id="record-from" /></div>
 	</SettingsRow>

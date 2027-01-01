@@ -21,12 +21,15 @@
 		"typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
 	},
 	"dependencies": {
+		"@emnapi/core": "1.8.1",
+		"@emnapi/runtime": "1.8.1",
 		"@epicenter/core": "workspace:*",
 		"@epicenter/recorder": "workspace:*",
 		"@epicenter/transcription": "workspace:*",
 		"@epicenter/ui": "workspace:*",
 		"@tanstack/svelte-query": "catalog:",
 		"@tauri-apps/api": "catalog:",
+		"@tursodatabase/database-wasm": "0.8.4",
 		"wellcrafted": "catalog:"
 	},
 	"devDependencies": {
