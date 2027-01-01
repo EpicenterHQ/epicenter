@@ -1,5 +1,9 @@
-import type { Microphone, WindowPress } from './bindings.gen.ts';
-import { isBusy, type Listed } from './result.ts';
+import type {
+	Listed_Serialize as Listed,
+	Microphone,
+	WindowPress,
+} from './bindings.gen.ts';
+import { isBusy } from './result.ts';
 
 // A window command keeps its displayed ID. Only the native shortcut and CLI toggle.
 export function recordingCommands(
@@ -58,7 +62,7 @@ export function copyCommands(
 		},
 		original(recording: Listed) {
 			const { note } = recording;
-			if (!note?.original || isBusy(note)) return;
+			if (!note || isBusy(note) || !note.original) return;
 			const text = note.original;
 			return {
 				id: `copy-original:${recording.id}`,

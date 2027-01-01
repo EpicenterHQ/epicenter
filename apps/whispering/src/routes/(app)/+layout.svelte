@@ -30,7 +30,7 @@
 		EPICENTER_AUTH_CHANGED,
 		type History_Serialize,
 		MAIN_NAVIGATE,
-		type RecordingChanged,
+		type RecordingChanged_Serialize as RecordingChanged,
 		RECORDINGS_CHANGED,
 	} from '#lib/bindings.gen.ts';
 	import { createCapture } from '#lib/capture.browser.svelte.ts';

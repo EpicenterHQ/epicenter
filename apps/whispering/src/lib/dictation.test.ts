@@ -17,11 +17,11 @@ import {
 	RECORDINGS_CHANGED,
 	UNSAVED_RESOLVED,
 } from './bindings.gen.ts';
+import type { Step_Serialize as Recording } from './bindings.gen.ts';
 import type {
 	dictation as Dictation,
 	watchPill as WatchPill,
 } from './dictation.svelte';
-import type { Recording } from './result';
 
 // Runes in `.svelte.ts` need Svelte's compiler before Bun can run them.
 plugin({

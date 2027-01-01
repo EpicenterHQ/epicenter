@@ -25,7 +25,8 @@
 	import { copies, revealRecording, toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 	import { recordings } from '#lib/recordings.ts';
-	import { hasTranscript, isBusy, type Listed } from '#lib/result.ts';
+	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
+	import { hasTranscript, isBusy } from '#lib/result.ts';
 
 	import CommandPalette from '../CommandPalette.svelte';
 	import PageHeader from '../PageHeader.svelte';

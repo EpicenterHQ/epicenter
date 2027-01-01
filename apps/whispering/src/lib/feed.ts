@@ -5,7 +5,7 @@
 
 import { localDay } from '@epicenter/core/browser';
 
-import type { Listed } from './result.ts';
+import type { Listed_Serialize as Listed } from './bindings.gen.ts';
 
 /** Whether `text` holds every word of `query`, ignoring case. */
 export function matches(text: string, query: string): boolean {

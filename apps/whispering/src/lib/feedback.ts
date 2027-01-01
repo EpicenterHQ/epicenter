@@ -1,8 +1,9 @@
 import { toast } from 'svelte-sonner';
 
 import { copyCommands } from './actions.ts';
+import type { Listed_Serialize as Listed } from './bindings.gen.ts';
 import { recordings } from './recordings.ts';
-import { hasTranscript, type Listed } from './result.ts';
+import { hasTranscript } from './result.ts';
 import { isMac } from './shortcut.ts';
 
 export function revealRecording(item: Listed) {

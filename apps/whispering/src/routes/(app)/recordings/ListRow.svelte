@@ -11,7 +11,8 @@
 	import { excerpt, formatDuration } from '#lib/feed.ts';
 	import { copies } from '#lib/feedback.ts';
 	import { recordings } from '#lib/recordings.ts';
-	import { isBusy, type Listed, showUntranscribed } from '#lib/result.ts';
+	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
+	import { isBusy, showUntranscribed } from '#lib/result.ts';
 
 	import ToneIcon from '../../ToneIcon.svelte';
 	import { travelName } from '../RecordingRow.svelte';

@@ -1,10 +1,12 @@
 import { expect, test } from 'bun:test';
 
-import type { NotRecorded } from './bindings.gen.ts';
+import type {
+	Listed_Serialize as Listed,
+	NotRecorded,
+	Step_Serialize as Recording,
+} from './bindings.gen.ts';
 import {
-	type Listed,
 	MICROPHONE_SETTINGS,
-	type Recording,
 	SERVER_SETTINGS,
 	showFailure,
 	type Shown,

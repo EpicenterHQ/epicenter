@@ -47,7 +47,7 @@
 		if (!('note' in result)) return showFailure(result);
 		if (result.unsaved) return { tone: 'bad', label: 'Unsaved · Open History' };
 		// Leave the full reason in History so the next action fits the pill.
-		if (result.note.problem === 'NotCopied')
+		if ('problem' in result.note && result.note.problem === 'NotCopied')
 			return {
 				tone: 'bad',
 				label: 'Saved to History',

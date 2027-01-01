@@ -17,10 +17,10 @@
 	import { copies, revealRecording } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 	import { recordings } from '#lib/recordings.ts';
+	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
 	import {
 		hasTranscript,
 		isBusy,
-		type Listed,
 		showResult,
 		showUntranscribed,
 	} from '#lib/result.ts';
@@ -60,6 +60,7 @@
 		busy || !item.text ? showUntranscribed(item) : undefined,
 	);
 	const durationMs = $derived(item.note?.durationMs ?? 0);
+	const outcome = $derived(item.note && !isBusy(item.note) ? item.note : null);
 	const original = $derived(copies.original(item));
 	const editLabel = $derived(
 		item.text ? 'Edit transcript' : 'Write transcript',
@@ -236,7 +237,7 @@
 					<!-- A result with no reason of its own (no speech, no note) still says what to do. -->
 					{#if instead.detail}
 						<p class="text-muted-foreground">{instead.detail}</p>
-					{:else if item.audio && !item.note?.original && instead.tone !== 'busy'}
+					{:else if item.audio && !outcome?.original && instead.tone !== 'busy'}
 						<p class="text-muted-foreground">
 							Nothing was transcribed. Play it to check.
 						</p>
@@ -252,8 +253,8 @@
 				</div>
 			</div>
 		{:else}
-			{#if item.note?.problem === 'NotCopied'}
-				<ResultAlert shown={showResult(item.note)} />
+			{#if outcome?.problem === 'NotCopied'}
+				<ResultAlert shown={showResult(outcome)} />
 			{/if}
 			<p
 				bind:this={transcript}
@@ -265,7 +266,7 @@
 
 		{#if recordings.desktop && item.audio}{@render player()}{/if}
 
-		{#if original && item.note?.original}
+		{#if original && outcome?.original}
 			<div
 				class="text-muted-foreground flex flex-col gap-1 border-s-2 ps-3 text-sm"
 			>
@@ -276,7 +277,7 @@
 					bind:this={originalText}
 					class="wrap-anywhere whitespace-pre-wrap select-text"
 				>
-					{item.note.original}
+					{outcome.original}
 				</p>
 				<Button variant="ghost" class="-ms-2.5 w-fit" command={original} />
 			</div>

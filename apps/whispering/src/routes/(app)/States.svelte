@@ -14,7 +14,8 @@
 		RECORDING_SAMPLES,
 		type RecordingSample,
 	} from '#lib/result-samples.ts';
-	import { type Listed, showFailure, showResult } from '#lib/result.ts';
+	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
+	import { showFailure, showResult } from '#lib/result.ts';
 
 	import Pill from '../Pill.svelte';
 	import Page from './Page.svelte';

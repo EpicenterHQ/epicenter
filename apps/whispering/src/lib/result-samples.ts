@@ -13,8 +13,9 @@ import type {
 	NotRecorded,
 	NotRecordedName,
 	Problem,
+	Step_Serialize as Recording,
 } from './bindings.gen.ts';
-import type { Recording, Status } from './result';
+import type { Status } from './result';
 
 const TEXT = 'Remind me to send the invoice before Friday.';
 
