@@ -1074,8 +1074,9 @@ another opportunity to release the wrong build.
   switch asks the system and changes it there; nothing in `settings.json`
   repeats it, so the two cannot disagree.
 - **Cancel is global only while listening.** In **Settings → Shortcuts**,
-  choose a chord, turn it off to leave Escape to other apps, or restore
-  Escape. `shortcut.cancel` defaults to `Escape`; an empty string disables
+  click either shortcut and press new keys. Choose **Reset** for its
+  default, **Clear** or Backspace to turn it off, or Escape to leave it
+  unchanged. `shortcut.cancel` defaults to `Escape`; an empty string disables
   it. Stopping, cancelling or losing the microphone releases the keys.
   Start and stop cannot use bare Escape or the same keys as Cancel.
 - **The language dictated in is one setting, sent to whatever takes it.**

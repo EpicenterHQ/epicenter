@@ -1,73 +1,86 @@
-<!--
-	One shortcut's keys, as a button. Pressing it reads the next key press as
-	the new shortcut: modifiers and one key, or a function key alone. Escape
-	or a click elsewhere leaves it as it was. The global shortcuts stay held
-	meanwhile: pressing the current one records as it always does, and
-	the cancel shortcut discards that recording.
--->
 <script lang="ts">
-	import { buttonStyles, cn, Shortcut } from '@epicenter/ui';
+	import { Button, Popover, Shortcut } from '@epicenter/ui';
 
 	import { isMac, shortcutLabel, shortcutOf } from '#lib/shortcut.ts';
 
 	let {
 		id,
 		keys,
+		defaultKeys,
 		onchange,
 	}: {
-		id?: string;
-		/** The shortcut now; empty for none. */
+		id: string;
 		keys: string;
-		/** Hears the new shortcut. */
+		defaultKeys: string;
 		onchange: (keys: string) => void;
 	} = $props();
 
-	let reading = $state(false);
+	let open = $state(false);
+	let panel = $state<HTMLDivElement | null>(null);
+
+	function choose(next: string) {
+		open = false;
+		if (keys !== next) onchange(next);
+	}
 
 	$effect(() => {
-		if (!reading) return;
+		if (!open) return;
 		const read = (event: KeyboardEvent) => {
+			// Leave Escape, Tab and button activation to the popover.
+			const pressed = shortcutOf(event);
+			const clear =
+				event.code === 'Backspace' &&
+				!event.metaKey &&
+				!event.ctrlKey &&
+				!event.altKey &&
+				!event.shiftKey;
+			if (!clear && !pressed) return;
 			event.preventDefault();
 			event.stopPropagation();
-			if (
-				event.code === 'Escape' &&
-				!event.metaKey &&
-				!event.altKey &&
-				!event.ctrlKey &&
-				!event.shiftKey
-			)
-				return void (reading = false);
-			const pressed = shortcutOf(event);
-			if (!pressed) return;
-			reading = false;
-			if (pressed !== keys) onchange(pressed);
+			if (!event.repeat) choose(pressed ?? '');
 		};
 		window.addEventListener('keydown', read, true);
 		return () => window.removeEventListener('keydown', read, true);
 	});
 </script>
 
-<button
-	type="button"
-	{id}
-	data-slot="button"
-	class={cn(buttonStyles({ variant: 'outline' }), 'min-w-24')}
-	aria-label={reading
-		? 'Press the new shortcut'
-		: `Change shortcut${keys ? `, now ${shortcutLabel(keys, isMac())}` : ''}`}
-	onclick={(event) => {
-		// Keep this click local. Safari also needs explicit focus for blur to cancel capture.
-		event.stopPropagation();
-		event.currentTarget.focus();
-		reading = !reading;
-	}}
-	onblur={() => (reading = false)}
->
-	{#if reading}
-		<span class="text-muted-foreground">Press the keys…</span>
-	{:else if keys}
-		<Shortcut label={shortcutLabel(keys, isMac())} />
-	{:else}
-		<span class="text-muted-foreground">Set a shortcut</span>
-	{/if}
-</button>
+<Popover.Root bind:open>
+	<Popover.Trigger {id} variant="outline" class="min-w-24">
+		{#if keys}
+			<Shortcut label={shortcutLabel(keys, isMac())} />
+		{:else}
+			Set a shortcut
+		{/if}
+	</Popover.Trigger>
+	<Popover.Content
+		bind:ref={panel}
+		align="end"
+		aria-label="Edit shortcut"
+		onOpenAutoFocus={(event) => {
+			// Enter should never clear a shortcut just because the editor opened.
+			event.preventDefault();
+			panel?.focus();
+		}}
+	>
+		<div class="flex flex-col gap-1">
+			<p class="font-medium">Press a new shortcut</p>
+			<p class="text-muted-foreground">
+				Backspace clears it. Escape keeps the current shortcut.
+			</p>
+		</div>
+		<div class="flex flex-wrap items-center justify-between gap-2">
+			<Button
+				variant="ghost"
+				command={{ label: 'Clear', disabled: !keys, run: () => choose('') }}
+			/>
+			<Button
+				variant="outline"
+				command={{
+					label: 'Reset',
+					disabled: keys === defaultKeys,
+					run: () => choose(defaultKeys),
+				}}
+			/>
+		</div>
+	</Popover.Content>
+</Popover.Root>
