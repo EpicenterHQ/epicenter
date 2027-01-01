@@ -12,9 +12,7 @@
 		FAILURE_SAMPLES,
 		microphoneSamples,
 		RECORDING_SAMPLES,
-		type RecordingSample,
 	} from '#lib/result-samples.ts';
-	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
 	import { showFailure, showResult } from '#lib/result.ts';
 
 	import Pill from '../Pill.svelte';
@@ -32,21 +30,12 @@
 		return () => clearInterval(timer);
 	});
 
-	/** The sample as the list would read it from its files. */
-	const savedOf = ({ label, recording, text }: RecordingSample): Listed => ({
-		id: label,
-		at: now,
-		note: recording,
-		text,
-		audio: true,
-	});
-
 	/** What each sample shows: every recording, then every press that made none. */
 	const shownSamples = [
-		...RECORDING_SAMPLES.map((sample) => ({
-			label: sample.label,
-			shown: showResult(sample.recording),
-			sample,
+		...RECORDING_SAMPLES.map(({ label, recording, text }) => ({
+			label,
+			shown: showResult(recording),
+			sample: { id: label, at: now, note: recording, text, audio: true },
 		})),
 		...FAILURE_SAMPLES.map(({ label, failure }) => ({
 			label,
@@ -135,7 +124,7 @@
 				<!-- A press that made no recording has no row. -->
 				{#if sample}
 					<RecordingRow
-						recording={savedOf(sample)}
+						recording={sample}
 						copy
 						class="border border-dashed"
 					/>

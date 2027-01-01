@@ -27,8 +27,6 @@ export function hasTranscript(item: Listed) {
 	);
 }
 
-export type Status = Step_Serialize['status'];
-
 /**
  * How a result reads: `busy` is still under way, `good` needs no one's
  * attention, `warn` is worth reading and nothing is broken (the text went
@@ -62,7 +60,7 @@ const ENDED: Record<Ended, string> = {
 };
 
 /** What each status is called, when its problem does not name it better. */
-const STATUS: Record<Status, string> = {
+const STATUS: Record<Step_Serialize['status'], string> = {
 	transcribing: 'Transcribing',
 	cleaning: 'Cleaning up',
 	pasted: 'Paste sent',
