@@ -526,6 +526,15 @@ The layers answer different questions:
 | `worker.rs` | What happens to a recording once it stops? |
 | `outside.rs` | What does a call from a terminal ask, and what is it answered? |
 
+## Check the browser library
+
+From `apps/whispering`, run `bun --install=fallback checks/recordings.browser.mjs`
+to exercise storage, interrupted writes and recovery. To test the shared
+screens, start the [browser preview](#use-whispering-in-a-browser), then run
+`bun --install=fallback checks/browser-history.mjs <preview-url>`. It uses
+a synthetic microphone and intercepts transcription requests in fresh
+Chromium contexts at desktop and phone widths.
+
 ## Check the desktop interface
 
 From `apps/whispering`, run `bun run build` and then
