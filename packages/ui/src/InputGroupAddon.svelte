@@ -1,9 +1,9 @@
 <script module lang="ts">
 	const variants = {
 		'inline-start':
-			'pl-2 has-[>button]:-ml-1 has-[>kbd]:ml-[-0.15rem] order-first',
+			'pl-2 has-[>a]:-ml-1 has-[>button]:-ml-1 has-[>kbd]:ml-[-0.15rem] order-first',
 		'inline-end':
-			'pr-2 has-[>button]:-mr-1 has-[>kbd]:mr-[-0.15rem] order-last',
+			'pr-2 has-[>a]:-mr-1 has-[>button]:-mr-1 has-[>kbd]:mr-[-0.15rem] order-last',
 		'block-start':
 			'px-2.5 pt-2 group-has-[>input]/input-group:pt-2 [.border-b]:pb-2 order-first w-full justify-start',
 		'block-end':
@@ -39,7 +39,7 @@
 		className,
 	)}
 	onclick={(e) => {
-		if ((e.target as HTMLElement).closest('button')) {
+		if ((e.target as HTMLElement).closest('button, a')) {
 			return;
 		}
 		e.currentTarget.parentElement

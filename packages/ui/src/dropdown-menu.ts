@@ -1,5 +1,6 @@
 import CheckboxGroup from './DropdownMenuCheckboxGroup.svelte';
 import CheckboxItem from './DropdownMenuCheckboxItem.svelte';
+import Command from './DropdownMenuCommand.svelte';
 import Content from './DropdownMenuContent.svelte';
 import Group from './DropdownMenuGroup.svelte';
 import GroupHeading from './DropdownMenuGroupHeading.svelte';
@@ -19,11 +20,13 @@ import Trigger from './DropdownMenuTrigger.svelte';
 export {
 	CheckboxGroup,
 	CheckboxItem,
+	Command,
 	Content,
 	Portal,
 	Root as DropdownMenu,
 	CheckboxGroup as DropdownMenuCheckboxGroup,
 	CheckboxItem as DropdownMenuCheckboxItem,
+	Command as DropdownMenuCommand,
 	Content as DropdownMenuContent,
 	Portal as DropdownMenuPortal,
 	Group as DropdownMenuGroup,

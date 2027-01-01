@@ -6,6 +6,7 @@
 		type Command,
 		confirm,
 		createRovingFocus,
+		DropdownMenu,
 		type IdentifiedCommand,
 		Input,
 		List,
@@ -542,16 +543,15 @@
 						<ListLabel {count}>
 							{day.label}
 							{#snippet action()}
-								<MoreActions
-									label={`Actions for ${day.label}`}
-									actions={[
-										{
+								<MoreActions label={`Actions for ${day.label}`}>
+									<DropdownMenu.Command
+										variant="destructive"
+										command={{
 											label: `Delete ${count.toLocaleString()} ${count === 1 ? 'recording' : 'recordings'} from ${day.label}…`,
 											run: () => remove(day.items, day.label),
-											danger: true,
-										},
-									]}
-								/>
+										}}
+									/>
+								</MoreActions>
 							{/snippet}
 						</ListLabel>
 						{#each day.rows as r (r.id)}
