@@ -37,14 +37,12 @@ Use the original binding ID, not a space title. If in doubt, keep the store loca
 
 Migrating from `localFor(home)`? Keep the old directory. Pass
 `{ directory: join(home, '.epicenter', 'documents') }` as the third
-argument of `document`, or use the corresponding SQLite directory as
-the second argument of `sqlite`. For Markdown pass the collection directory itself.
+argument of `document`. For Markdown pass the collection directory itself.
 
 | Capability | Storage under `.epicenter/` |
 | --- | --- |
 | `bun.document(name)` | `documents/<name>.sqlite` |
 | `bun.markdown(".epicenter/records/books")` | `records/books/<key>.md` |
-| `bun.sqlite(name)` | `sqlite/` |
 
 `bun.documents()` lists local document names. `materialize(board)` produces
 a [Markdown export](../browser/README.md#markdown-export) in memory. Nothing
@@ -64,10 +62,7 @@ After an append failure, keep the handle open and pause edits. Check
 snapshot in one SQLite transaction. If that fails, copy any unsaved text
 before closing. Waiting for a save never retries it.
 
-`bun.sqlite('index')` opens a separate SQL file. Check the Result from `db.close()`.
-Use `db.transaction(tx => ...)` with the supplied synchronous driver.
-A thrown exception or returned `Err` rolls back. Returning `Ok` commits
-and passes the Result through.
+For your own SQL tables use `import { Database } from 'bun:sqlite'`. Open the same file (formerly `.epicenter/sqlite/<name>.sqlite` by default). Call the function returned by `db.transaction(fn)` and throw to roll back; Bun does not interpret a returned error Result as a rollback.
 
 ## Independent Markdown records
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.0 (2027-01-01)
+
+Breaking: remove `/sqlite`, `/database` and SQL adapter exports. Applications import their own database libraries.
+
 ## 0.15.0 (2027-01-01)
 
 Use `keepSynced` for continuous document exchange. Compose storage directly: remove `data` from `defineEpicenter`, not from your apps. Cloud space handles support explicit binary transfers with a compatible issuer and fresh permission.

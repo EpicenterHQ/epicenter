@@ -1,6 +1,6 @@
 {
 	"name": "@epicenter/core",
-	"version": "0.15.0",
+	"version": "0.16.0",
 	"description": "Epicenter: what a home's epicenter.ts imports to define its data, apps and actions, the client a page calls actions through, and the epicenter command that serves them. A home depends on it and runs it with Bun.",
 	"homepage": "https://epicenter.so",
 	"license": "AGPL-3.0-or-later",
@@ -51,24 +51,16 @@
 			"types": "./dist/document/adapter.d.ts",
 			"default": "./dist/document/adapter.js"
 		},
-		"./sqlite": {
-			"types": "./dist/document/sqlite.d.ts",
-			"default": "./dist/document/sqlite.js"
-		},
 		"./oauth": {
 			"types": "./dist/oauth.d.ts",
 			"default": "./dist/oauth.js"
-		},
-		"./database": {
-			"types": "./dist/document/database.d.ts",
-			"default": "./dist/document/database.js"
 		}
 	},
 	"publishConfig": {
 		"access": "public"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.build.json",
+		"build": "rm -rf dist && tsc -p tsconfig.build.json",
 		"prepack": "bun run build",
 		"release": "bun run ../../scripts/release-package.ts",
 		"typecheck": "bun check --no-script -p tsconfig.json",

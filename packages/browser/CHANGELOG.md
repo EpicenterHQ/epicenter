@@ -1,5 +1,9 @@
 # @epicenter/browser
 
+## 0.24.0 (2027-01-01)
+
+Breaking: remove `/worker` and its SQLite WASM bundle. Export existing OPFS data with the previous release before switching engines.
+
 ## 0.23.0 (2027-01-01)
 
 Import `document`, `documents`, `removeDocument` and `blobs` directly, SQLite from `/worker`, and `connect`, `Space` and `Model` from `/cloud`. Replace `follow` with `keepSynced`. The standalone URL module exposes `cloud.connect`. Existing IndexedDB names stay unchanged.

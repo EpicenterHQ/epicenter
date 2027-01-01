@@ -8,7 +8,6 @@ import {
 	validName,
 	yjsPool,
 } from '@epicenter/core/adapter';
-import { type Connection, database, sql } from '@epicenter/core/database';
 import type {
 	DocumentReference,
 	DocumentSchema,
@@ -20,7 +19,6 @@ import type {
 import { fileRecords } from '@epicenter/core/files';
 import { Ok } from 'wellcrafted/result';
 
-import { bunLocal } from './sql.js';
 import { openStored } from './storage.js';
 
 function backing(store: Awaited<ReturnType<typeof openStored>>) {
@@ -171,11 +169,4 @@ export function markdown(directory: string, fields?: Fields) {
 	const folder = canonical(directory);
 	const lock = <T>(run: () => Promise<T>) => reserved(folder, run);
 	return fields ? fileRecords(folder, lock, fields) : fileRecords(folder, lock);
-}
-
-export function sqlite(
-	name: string,
-	{ directory = '.epicenter/sqlite' }: Options = {},
-): ReturnType<typeof sql<Connection>> {
-	return sql(() => database(bunLocal(directory).sqlite(name)));
 }

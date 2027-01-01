@@ -9,6 +9,7 @@
  */
 
 import { lstat } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { isName } from '../name.js';
 import { builtUi } from '../paths.js';
@@ -26,12 +27,12 @@ const methodNotAllowed = (allow: string) =>
  * the same origin, cannot run as the UI. `host` is the request's, which a
  * guard has already checked.
  */
-const uiPolicy = (host: string, app: string) =>
+const uiPolicy = (host: string, app: string, isolated: boolean) =>
 	[
 		"frame-ancestors 'self'",
 		// A Host the guards pass may still hold `;` or `,`, which would add a source.
 		/^[a-z0-9.-]+(?::\d+)?$/i.test(host)
-			? `script-src ${host}/apps/${app}/`
+			? `script-src ${host}/apps/${app}/${isolated ? " 'wasm-unsafe-eval'" : ''}`
 			: "script-src 'none'",
 		"object-src 'none'",
 		"base-uri 'none'",
@@ -45,19 +46,28 @@ async function sendUi(
 	app: string,
 	home: string,
 	encoded: string,
-	policy: string,
+	host: string,
 ) {
 	const built = builtUi(home, app);
 	const resolved = await resolveStaticFile(built, encoded, {
 		allowRoot: (root) => !holdsRecords(built, home, root),
 	});
-	if (resolved !== undefined)
+	if (resolved !== undefined) {
+		// The trusted build opts in as a unit, including its workers and WASM assets.
+		const isolated = await Bun.file(
+			join(built, 'cross-origin-isolated'),
+		).exists();
 		return new Response(Bun.file(resolved.file), {
 			headers: {
-				'content-security-policy': policy,
+				'content-security-policy': uiPolicy(host, app, isolated),
+				...(isolated && {
+					'cross-origin-opener-policy': 'same-origin',
+					'cross-origin-embedder-policy': 'require-corp',
+				}),
 				...fileCache(resolved.stat),
 			},
 		});
+	}
 	const unbuilt = await lstat(built).then(
 		() => false,
 		() => true,
@@ -99,11 +109,6 @@ export function serveApps({
 				headers: { location: `/apps/${app}/` },
 			});
 		const file = pathname.slice(`/apps/${app}/`.length) || 'index.html';
-		return sendUi(
-			app,
-			folder,
-			file,
-			uiPolicy(request.headers.get('host') ?? '', app),
-		);
+		return sendUi(app, folder, file, request.headers.get('host') ?? '');
 	};
 }
