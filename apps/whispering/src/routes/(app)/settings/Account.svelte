@@ -25,7 +25,7 @@
 			grant: intelligence,
 			description:
 				intelligence?.state === 'active'
-					? `${intelligence.provider} · ${intelligence.model} · ${intelligence.dailyLimit} attempts/day`
+					? `Cleanup · ${intelligence.dailyLimit} attempts/day`
 					: 'Use Epicenter to clean up transcripts.',
 		},
 		{
@@ -35,8 +35,8 @@
 			description:
 				dataGrant?.state === 'active'
 					? settings.data?.['preferences.source'] === 'epicenter'
-						? 'Using the shared dictionary and cleanup prompt from Epicenter Cloud.'
-						: 'Cloud preferences are not selected. Choose Epicenter Cloud in Dictionary to use them.'
+						? 'Epicenter Cloud selected in Dictionary.'
+						: 'Not in use. Choose Epicenter Cloud in Dictionary.'
 					: 'Share your dictionary and cleanup prompt across devices.',
 		},
 	] as const);
@@ -153,6 +153,14 @@
 		</SettingsRow>
 	{/each}
 
+	{#if intelligence?.state === 'active'}
+		<details class="px-4 py-3 text-sm">
+			<summary class="cursor-pointer">Cleanup model</summary>
+			<p class="text-muted-foreground mt-2 wrap-anywhere">
+				{intelligence.provider} · {intelligence.model}
+			</p>
+		</details>
+	{/if}
 	{#if intelligence && dataGrant}
 		<SettingsRow
 			label="Account"

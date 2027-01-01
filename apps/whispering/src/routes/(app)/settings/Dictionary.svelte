@@ -29,7 +29,15 @@
 			mutation(app.settings.update),
 			{ 'preferences.source': value },
 		);
-		toastOnError(error, 'Could not save the setting');
+		if (error) return toastOnError(error, 'Could not save the setting');
+		if (value === 'epicenter' && connected) {
+			const { error: refreshError } = await runMutation(
+				queryClient,
+				mutation(app.cloudPrefs.refresh),
+				undefined,
+			);
+			toastOnError(refreshError, 'Could not refresh shared preferences');
+		}
 	}
 </script>
 
@@ -45,13 +53,12 @@
 		{#snippet description()}
 			{#if source === 'off'}
 				{connected
-					? 'Cloud connected, but only this device’s entries are used. Choose Epicenter Cloud to use its dictionary and cleanup prompt.'
+					? 'Cloud connected, but only local entries are in use.'
 					: 'Only this device’s dictionary and cleanup prompt are used.'}
 			{:else if source === 'epicenter' && !connected}
 				Connect to use your shared dictionary and cleanup prompt.
 			{:else}
-				Use the shared dictionary and cleanup prompt alongside this device’s
-				settings.
+				Local corrections and cleanup instructions take priority.
 			{/if}
 		{/snippet}
 		<SimpleSelect

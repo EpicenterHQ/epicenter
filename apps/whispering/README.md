@@ -272,14 +272,17 @@ enter the code in your browser. Choose **Intelligence** for cleanup,
 Selecting both Cloud features in Dictation and Dictionary before connecting
 also gives you one code. Selecting just one requests only that permission.
 Rust keeps each credential in the
-OS credential store. Recording history and audio stay on this device.
+OS credential store. The account panel reads the last known permissions
+without requesting the keys. Using Intelligence or refreshing Cloud preferences
+can still prompt for access, especially after replacing a development build.
+Recording history and audio stay on this device.
 Choosing a transcription server sends audio to that server. Choosing a
 cleanup service sends the transcript and instructions to that service.
 
 Use **Settings → Epicenter account** to disconnect either permission.
 In **Settings → Dictionary**, you can edit the shared dictionary and prompt.
-The app fetches preferences when you connect Data, at startup with Cloud
-selected, and when you choose **Refresh**. Dictation reads the last
+The app fetches preferences when you connect Data, select Epicenter Cloud,
+start with Cloud selected, or choose **Refresh**. Dictation reads the last
 confirmed local copy. Edit either field and save it explicitly. Drafts
 stay in this device's webview storage under the account that wrote them.
 Reconnect to the same account to resume. Save sends the value you started

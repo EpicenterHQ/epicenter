@@ -5,7 +5,7 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	/**  Zero-network status read: loads `epicenter.json` and verifies Keychain presence locally. */
+	/**  Last known grants and approval flow. Displaying status never opens the Keychain. */
 	epicenterStatus: (options?: InvokeOptions) => typedError<EpicenterStatus_Serialize, string>(__TAURI_INVOKE("epicenter_status", undefined, options)),
 	/**
 	 *  Start device-code authorization for one permission, or both when connecting the account,

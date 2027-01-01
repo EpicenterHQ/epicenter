@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button, Textarea } from '@epicenter/ui';
-	import { createQuery } from '@tanstack/svelte-query';
+	import { createQuery, useIsMutating } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
@@ -25,6 +25,7 @@
 		...query(app.cloudPrefs.snapshot),
 		enabled: !personal,
 	}));
+	const refreshing = useIsMutating({ mutationKey: app.cloudPrefs.refresh.key });
 	let pending = $state<PrefKey | 'refresh' | null>(null);
 
 	// Never show a cached snapshot belonging to a different account.
@@ -209,12 +210,17 @@
 <SettingsSection
 	title={source}
 	level={3}
-	description="Save to share edits. Refresh to get changes from other devices."
+	description="Save to share edits. Refresh to check for changes."
 >
 	<div class="flex flex-col gap-5 px-4 py-3.5">
 		<div class="flex flex-wrap items-center justify-between gap-2">
-			<div class="text-muted-foreground text-sm">
-				{#if !personal && snapshot.error}
+			<div
+				class="text-muted-foreground min-w-0 flex-1 basis-52 text-sm"
+				role="status"
+			>
+				{#if !personal && refreshing.current}
+					Checking Epicenter Cloud…
+				{:else if !personal && snapshot.error}
 					<span class="text-destructive">{snapshot.error.message}</span>
 				{:else if !confirmed}
 					Refresh to load your shared preferences before saving.
@@ -229,7 +235,7 @@
 				variant="outline"
 				command={{
 					label: pending === 'refresh' ? 'Refreshing…' : 'Refresh',
-					disabled: !!pending,
+					disabled: !!pending || (!personal && !!refreshing.current),
 					run: refresh,
 				}}
 			/>
@@ -239,7 +245,10 @@
 			{@const draft = drafts[field.key]}
 			{@const serverVal = confirmedValue(field.key)}
 			{@const saving = pending === field.key}
-			{@const cannotSave = !confirmed || (!!pending && !saving)}
+			{@const cannotSave =
+				!confirmed ||
+				(!personal && !!refreshing.current) ||
+				(!!pending && !saving)}
 			<div
 				class="flex flex-col gap-2"
 				class:border-t={index > 0}
@@ -258,7 +267,11 @@
 				</label>
 				{#if draft?.text === null}
 					<p class="text-sm">
-						Pending deletion. Dictation still uses the confirmed copy.
+						Pending deletion. Save to remove the shared copy.
+					</p>
+				{:else if draft && !saving && (!confirmed || draft.base === serverVal)}
+					<p class="text-muted-foreground text-sm" role="status">
+						Draft on this device · Not shared yet
 					</p>
 				{/if}
 				{#if warnings[field.key]}

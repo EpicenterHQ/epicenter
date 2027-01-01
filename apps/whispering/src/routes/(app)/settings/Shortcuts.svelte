@@ -5,6 +5,7 @@
 	another app holds it.
 -->
 <script lang="ts">
+	import { Shortcut } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
@@ -35,11 +36,11 @@
 </script>
 
 <SettingsSection
-	description="This works from any app, while Whispering is open. Press it to change it."
+	description="These shortcuts work from any app while Whispering is open."
 >
 	<SettingsRow
 		label="Start and stop"
-		description="Press once to start recording, and again to stop. Escape cancels while recording."
+		description="Press once to record and again to finish. Select the shortcut to change it."
 		for="shortcut-toggle"
 		error={unheld}
 	>
@@ -48,5 +49,11 @@
 			keys={settings.data?.['shortcut.toggle'] ?? ''}
 			onchange={(keys) => save({ 'shortcut.toggle': keys })}
 		/>
+	</SettingsRow>
+	<SettingsRow
+		label="Cancel recording"
+		description="Discards the current recording. Escape is only reserved while listening."
+	>
+		<Shortcut label="Esc" />
 	</SettingsRow>
 </SettingsSection>

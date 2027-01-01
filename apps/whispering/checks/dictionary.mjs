@@ -23,7 +23,10 @@ try {
 	});
 	await page.addInitScript(() => {
 		const answers = {
-			settings_read: { 'preferences.source': 'home' },
+			settings_read: {
+				'preferences.source': 'home',
+				'cleanup.provider': 'server',
+			},
 			needs_list: [],
 			microphone_read: { kind: 'idle' },
 			'plugin:event|listen': 1,
@@ -187,6 +190,13 @@ try {
 	await page.getByRole('button', { name: 'Use built-in default' }).waitFor();
 	await page.reload();
 	assert.equal(await personalPrompt.inputValue(), 'Keep names.');
+	await page.getByText(/Using instructions from Your Epicenter/).waitFor();
+	assert.equal(
+		await page
+			.getByRole('textbox', { name: 'Cleanup instructions', exact: true })
+			.inputValue(),
+		'Keep names.',
+	);
 	assert.equal(await dictionary.inputValue(), 'Reviewed');
 
 	// Cloud drafts belong to one account. A missing cache does not prove
@@ -258,9 +268,13 @@ try {
 	await page.locator('#preferences-source').click();
 	await page.getByRole('option', { name: 'Epicenter Cloud' }).click();
 	await page.waitForFunction(() => localStorage.source === 'epicenter');
+	await page.waitForFunction(() =>
+		window.calls.includes('cloud_prefs_refresh'),
+	);
 	await page.getByText(/Whispering uses the last saved copy/).waitFor();
 	assert.equal(await shared.inputValue(), 'Bob spelling');
 	await shared.fill('Bob draft');
+	await page.getByText(/Not shared yet/).waitFor();
 	await page.evaluate(() => {
 		localStorage.account = 'alice';
 		localStorage.alice = 'New spelling';
