@@ -12,7 +12,7 @@ import {
 	type InferError,
 	type InferErrors,
 } from 'wellcrafted/error';
-import type { Result } from 'wellcrafted/result';
+import { Ok, type Result } from 'wellcrafted/result';
 
 import { isPlainObject } from './json.js';
 
@@ -26,17 +26,28 @@ export type PublicError = { name: string; message: string; next?: string };
 /** An action's answer on every surface: what it returned, or the error itself. */
 export type Answer = Result<unknown, PublicError>;
 
-/** Whether `value` is a Result: `{ data, error }` and nothing else. */
+/** Only this exact pair is reserved. Larger records may also have data and error fields. */
+function hasResultKeys(
+	value: unknown,
+): value is { data: unknown; error: unknown } {
+	return (
+		isPlainObject(value) &&
+		Object.hasOwn(value, 'data') &&
+		Object.hasOwn(value, 'error') &&
+		Reflect.ownKeys(value).length === 2
+	);
+}
+
 export function isResult(value: unknown): value is Answer {
-	if (
-		!isPlainObject(value) ||
-		Reflect.ownKeys(value).length !== 2 ||
-		!Object.hasOwn(value, 'error') ||
-		!Object.hasOwn(value, 'data')
-	)
-		return false;
+	return hasResultKeys(value) && isValidPair(value);
+}
+
+function isValidPair(value: {
+	data: unknown;
+	error: unknown;
+}): value is Answer {
 	const { error } = value;
-	if (error === null) return true;
+	if (error === null) return value.data !== undefined;
 	return (
 		value.data === null &&
 		isPlainObject(error) &&
@@ -93,11 +104,30 @@ export const ActionError = defineErrors({
 	NotStarted: (body: { message: string; next?: string }) => body,
 });
 /** The names only Epicenter answers: they say whether an action ran. */
-export const PLATFORM_NAMES: readonly string[] = [
+const PLATFORM_NAMES: readonly string[] = [
 	'NotStarted',
 	'Threw',
 	'Unreachable',
 ] satisfies (keyof typeof ActionError)[];
+
+/** Only a handler can return plain data. A wire answer must already be a Result. */
+export function answerFromRun(value: unknown): Answer {
+	if (value === undefined)
+		return ActionError.Threw({
+			message: 'Return null for no value, not undefined',
+		});
+	if (!hasResultKeys(value)) return Ok(value);
+	if (!isValidPair(value))
+		return ActionError.Threw({
+			message:
+				'Expected a valid Result; wrap a data/error record in Ok to return it as data',
+		});
+	if (value.error && PLATFORM_NAMES.includes(value.error.name))
+		return ActionError.Threw({
+			message: `The action returned ${value.error.name}, a name only Epicenter answers`,
+		});
+	return value;
+}
 
 export type ActionError = InferErrors<typeof ActionError>;
 export type Misfit = InferError<typeof ActionError.Misfit>;

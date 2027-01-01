@@ -1,11 +1,72 @@
-import { expect, test } from 'bun:test';
+import { expect, expectTypeOf, test } from 'bun:test';
 
 import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
 
-import { defineAction, type Update } from './action.js';
+import { type ActionContext, defineAction } from './action.js';
+import type { Threw } from './answer.js';
 import { defineEpicenter } from './epicenter.js';
 import { field } from './field.js';
+
+test('ordinary values and explicit failures share one inferred Result', async () => {
+	const lookup = defineAction({
+		description: 'Look up a row',
+		input: { id: field.text() },
+		async run({ id }) {
+			if (id === 'missing')
+				return Err({ name: 'MissingRow' as const, message: 'No row', id });
+			if (id === 'broken') throw new Error('offline');
+			return { id };
+		},
+	});
+	const found = await lookup({ id: 'a' });
+	expectTypeOf(found.data).toEqualTypeOf<{ id: string } | null>();
+	expectTypeOf(found.error).toEqualTypeOf<
+		{ name: 'MissingRow'; message: string; id: string } | Threw | null
+	>();
+	expect(found).toEqual(Ok({ id: 'a' }));
+	expect(await lookup({ id: 'missing' })).toEqual(
+		Err({ name: 'MissingRow', message: 'No row', id: 'missing' }),
+	);
+	expect(await lookup({ id: 'broken' })).toEqual(
+		Err({ name: 'Threw', message: 'offline' }),
+	);
+});
+
+test('only the outermost, exact Result shape is interpreted', async () => {
+	const record = { ...Ok(false), source: 'cache' };
+	const read = defineAction({ description: 'Read', run: () => record });
+	const nested = defineAction({
+		description: 'Return a Result as data',
+		run: () => Ok(Ok(false)),
+	});
+	expectTypeOf((await read()).data).toEqualTypeOf<typeof record | null>();
+	expect(await read()).toEqual(Ok(record));
+	expect(await nested()).toEqual(Ok(Ok(false)));
+	const malformed = defineAction({
+		description: 'An untyped producer returned an invalid Result',
+		// @ts-expect-error A malformed Result is not successful JSON data.
+		run: () => Err('not a named error'),
+	});
+	expect((await malformed()).error?.name).toBe('Threw');
+});
+
+test('null is an explicit success; missing returns are not', async () => {
+	const empty = defineAction({ description: 'No payload', run: () => null });
+	expect(await empty()).toEqual(Ok(null));
+	const missing = defineAction({
+		description: 'Missing return',
+		// Simulate an untyped JavaScript handler.
+		run: () => undefined as never,
+	});
+	const wrapped = defineAction({
+		description: 'Missing payload',
+		// @ts-expect-error Ok does not make undefined JSON.
+		run: () => Ok(undefined),
+	});
+	expect((await missing()).error?.name).toBe('Threw');
+	expect((await wrapped()).error?.name).toBe('Threw');
+});
 
 const count = defineAction({
 	description: 'Count to a number, saying each one',
@@ -13,7 +74,7 @@ const count = defineAction({
 		to: field.integer({ minimum: 1 }),
 		label: Type.Optional(field.text()),
 	},
-	async run({ to, label = 'n' }, update: Update<{ at: number }>) {
+	async run({ to, label = 'n' }, { update }: ActionContext<{ at: number }>) {
 		for (let at = 1; at <= to; at++) update({ at });
 		return Ok(`${label}=${to}`);
 	},
@@ -30,7 +91,7 @@ test("a direct call's signal reaches run, and one without a signal never aborts"
 	const waits = defineAction({
 		description: 'Waits for its caller to leave',
 		input: {},
-		async run(_input, _update, signal) {
+		async run(_input, { signal }) {
 			if (!signal.aborted)
 				await new Promise((gone) =>
 					signal.addEventListener('abort', gone, { once: true }),
@@ -47,7 +108,7 @@ test("a direct call's signal reaches run, and one without a signal never aborts"
 	const seen = defineAction({
 		description: 'Checks each call gets its own signal',
 		input: {},
-		run: (_input, _update, signal) => {
+		run: (_input, { signal }) => {
 			signals.add(signal);
 			return Ok(signal.aborted);
 		},
@@ -59,7 +120,15 @@ test("a direct call's signal reaches run, and one without a signal never aborts"
 
 /** Types only: checked, never run. */
 export function typed() {
-	const app = { description: 'Counts', actions: { count } };
+	const app = { count };
+	// @ts-expect-error count has a required field
+	void count();
+	defineAction({
+		description: 'Read',
+		// @ts-expect-error presentation belongs to the caller
+		console: { title: 'Read' },
+		run: () => Ok(1),
+	});
 	// @ts-expect-error: serve is the command's own word.
 	defineEpicenter({ actions: { serve: app } });
 
@@ -75,7 +144,7 @@ export function typed() {
 	void fixed({ n: 1 }, { signal: options.signal });
 
 	defineEpicenter({
-		actions: { counter: { description: 'Counts', actions: { fixed } } },
+		actions: { counter: { fixed } },
 	});
 
 	const loose = defineAction({
@@ -85,7 +154,7 @@ export function typed() {
 	});
 	defineEpicenter({
 		// @ts-expect-error: a loose name would make every name a UI sees a string.
-		actions: { counter: { description: 'Counts', actions: { loose } } },
+		actions: { counter: { loose } },
 	});
 
 	defineAction({
@@ -97,24 +166,21 @@ export function typed() {
 	});
 }
 
-test('console confirmation is captured per definition and never gates a direct call', async () => {
-	const confirm = { label: 'Look up' };
-	const lookup = {
+test('omitted fields define a closed empty input; optional inputs default to an empty object', async () => {
+	const lookup = defineAction({
 		description: 'Find a match',
-		input: {},
-		run: () => Ok(42),
-		readOnly: true,
-	} as const;
-	// @ts-expect-error Bun loads untyped declarations too. A string must not bypass the retry warning.
-	expect(() => defineAction({ ...lookup, readOnly: 'false' })).toThrow(
-		'readOnly',
-	);
-	const action = defineAction({ ...lookup, console: { confirm } });
-	confirm.label = 'Changed';
-	expect(action.console?.confirm).toEqual({ label: 'Look up' });
-	expect(action.readOnly).toBe(true);
-	expect(await action({})).toEqual(Ok(42));
-	expect(() =>
-		defineAction({ ...lookup, console: { confirm: { label: '  ' } } }),
-	).toThrow('button label');
+		run: (input) => Ok(Object.keys(input)),
+	});
+	expect(lookup.input).toMatchObject({
+		required: [],
+		additionalProperties: false,
+	});
+	expect(await lookup()).toEqual(Ok([]));
+	const page = defineAction({
+		description: 'Read a page',
+		input: { limit: Type.Optional(field.integer()) },
+		run: ({ limit = 10 }) => Ok(limit),
+	});
+	expect(await page()).toEqual(Ok(10));
+	expect(await page({ limit: 3 })).toEqual(Ok(3));
 });

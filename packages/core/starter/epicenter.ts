@@ -6,7 +6,6 @@ import {
 	defineData,
 	defineEpicenter,
 	field,
-	Ok,
 	timeId,
 } from '@epicenter/core';
 
@@ -21,27 +20,22 @@ const data = defineData(import.meta.dir, {
 export default defineEpicenter({
 	actions: {
 		books: {
-			description: 'My reading list',
-			actions: {
-				add: defineAction({
-					description: 'Add a book by title',
-					input: { title: field.text() },
-					run: ({ title }) =>
-						data.books.write(timeId(), {
-							base: null,
-							next: { body: title, fields: { finished: false } },
-						}),
-				}),
-				list: defineAction({
-					readOnly: true,
-					description: 'List my books or report the first unreadable record',
-					input: {},
-					run: async () => {
-						const books = await data.books.entries();
-						return books.error ? books : Ok(books.data.map(([, book]) => book));
-					},
-				}),
-			},
+			add: defineAction({
+				description: 'Add a book by title',
+				input: { title: field.text() },
+				run: ({ title }) =>
+					data.books.write(timeId(), {
+						base: null,
+						next: { body: title, fields: { finished: false } },
+					}),
+			}),
+			list: defineAction({
+				description: 'List my books or report the first unreadable record',
+				run: async () => {
+					const books = await data.books.entries();
+					return books.error ? books : books.data.map(([, book]) => book);
+				},
+			}),
 		},
 	},
 });

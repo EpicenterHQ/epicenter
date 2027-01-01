@@ -30,7 +30,7 @@ export function compileSchedules(
 		if (!isPlainObject(definition))
 			return problem('expected { cron, action, input }');
 		if ('target' in definition)
-			return problem('use only the app.action address, without target');
+			return problem('use only the namespace.action address, without target');
 		const { cron, action, input = {} } = definition;
 		if (typeof cron !== 'string') return problem('cron must be a string');
 		try {
@@ -41,10 +41,11 @@ export function compileSchedules(
 		}
 		const parts = typeof action === 'string' ? action.split('.') : [];
 		if (parts.length !== 2 || !parts.every(isName))
-			return problem('action must be app.action');
-		const [appName, actionName] = parts as [string, string];
-		const target = program.apps[appName]?.actions[actionName];
-		if (!target) return problem(`there is no action ${appName} ${actionName}`);
+			return problem('action must be namespace.action');
+		const [namespace, actionName] = parts as [string, string];
+		const target = program.actions[namespace]?.[actionName];
+		if (!target)
+			return problem(`there is no action ${namespace} ${actionName}`);
 		if (!isPlainObject(input)) return problem('input must be one JSON object');
 		let inputJson: string;
 		try {

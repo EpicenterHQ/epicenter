@@ -96,7 +96,7 @@ async function fixture() {
 		});
 		const mcp = mcpHandler({ flights: { daily } });
 		export default defineEpicenter({
-			actions: { flights: { description: 'Flights', actions: { daily } } },
+			actions: { flights: { daily } },
 			schedules: { 'morning-flights': { cron: '0 8 * * *', action: 'flights.daily', input: {} } },
 			fetch: (request) => (new URL(request.url).pathname === '/mcp' ? mcp(request) : undefined),
 		});
@@ -342,7 +342,7 @@ test('a run that throws after load answers and logs Threw over HTTP, MCP and a s
 	expect(calls).toHaveLength(3);
 	for (const record of calls) {
 		expect(record.data).toMatchObject({
-			app: 'flights',
+			namespace: 'flights',
 			action: 'daily',
 			error: { name: 'Threw', message: 'fixture action failure' },
 		});

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0 (2027-01-01)
+
+Breaking: register plain action namespaces with `actions: { notes }`. Remove the namespace's `{ description, actions }` wrapper and each action's `readOnly` hint. Use `home.actions.notes.list` and `listing.actions.notes.list` instead of `home.registrations` and `listing.apps`. Upgrade the CLI and discovery consumers together. Action URLs and UI mounts are unchanged.
+
+Omit `input` for actions without fields. Replace `run(input, update, signal)` with `run(input, { update, signal })`. Return JSON data for success or an explicit Result. Direct calls now resolve to a Result even when a handler throws: check `error.name` for `Threw` rather than catching a rejection. See [returning data and reporting failures](README.md#returning-data-and-reporting-failures).
+
 ## 0.17.0 (2027-01-01)
 
 Breaking: replace `apps: { pi: page }` with `ui: { '/pi': page }`. Mount paths are independent of action groups. Use `'/apps/pi'` to keep an existing address, or `'/'` for a home screen. Rebuild with `epicenter build` or select a path with `epicenter build /pi`. Discover mounts in the top-level `ui` array from `GET /actions/` instead of checking each group's `ui` flag.

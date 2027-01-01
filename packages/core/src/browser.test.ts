@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
 
-import { defineAction, type Update } from './action.js';
+import { type ActionContext, defineAction } from './action.js';
 import { ActionError } from './answer.js';
 import { connect, query } from './browser.js';
 import { programOf } from './command/program.js';
@@ -37,13 +37,13 @@ function flights({ watches }: Data) {
 			if (!found) return ActionError.Missing({ path: `data/watches/${id}.md` });
 			// @ts-expect-error: watches has no field price, so typecheck fails.
 			void found.fields.price;
-			return Ok({ to: found.fields.to, nights: found.fields.nights });
+			return { to: found.fields.to, nights: found.fields.nights };
 		},
 	});
 	const add = defineAction({
 		description: 'Add a trip idea',
 		input: { id: field.text(), to: field.text() },
-		async run({ id, to }, update: Update<{ step: string }>) {
+		async run({ id, to }, { update }: ActionContext<{ step: string }>) {
 			update({ step: 'writing' });
 			const saved = await watches.write(id, {
 				base: null,
@@ -72,7 +72,7 @@ function flights({ watches }: Data) {
 			});
 		},
 	});
-	return { description: 'Trip ideas', actions: { idea, add, inspect } };
+	return { idea, add, inspect };
 }
 
 const home = defineEpicenter({ actions: { flights: flights(data) } });

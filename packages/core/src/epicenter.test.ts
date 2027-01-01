@@ -17,24 +17,22 @@ afterAll(() => rmSync(folder, { recursive: true, force: true }));
 test('a schedule uses the named action’s input, in TypeScript and at startup', () => {
 	const apps = {
 		flights: {
-			description: 'Flights',
-			actions: {
-				daily: defineAction({
-					description: 'Check due flights',
-					input: { recheck: Type.Optional(field.boolean()) },
-					run: () => Ok(null),
-				}),
-				get: defineAction({
-					description: 'Get a watch by id',
-					input: { id: field.text() },
-					run: () => Ok(null),
-				}),
-			},
+			daily: defineAction({
+				description: 'Check due flights',
+				input: { recheck: Type.Optional(field.boolean()) },
+				run: () => Ok(null),
+			}),
+			get: defineAction({
+				description: 'Get a watch by id',
+				input: { id: field.text() },
+				run: () => Ok(null),
+			}),
 		},
 	};
 	const cron = '0 8 * * *';
 	const schedules = {
 		morning: { cron, action: 'flights.daily' },
+		recheck: { cron, action: 'flights.daily', input: { recheck: true } },
 	} as const;
 	expect(
 		programOf(defineEpicenter({ actions: apps, schedules }), folder).problem,
@@ -87,7 +85,7 @@ test('an address selects a registration even when two apps share an action', () 
 		input: {},
 		run: () => Ok(null),
 	});
-	const app = { description: 'Inbox', actions: { run } };
+	const app = { run };
 	const apps = { work: app, personal: app };
 	const tick = { cron: '* * * * *', action: 'work.run' } as const;
 	const program = programOf(
@@ -102,7 +100,7 @@ test('an address selects a registration even when two apps share an action', () 
 		{ ...tick, action: 'work.run.extra' },
 	]) {
 		expect(
-			programOf({ registrations: apps, schedules: { tick: invalid } }, folder)
+			programOf({ actions: apps, schedules: { tick: invalid } }, folder)
 				.problem,
 		).toContain('schedules.tick');
 	}

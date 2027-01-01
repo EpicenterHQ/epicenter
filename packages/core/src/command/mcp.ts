@@ -1,6 +1,6 @@
 /**
  * Opt-in MCP Streamable HTTP handler (`@epicenter/core/mcp`): one tool per
- * exposed action, named `<app>_<action>`. Listing and calling share the same
+ * exposed action, named `<namespace>_<action>`. Listing and calling share the same
  * set of tools and schemas. `tools/call` validates and runs the action through
  * `callAction`, answering `{ data, error }` as `structuredContent`, with
  * `isError` for any error. Updates are not sent: an MCP client reads only the
@@ -63,17 +63,17 @@ function toolResult(answer: Answer) {
 	};
 }
 
-function actionsOf(app: string, group: ToolGroup): ActionMap {
+function actionsOf(namespace: string, group: ToolGroup): ActionMap {
 	if (!isPlainObject(group))
 		throw new TypeError(
-			`Expected MCP group "${app}" to be an object of actions`,
+			`Expected MCP group "${namespace}" to be an object of actions`,
 		);
 	if ('actions' in group && isPlainObject(group.actions))
 		return group.actions as ActionMap;
 	return group as ActionMap;
 }
 
-const EMPTY_PROGRAM: Program = { apps: {} };
+const EMPTY_PROGRAM: Program = { actions: {}, ui: {} };
 
 /**
  * Create a Web Fetch handler exposing the given actions as MCP tools over
@@ -86,26 +86,26 @@ export function mcpHandler(groups: McpToolGroups) {
 			'Expected mcpHandler to receive an object of action groups',
 		);
 	const tools = new Map<string, McpTool>();
-	for (const [app, group] of Object.entries(groups)) {
-		if (!isName(app))
+	for (const [namespace, group] of Object.entries(groups)) {
+		if (!isName(namespace))
 			throw new TypeError(
-				`MCP group name ${JSON.stringify(app)} must be ${NAME_RULE}`,
+				`MCP group name ${JSON.stringify(namespace)} must be ${NAME_RULE}`,
 			);
-		const actions = actionsOf(app, group);
+		const actions = actionsOf(namespace, group);
 		for (const [key, run] of Object.entries(actions)) {
 			if (!isName(key))
 				throw new TypeError(
-					`MCP action ${app}.${JSON.stringify(key)} must be ${NAME_RULE}`,
+					`MCP action ${namespace}.${JSON.stringify(key)} must be ${NAME_RULE}`,
 				);
 			const input: unknown =
 				typeof run === 'function' ? (run as Partial<Action>).input : undefined;
 			if (!isPlainObject(input))
 				throw new TypeError(
-					`MCP action ${app}.${key} must be made with defineAction`,
+					`MCP action ${namespace}.${key} must be made with defineAction`,
 				);
 			const schema = snapshotInput(input);
 			const target: RegisteredAction = Object.freeze({
-				key: Object.freeze([app, key] as const),
+				key: Object.freeze([namespace, key] as const),
 				run,
 				description: run.description,
 				input: schema,
@@ -121,9 +121,9 @@ export function mcpHandler(groups: McpToolGroups) {
 			);
 			if (missing !== undefined)
 				throw new TypeError(
-					`Cannot expose ${app}.${key} through MCP: required input "${missing}" is an upload`,
+					`Cannot expose ${namespace}.${key} through MCP: required input "${missing}" is an upload`,
 				);
-			const name = `${app}_${key}`;
+			const name = `${namespace}_${key}`;
 			tools.set(name, {
 				target,
 				listing: {
@@ -149,10 +149,10 @@ export function mcpHandler(groups: McpToolGroups) {
 			async ({ params }, extra) => {
 				const tool = tools.get(params.name);
 				if (!tool) {
-					const [app = '', action = ''] = params.name.split('_');
+					const [namespace = '', action = ''] = params.name.split('_');
 					return toolResult(
 						ActionError.NotStarted({
-							message: `${app} has no action ${JSON.stringify(action)} available through MCP`,
+							message: `${namespace} has no action ${JSON.stringify(action)} available through MCP`,
 						}),
 					);
 				}

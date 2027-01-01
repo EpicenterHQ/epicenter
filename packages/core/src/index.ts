@@ -1,6 +1,11 @@
 export { defineErrors } from 'wellcrafted/error';
 export { Err, Ok, partitionResults, type Result } from 'wellcrafted/result';
-export { type Action, defineAction, type Update } from './action.js';
+export {
+	type Action,
+	type ActionContext,
+	defineAction,
+	type Update,
+} from './action.js';
 export {
 	ActionError,
 	type Exists,
@@ -23,7 +28,6 @@ export type {
 export { replaceFile } from './disk.js';
 export {
 	type ActionAddress,
-	type App,
 	type Collection,
 	defineEpicenter,
 	type Epicenter,

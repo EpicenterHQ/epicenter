@@ -27,8 +27,8 @@ const count = defineAction({
 	run: ({ to }) => Ok(to),
 });
 
-test('serve refuses an apps object missing, and names that are not names', () => {
-	const app = { description: 'Counts', actions: { count } };
+test('serve refuses a missing actions object, and names that are not names', () => {
+	const app = { count };
 	expect(problemsOf(defineEpicenter({ actions: { counter: app } }))).toEqual(
 		[],
 	);
@@ -37,28 +37,28 @@ test('serve refuses an apps object missing, and names that are not names', () =>
 	]);
 	expect(
 		problemsOf({
-			registrations: {
+			actions: {
 				Counter: app,
-				counter: { description: 'Counts', actions: { do_it: count } },
+				counter: { do_it: count },
 			},
 		}),
 	).toEqual([
-		'The app name "Counter" must be lowercase letters, digits and dashes, starting with a letter',
+		'The namespace name "Counter" must be lowercase letters, digits and dashes, starting with a letter',
 		'actions.counter has the action "do_it", which must be lowercase letters, digits and dashes, starting with a letter',
 	]);
 });
 
-test('serve refuses an app that is not one, an action not made by defineAction, and a schema that does not compile', () => {
+test('serve refuses an invalid namespace, an action not made by defineAction, and a schema that does not compile', () => {
 	const odd = defineAction({
 		description: 'Has a raw pattern that is not a regular expression',
 		input: { code: Type.String({ pattern: '[' }) },
 		run: () => Ok(null),
 	});
 	const problems = problemsOf({
-		registrations: {
+		actions: {
 			// The app function, not what it returns: a common slip.
-			flights: () => ({ description: 'Flights', actions: {} }),
-			counter: { description: 'Counts', actions: { count, odd, plain: {} } },
+			flights: () => ({}),
+			counter: { count, odd, plain: {} },
 		},
 	});
 	expect(problems).toHaveLength(3);
@@ -79,7 +79,7 @@ test('serve refuses a ui that is not an imported index.html, or whose folder is 
 	const withUi = (ui: unknown) =>
 		programOf(
 			{
-				registrations: {},
+				actions: {},
 				ui: { '/notes': ui },
 			},
 			home,
@@ -118,7 +118,7 @@ test('serve refuses a ui that is not an imported index.html, or whose folder is 
 	expect(
 		programOf(
 			{
-				registrations: {},
+				actions: {},
 				ui: { '/a': pageIn('/srv') },
 			},
 			'/srv/..home',
@@ -141,7 +141,7 @@ test("serve follows links before deciding a page's folder holds the home or its 
 		const problemOf = (folder: string, at = home) =>
 			programOf(
 				{
-					registrations: {},
+					actions: {},
 					ui: { '/a': { index: join(folder, 'index.html') } },
 				},
 				at,
@@ -173,7 +173,7 @@ test("serve follows links before deciding a page's folder holds the home or its 
 test('every declared schedule is registered and its input checked', () => {
 	const load = (to: number) =>
 		defineEpicenter({
-			actions: { counter: { description: 'Counter', actions: { count } } },
+			actions: { counter: { count } },
 			schedules: {
 				tick: {
 					cron: '* * * * *',
@@ -204,9 +204,9 @@ test('origin accepts only clean http/https origins and fetch must be a function'
 		'ftp://studio.example.com',
 	])
 		expect(load(bad).problem).toContain('origin');
-	expect(
-		programOf({ registrations: {}, fetch: 'nope' }, folder).problem,
-	).toContain('fetch');
+	expect(programOf({ actions: {}, fetch: 'nope' }, folder).problem).toContain(
+		'fetch',
+	);
 });
 
 test('HTTP and schedules keep their registration when the author changes the original table or schema', async () => {
@@ -218,8 +218,8 @@ test('HTTP and schedules keep their registration when the author changes the ori
 		});
 	const apps = {
 		demo: {
-			description: 'Demo',
-			actions: { first: make('first'), other: make('other') },
+			first: make('first'),
+			other: make('other'),
 		},
 	};
 	const program = programOf(
@@ -235,14 +235,17 @@ test('HTTP and schedules keep their registration when the author changes the ori
 		}),
 		folder,
 	);
-	const first = apps.demo.actions.first;
+	const first = apps.demo.first;
 	const job = program.schedules?.[0];
 	if (!job) throw Error(program.problem);
 	expect(job.target.run).toBe(first);
-	Object.assign(apps.demo.actions, { first: apps.demo.actions.other });
+	Object.assign(apps.demo, { first: apps.demo.other });
 	Object.assign(first.input.properties, { word: field.integer() });
 	expect(job.target.input.properties.word).toMatchObject({ type: 'string' });
-	for (const call of [{ app: 'demo', action: 'first' }, { target: job.target }])
+	for (const call of [
+		{ namespace: 'demo', action: 'first' },
+		{ target: job.target },
+	])
 		expect(
 			await callAction(program, { ...call, input: JSON.parse(job.inputJson) }),
 		).toEqual(Ok('first'));
@@ -254,11 +257,11 @@ test('scheduled JSON cannot supply uploads, but may omit optional files', () => 
 		input: { files: Type.Optional(field.files({ maxItems: 2, maxBytes: 1 })) },
 		run: () => Ok(null),
 	});
-	const apps = { demo: { description: 'Demo', actions: { upload } } };
+	const apps = { demo: { upload } };
 	const load = (input: object) =>
 		programOf(
 			{
-				registrations: apps,
+				actions: apps,
 				schedules: {
 					tick: { cron: '* * * * *', action: 'demo.upload', input },
 				},
@@ -275,16 +278,14 @@ test('scheduled JSON cannot supply uploads, but may omit optional files', () => 
 });
 
 test('serve reserves then at both levels, and the browser freezes action keys', () => {
-	const app = { description: 'Demo', actions: { count } };
+	const app = { count };
 	const reserved: string = 'then';
 	const badApp = { [reserved]: app };
 	const badAction = {
-		demo: { description: 'Demo', actions: { [reserved]: count } },
+		demo: { [reserved]: count },
 	};
 	for (const apps of [badApp, badAction])
-		expect(programOf({ registrations: apps }, folder).problem).toContain(
-			reserved,
-		);
+		expect(programOf({ actions: apps }, folder).problem).toContain(reserved);
 	const home = defineEpicenter({ actions: { demo: app } });
 	const browser = connect<typeof home>();
 	expect(Object.isFrozen(browser.demo.count.key)).toBe(true);
@@ -301,19 +302,19 @@ test('registration reads metadata once and refuses broken declarations before se
 			return schema;
 		},
 	});
-	const app = { description: 'Demo', actions: { run } };
-	const program = programOf({ registrations: { demo: app } }, folder);
+	const app = { run };
+	const program = programOf({ actions: { demo: app } }, folder);
 	expect(
-		await callAction(program, { app: 'demo', action: 'run', input: {} }),
+		await callAction(program, { namespace: 'demo', action: 'run', input: {} }),
 	).toEqual(Ok(1));
 	expect(reads).toBe(1);
-	expect(programOf({ registrations: { demo: app } }, folder).problem).toContain(
+	expect(programOf({ actions: { demo: app } }, folder).problem).toContain(
 		'read again',
 	);
 	const broken = Object.assign(() => {}, { input: { type: 'string' } });
 	expect(
 		problemsOf({
-			registrations: { demo: { description: 'Demo', actions: { broken } } },
+			actions: { demo: { broken } },
 		})[0],
 	).toContain('properties');
 });
@@ -326,13 +327,10 @@ test('the schema snapshot retains TypeBox refinements and fields named construct
 		},
 		run: () => Ok(true),
 	});
-	const program = programOf(
-		{ registrations: { demo: { description: 'Demo', actions: { check } } } },
-		folder,
-	);
+	const program = programOf({ actions: { demo: { check } } }, folder);
 	const call = (word: string) =>
 		callAction(program, {
-			app: 'demo',
+			namespace: 'demo',
 			action: 'check',
 			input: { constructor: word },
 		});
@@ -341,7 +339,7 @@ test('the schema snapshot retains TypeBox refinements and fields named construct
 });
 
 test('mcpHandler exposes selected action groups and refuses required uploads', () => {
-	const app = { description: 'Shared', actions: { count } };
+	const app = { count };
 	expect(() => mcpHandler({ personal: { count } })).not.toThrow();
 	expect(() => mcpHandler({ personal: app })).not.toThrow();
 	for (const file of [
@@ -371,10 +369,7 @@ test('obsolete field exclusions cannot silently become visible inputs', () => {
 		},
 		run: () => Ok(null),
 	});
-	const p = programOf(
-		{ registrations: { demo: { description: 'Demo', actions: { read } } } },
-		folder,
-	);
+	const p = programOf({ actions: { demo: { read } } }, folder);
 	expect(p.problem).toMatch(/demo.read.*privateHint.*x-epicenter-mcp/);
 	expect(() => mcpHandler({ demo: { read } })).toThrow(
 		/privateHint.*x-epicenter-mcp/,

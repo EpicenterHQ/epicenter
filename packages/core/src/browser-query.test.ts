@@ -12,7 +12,7 @@ import { Type } from 'typebox';
 import { keyed, runMutation, runQuery } from 'wellcrafted/query';
 import { Err, Ok } from 'wellcrafted/result';
 
-import { defineAction, type Update } from './action.js';
+import { type ActionContext, defineAction } from './action.js';
 import { ActionError } from './answer.js';
 import { connect, mutation, query } from './browser.js';
 import { programOf } from './command/program.js';
@@ -35,56 +35,53 @@ const stopped = Promise.withResolvers<void>();
 
 function flights({ watches }: typeof data) {
 	return {
-		description: 'Trip ideas',
-		actions: {
-			search: defineAction({
-				description: 'Report progress for one trip',
-				input: { id: field.text() },
-				async run({ id }, update: Update<string>) {
-					update(id);
-					return Ok({ id });
-				},
-			}),
-			wait: defineAction({
-				description: 'Stay until the caller leaves',
-				input: {},
-				async run(_, _update, signal) {
-					listening.resolve(signal);
-					signal.addEventListener('abort', () => stopped.resolve(), {
-						once: true,
-					});
-					await stopped.promise;
-					return Ok(null);
-				},
-			}),
-			idea: defineAction({
-				description: 'One trip idea',
-				input: { id: field.text() },
-				async run({ id }) {
-					const { data: found, error } = await watches.get(id);
-					if (error) return Err(error);
-					if (!found)
-						return ActionError.Missing({ path: `data/watches/${id}.md` });
-					return Ok({ to: found.fields.to, nights: found.fields.nights });
-				},
-			}),
-			count: defineAction({
-				description: 'How many trip ideas there are',
-				input: { to: Type.Optional(field.text()) },
-				run: async () => Ok(0),
-			}),
-			'add-idea': defineAction({
-				description: 'Add a trip idea',
-				input: { id: field.text(), to: field.text() },
-				run: async ({ id, to }) => {
-					const saved = await watches.write(id, {
-						base: null,
-						next: { fields: { to }, body: '' },
-					});
-					return saved.error ? Err(saved.error) : Ok({ id, to });
-				},
-			}),
-		},
+		search: defineAction({
+			description: 'Report progress for one trip',
+			input: { id: field.text() },
+			async run({ id }, { update }: ActionContext<string>) {
+				update(id);
+				return Ok({ id });
+			},
+		}),
+		wait: defineAction({
+			description: 'Stay until the caller leaves',
+			input: {},
+			async run(_, { signal }) {
+				listening.resolve(signal);
+				signal.addEventListener('abort', () => stopped.resolve(), {
+					once: true,
+				});
+				await stopped.promise;
+				return Ok(null);
+			},
+		}),
+		idea: defineAction({
+			description: 'One trip idea',
+			input: { id: field.text() },
+			async run({ id }) {
+				const { data: found, error } = await watches.get(id);
+				if (error) return Err(error);
+				if (!found)
+					return ActionError.Missing({ path: `data/watches/${id}.md` });
+				return Ok({ to: found.fields.to, nights: found.fields.nights });
+			},
+		}),
+		count: defineAction({
+			description: 'How many trip ideas there are',
+			input: { to: Type.Optional(field.text()) },
+			run: async () => Ok(0),
+		}),
+		'add-idea': defineAction({
+			description: 'Add a trip idea',
+			input: { id: field.text(), to: field.text() },
+			run: async ({ id, to }) => {
+				const saved = await watches.write(id, {
+					base: null,
+					next: { fields: { to }, body: '' },
+				});
+				return saved.error ? Err(saved.error) : Ok({ id, to });
+			},
+		}),
 	};
 }
 
@@ -216,7 +213,8 @@ test('mutation preserves action errors and cancellation', async () => {
 
 test('choosing between actions with one signature preserves the selected key', () => {
 	const { other } = connect<{
-		registrations: { other: typeof home.registrations.flights };
+		actions: { other: typeof home.actions.flights };
+		ui: {};
 	}>();
 	const choose = (which: boolean) => (which ? trips.count : other.count);
 	for (const which of [true, false]) {

@@ -12,46 +12,54 @@
  * });
  * ```
  *
- * `run` may take a second argument, `update`, and call it to say where it is
- * while it runs. Annotate it, and every caller's `onUpdate` has that type:
+ * The second argument carries `update` and `signal`. Annotate the context
+ * to infer every caller's `onUpdate` type:
  *
  * ```ts
- * async run({ account }, update: Update<{ copied: number }>) {
+ * async run({ account }, { update }: ActionContext<{ copied: number }>) {
  *   for (const copied of await copy(account)) update({ copied });
- *   return Ok(null);
+ *   return null;
  * }
  * ```
  *
  * An update reports and is never the answer: a caller that does not listen
  * loses nothing. An action is also an async function, so a test awaits it
- * directly; a direct call skips the input check serve makes.
+ * directly; a direct call skips the input check serve makes. Both paths
+ * wrap ordinary data in Ok, preserve explicit Results and turn throws or
+ * rejected promises into Threw. Use Ok(record) to send a Result as data.
  *
- * `run`'s third argument, `signal`, aborts when the caller is gone: the UI
+ * `signal` aborts when the caller is gone: the UI
  * closed, the command was stopped, or the connection dropped. An action that
  * ignores it runs to the end, so leaving never stops one by itself. One that
  * only reports, such as a stream of changes, returns when it aborts:
  *
  * ```ts
- * async run(_input, update: Update<string>, signal) {
+ * async run(_input, { update, signal }: ActionContext<string>) {
  *   const stop = onChange((change) => update(change));
  *   await new Promise((gone) => signal.addEventListener('abort', gone, { once: true }));
  *   stop();
- *   return Ok(null);
+ *   return null;
  * }
  * ```
  */
 
 import type { Static, TObject, TSchema } from 'typebox';
-import type { Result } from 'wellcrafted/result';
+import { messageOf } from 'wellcrafted/error';
+import type { Ok, Result } from 'wellcrafted/result';
 
-import type { PublicError } from './answer.js';
+import {
+	ActionError,
+	answerFromRun,
+	type PublicError,
+	type Threw,
+} from './answer.js';
 import { type ObjectSchema, objectSchema } from './field.js';
 
 /** Callers can omit input when every field is optional. */
 export type InputArgs<I> =
 	Record<string, never> extends I ? [input?: I] : [input: I];
 
-/** An action's input as an app writes it: a record of fields. */
+/** An action's input as the author writes it: a record of fields. */
 export type Input = Record<string, TSchema>;
 
 /**
@@ -63,34 +71,16 @@ export type Input = Record<string, TSchema>;
  */
 export type Update<U> = (value: U) => void;
 
+/** Per invocation. Report progress with update; signal follows the caller. */
+export type ActionContext<U = never> = {
+	readonly update: Update<U>;
+	readonly signal: AbortSignal;
+};
+
 /** How a caller listens for updates and signals that it has left. */
 export type CallOptions<U> = {
 	onUpdate?: [U] extends [never] ? never : Update<U>;
 	signal?: AbortSignal;
-};
-
-type ActionOptions = {
-	/** A repeatable lookup that cannot change data or deliver anything. */
-	readonly readOnly?: true;
-	readonly console?: ConsoleOptions;
-};
-
-type ConsoleOptions = {
-	/** Pause on the captured inputs before running this action in the console. */
-	confirm?: {
-		/** Final button text, such as 'Publish' or 'Discard reply'. */
-		label: string;
-		/** Explain consequences that the inputs alone cannot show. */
-		warning?: string;
-		/** Use the destructive button style. */
-		danger?: true;
-	};
-	/** Short name for a person choosing an action. */
-	title?: string;
-	/** A distinction to show before opening the form, such as the audio provider. */
-	detail?: string;
-	/** Only a full app.action search or a direct link should surface this protocol. */
-	addressOnly?: true;
 };
 
 /**
@@ -99,8 +89,10 @@ type ConsoleOptions = {
  * `never` for one that only returns.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a bare Action is any action, whatever it takes and reports.
-export type Action<In = any, Out = unknown, U = any> = ActionOptions & {
-	(input: In, options?: CallOptions<U>): Promise<Awaited<Out>>;
+export type Action<In = any, Out = unknown, U = any> = {
+	(
+		...args: [...InputArgs<In>, options?: CallOptions<U>]
+	): Promise<Awaited<Out>>;
 	readonly description: string;
 	/**
 	 * Every field as one JSON Schema object: `required` lists the keys a
@@ -136,37 +128,51 @@ type ReturnedError = PublicError & {
 	readonly [key: string]: Returned | undefined;
 };
 
-/** What `run` returns: a Result whose data and error are JSON. */
 type RunResult = Result<Returned, ReturnedError>;
+type Output = Returned | RunResult;
 
-/** Every error name `run`'s Result can carry, `never` when it returns none. */
-type ErrorName<Out> =
-	Awaited<Out> extends infer R
-		? R extends { error: { name: infer N } }
-			? N
-			: never
-		: never;
+/** Reserve only the exact two-key Result shape. Extra fields belong to data. */
+type Envelope<R> = R extends { data: unknown; error: unknown }
+	? Exclude<keyof R, 'data' | 'error'> extends never
+		? R
+		: never
+	: never;
+
+type Data<R> = R extends Envelope<R> ? (R extends Ok<infer T> ? T : never) : R;
+type Failure<R> = R extends { error: PublicError; data: null }
+	? Envelope<R>['error']
+	: never;
+type AnswerFor<R> = Result<Data<R>, Failure<R> | Threw>;
+
+// A malformed Result (such as Ok(undefined)) could otherwise match Returned's
+// optional JSON fields. Generic functions returning a valid Result still fit.
+type Checked<Out> = Out &
+	([Exclude<Envelope<Awaited<Out>>, RunResult>] extends [never]
+		? unknown
+		: RunResult | Promise<RunResult>);
 
 /** The value of `input`, as a caller gives it and `run` receives it. */
-type InputOf<I extends Input, T = Static<TObject<I>>> = {
-	-readonly [K in keyof T]: T[K];
-};
+type InputOf<I extends Input, T = Static<TObject<I>>> = keyof I extends never
+	? Record<string, never>
+	: {
+			-readonly [K in keyof T]: T[K];
+		};
 
-/** An action as an app writes it. */
+/** An action as the author writes it. */
 type ActionDef<
 	I extends Input,
-	Out extends RunResult | Promise<RunResult>,
+	Out extends Output | Promise<Output>,
 	U extends Returned,
-> = ActionOptions & {
+> = {
 	/** What the action does, in a sentence a person or an agent reads before calling it. */
 	readonly description: string;
-	/** Each key the action takes, as a field: `{ word: field.text() }`, `{}` for none. */
-	readonly input: I;
+	/** Each key the action takes, as a field: `{ word: field.text() }`, omit for none. */
+	readonly input?: I;
 	/**
-	 * Return `Ok(data)` or `Err(error)`; `data` must survive JSON. `signal`
+	 * Return JSON data or a Result. Throw for unexpected failures. `signal`
 	 * aborts when the caller is gone; an action may ignore it.
 	 */
-	run(input: InputOf<I>, update: Update<U>, signal: AbortSignal): Out;
+	run(input: InputOf<I>, context: ActionContext<U>): Checked<Out>;
 };
 
 /**
@@ -176,45 +182,39 @@ type ActionDef<
  * `run` writes its own default.
  */
 export function defineAction<
-	const I extends Input,
-	Out extends RunResult | Promise<RunResult>,
+	Out extends Output | Promise<Output>,
+	const I extends Input = Record<never, never>,
 	U extends Returned = never,
 >(
 	def: ActionDef<I, Out, U>,
-): string extends ErrorName<Out>
+): string extends Failure<Awaited<Out>>['name']
 	? // When an error name is any string, every name a UI sees would be
-		// `string`. The app listing this gets the sentence in its type error,
+		// `string`. The author gets the sentence in its type error,
 		// written inline so TypeScript prints it rather than an alias.
 		{
 			readonly 'Each error name must be fixed text: make the error with defineErrors, or write its name `as const`': never;
 		}
-	: Action<InputOf<I>, Out, NoInfer<U>>;
+	: Action<InputOf<I>, AnswerFor<Awaited<Out>>, NoInfer<U>>;
 export function defineAction(
-	def: ActionDef<Input, RunResult | Promise<RunResult>, Returned>,
+	def: ActionDef<Input, Output | Promise<Output>, Returned>,
 ): unknown {
-	const { description, run, readOnly, console: presentation } = def;
-	if (readOnly !== undefined && readOnly !== true)
-		throw new TypeError('readOnly must be true or omitted');
-	const confirm = presentation?.confirm;
-	if (confirm && !confirm.label.trim())
-		throw new TypeError('A console confirmation needs a button label');
-	const action = async (given: unknown, options?: CallOptions<unknown>) =>
-		run(
-			given as never,
-			(value) => {
-				options?.onUpdate?.(value);
-			},
-			options?.signal ?? new AbortController().signal,
-		);
+	const { description, run } = def;
+	const action = async (
+		given: unknown = {},
+		options?: CallOptions<unknown>,
+	) => {
+		try {
+			const value = await run(given as never, {
+				update: (update) => options?.onUpdate?.(update),
+				signal: options?.signal ?? new AbortController().signal,
+			});
+			return answerFromRun(value);
+		} catch (cause) {
+			return ActionError.Threw({ message: messageOf(cause) });
+		}
+	};
 	return Object.assign(action, {
-		...(readOnly && { readOnly }),
-		...(presentation && {
-			console: Object.freeze({
-				...presentation,
-				...(confirm && { confirm: Object.freeze({ ...confirm }) }),
-			}),
-		}),
 		description,
-		input: objectSchema(def.input),
+		input: objectSchema(def.input ?? {}),
 	});
 }
