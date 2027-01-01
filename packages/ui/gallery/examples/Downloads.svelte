@@ -85,14 +85,14 @@
 										</button>{/snippet}
 								</DropdownMenu.Trigger>
 								<DropdownMenu.Content align="end" class="w-44">
-									<DropdownMenu.Command
+									<DropdownMenu.Item
 										command={{
 											label: 'Finish download',
 											disabled: file.value === 100,
 											run: () => (file.value = 100),
 										}}
 									/>
-									<DropdownMenu.Command
+									<DropdownMenu.Item
 										command={{
 											label: 'Reset progress',
 											run: () => (file.value = 0),

@@ -19,7 +19,7 @@ file that runs it. The gallery builds from the public package and
 | `palette.css` | Seven page colours calculated from hue, tint and optional surface softness in both modes |
 | `controls.css` | Screen patterns, raised actions and shared state rules, the window an app fills (`app-window`), the mark beside an app's name, the group heading (`group-label`) and a toast's action button |
 | `Nav` | A short row of equal-width destination links. Supply a navigation `label` and `links` with unique labels, hrefs and a `current` boolean derived from the route. |
-| `DropdownMenu` | Attach a list of commands to a trigger. Handle each command with Item’s onSelect. |
+| `DropdownMenu` | Attach a list of commands to a trigger. Pass `command={archive}` to `DropdownMenu.Item`. The menu owns selection, closing and focus; the screen owns keyboard bindings. |
 | `InputGroup` | Combine an input or textarea with icons, text and buttons inside a single border. |
 | `Label` | Name a control with a matching for and id. Use Field.Label inside a form field. |
 | `Progress` | Show completion with value and max (100 by default). Pass null while the total is unknown. |
@@ -602,7 +602,7 @@ A popover owns its activation. Use its trigger with a native button and
   ```svelte
   <InputGroup.Button command={{ label: 'Clear', disabled: !filter, run: () => (filter = '') }} />
   <Button command={archive} />
-  <DropdownMenu.Command command={archive} />
+  <DropdownMenu.Item command={archive} />
   ```
 
 - **The screen binds commands once.** Render the same command in controls and pass
