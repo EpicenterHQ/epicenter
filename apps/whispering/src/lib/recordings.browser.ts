@@ -5,9 +5,7 @@ import { Err, tryAsync } from 'wellcrafted/result';
 import type { History_Serialize, Listed_Serialize } from './bindings.gen.ts';
 import { browserEndpoint } from './browser-endpoint.svelte.ts';
 import { destination, transcribe } from './browser-preferences.ts';
-import { type Entry, openRecordings } from './library.browser.ts';
-
-export type { Entry } from './library.browser.ts';
+import { type NewRecording, openRecordings } from './library.browser.ts';
 
 function attempt<T>(work: () => Promise<T>) {
 	return tryAsync({ try: work, catch: (cause) => Err(messageOf(cause)) });
@@ -38,28 +36,25 @@ export function createBrowserRecordings() {
 			opening = undefined;
 			if (db) await (await db).close();
 		},
-		async save(entry: Entry, audio: Blob) {
+		async save(entry: NewRecording, audio: Blob) {
 			await (await library()).save(entry, audio);
 		},
 		list: () =>
 			attempt(async (): Promise<History_Serialize> => {
 				const db = await library();
-				// The shared Home and History views expect oldest first.
-				const rows = (await db.list())
-					.reverse()
-					.map((entry): Listed_Serialize => ({
-						id: entry.id,
-						at: Date.parse(entry.recordedAt),
-						audio: true,
-						text: entry.transcript ?? '',
-						note: {
-							status: 'transcribed',
-							durationMs: entry.durationMs ?? 0,
-							...(entry.originalTranscript
-								? { original: entry.originalTranscript }
-								: {}),
-						},
-					}));
+				const rows = (await db.list()).map((entry): Listed_Serialize => ({
+					id: entry.id,
+					at: Date.parse(entry.recordedAt),
+					audio: true,
+					text: entry.transcript ?? '',
+					note: {
+						status: 'transcribed',
+						durationMs: entry.durationMs ?? 0,
+						...(entry.originalTranscript
+							? { original: entry.originalTranscript }
+							: {}),
+					},
+				}));
 				return { rows, unsaved: [], error: null };
 			}),
 		correct: (id: string, base: string, text: string) =>
@@ -74,7 +69,7 @@ export function createBrowserRecordings() {
 			}),
 		copyLatest: () =>
 			attempt(async () => {
-				const latest = (await (await library()).list())[0];
+				const latest = await (await library()).latest();
 				if (!latest?.transcript)
 					throw new Error('The latest recording has no transcript.');
 				await navigator.clipboard.writeText(latest.transcript);
@@ -95,7 +90,7 @@ export function createBrowserRecordings() {
 				const url = destination(browserEndpoint.url);
 				if (!url) throw new Error('Set a transcription URL in Settings first.');
 				const db = await library();
-				const row = (await db.list()).find((entry) => entry.id === id);
+				const row = await db.get(id);
 				if (!row) throw new Error('Recording not found.');
 				if (
 					!(await confirm({

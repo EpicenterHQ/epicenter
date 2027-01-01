@@ -103,6 +103,7 @@ try {
 	}, orphan);
 	await page.reload();
 	assert.deepEqual(await open(), [
+		{ ...sample, transcript: 'Friday.', originalTranscript: sample.transcript },
 		{
 			id: orphan,
 			recordedAt: '2026-10-31T10:30:59.456Z',
@@ -110,8 +111,42 @@ try {
 			transcript: null,
 			originalTranscript: null,
 		},
-		{ ...sample, transcript: 'Friday.', originalTranscript: sample.transcript },
 	]);
+	// Time wins over filename; equal timestamps break ties by ID. Queue reads
+	// behind a save without awaiting it, as a second action in the tab can.
+	assert.deepEqual(
+		await page.evaluate(
+			async ({ sample, orphan }) => {
+				const db = window.library;
+				const save = db.save(
+					{ id: 'z', recordedAt: '2026-10-31T10:30:59.456Z', durationMs: 12 },
+					new Blob(['third']),
+				);
+				const rows = db.list();
+				await save;
+				const latest = await db.latest();
+				await db.correct(orphan, '', 'Earlier.');
+				await db.correct('z', '', 'Newest.');
+				const result = [
+					(await rows).map(({ id }) => id),
+					latest,
+					await db.latest(),
+					await db.get(sample.id),
+					await db.get('missing'),
+				];
+				await db.remove('z');
+				return result;
+			},
+			{ sample, orphan },
+		),
+		[
+			[sample.id, orphan, 'z'],
+			{ transcript: null },
+			{ transcript: 'Newest.' },
+			{ transcript: 'Friday.' },
+			undefined,
+		],
+	);
 	const audio = (id) =>
 		page.evaluate(async (id) => {
 			const blob = await window.library.audio(id);

@@ -3,7 +3,7 @@ import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { plugin } from 'bun';
 import { compileModule } from 'svelte/compiler';
 
-import type { Entry } from './recordings.browser.ts';
+import type { NewRecording } from './library.browser.ts';
 
 // Exercise the compiled runes just as dictation.test.ts does.
 plugin({
@@ -53,7 +53,7 @@ function setup() {
 	}
 	Object.assign(navigator, { mediaDevices: { getUserMedia } });
 	Object.assign(globalThis, { MediaRecorder: Recorder });
-	const save = mock(async (_entry: Entry, _audio: Blob) => {});
+	const save = mock(async (_entry: NewRecording, _audio: Blob) => {});
 	const capture = createCapture(save);
 	async function listen() {
 		capture.press({ kind: 'start' });
