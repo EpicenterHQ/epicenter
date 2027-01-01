@@ -5,7 +5,11 @@ import { fileRecords as mappedFiles } from './file-records.js';
 import { recordValidator, type RecordValues } from './record-fields.js';
 
 type Mapping = Parameters<typeof mappedFiles>;
-export function fileRecords(...args: Mapping): Collection;
+// Only schema-free folders may expose their raw conditional writer.
+export type MarkdownFolder = Collection & {
+	readonly sources: ReturnType<typeof mappedFiles>;
+};
+export function fileRecords(...args: Mapping): MarkdownFolder;
 export function fileRecords<const F extends Fields>(
 	...args: [...Mapping, fields: F]
 ): Collection<RecordValues<F>>;
@@ -14,8 +18,7 @@ export function fileRecords(
 	lock: Mapping[1],
 	fields?: Fields,
 ) {
-	return collection(
-		mappedFiles(files, lock),
-		fields && recordValidator(fields),
-	);
+	const sources = mappedFiles(files, lock);
+	if (fields) return collection(sources, recordValidator(fields));
+	return Object.assign(collection(sources), { sources });
 }

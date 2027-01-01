@@ -424,6 +424,28 @@ owner-scoped document ID and generation. Its `send(url, init)` must check the
 target before attaching credentials, preserve the signal and reject redirects.
 Do not forward an authorized sender to an arbitrary user-supplied URL.
 
+## One collection over Fetch
+
+```ts
+import { markdown } from '@epicenter/bun'
+import { serveRecords } from '@epicenter/core/http'
+
+const lessons = markdown('./course-material')
+// Inside a route that has already authorized this collection:
+return serveRecords(request, lessons, params.key, { readOnly, signal })
+```
+
+Omit the key to list. GET reads the original Markdown, PUT compares the
+original text before replacing it and DELETE requires that same comparison.
+The host owns access control and supplies a decoded key, never a path.
+Set `readOnly` for readers and abort the grant signal on revocation. An
+already committed change cannot be rolled back by canceling the request.
+
+A schema-free folder exposes `sources` alongside its structured methods.
+A typed collection deliberately doesn't: raw writes would bypass validation.
+The route also accepts stores that already implement paged lists, reads
+and conditional writes. It doesn't depend on Bun or Elysia.
+
 ## One document over Fetch
 
 Use `serveDocument` from `@epicenter/core/adapter` after the host has

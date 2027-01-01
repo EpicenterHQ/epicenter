@@ -3,6 +3,9 @@ import { recordCollection } from './document/cloud-client.js';
 import { httpDocument as bind } from './document/http-document.js';
 import { operations } from './document/transport.js';
 
+export { serveRecords } from './serve-records.js';
+export { serveDocument } from './document/serve-document.js';
+
 type Transport = {
 	signal: AbortSignal;
 	send?: (url: string, init: RequestInit) => Promise<Response>;

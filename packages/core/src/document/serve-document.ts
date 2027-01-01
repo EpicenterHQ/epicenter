@@ -1,6 +1,7 @@
 import { type Static, Type as t } from 'typebox';
 import { Check } from 'typebox/value';
 
+import { readJson, tooLarge } from '../read-json.js';
 import { encodedLimit } from './limits.js';
 
 const input = t.Object(
@@ -32,37 +33,6 @@ type DocumentPort = {
 	};
 };
 
-// Bound bytes actually read, including chunked bodies without Content-Length.
-const limit = 2 * encodedLimit + 4096;
-async function read(request: Request, signal: AbortSignal) {
-	const reader = request.body?.getReader();
-	if (!reader) return null;
-	const cancel = () => {
-		void reader.cancel().catch(() => {});
-	};
-	signal.addEventListener('abort', cancel, { once: true });
-	let bytes = 0;
-	let text = '';
-	const decoder = new TextDecoder('utf-8', { fatal: true });
-	try {
-		while (true) {
-			signal.throwIfAborted();
-			const chunk = await reader.read();
-			if (chunk.done) break;
-			bytes += chunk.value.byteLength;
-			if (bytes > limit) return tooLarge;
-			text += decoder.decode(chunk.value, { stream: true });
-		}
-		return JSON.parse(text + decoder.decode()) as unknown;
-	} catch {
-		return null;
-	} finally {
-		signal.removeEventListener('abort', cancel);
-		cancel();
-	}
-}
-const tooLarge = Symbol('oversize');
-
 /** Mount behind authorization for one document. The host owns the route,
  * storage and grant lifetime. A watch must end when the grant is withdrawn. */
 export function serveDocument(port: DocumentPort) {
@@ -80,7 +50,7 @@ export function serveDocument(port: DocumentPort) {
 			? AbortSignal.any([request.signal, port.signal])
 			: request.signal;
 		if (signal.aborted) return new Response(null, { status: 403 });
-		const body = await read(request, signal);
+		const body = await readJson(request, signal, 2 * encodedLimit + 4096);
 		if (signal.aborted) return new Response(null, { status: 403 });
 		if (body === tooLarge) return new Response(null, { status: 413 });
 		if (!Check(input, body)) return new Response(null, { status: 400 });

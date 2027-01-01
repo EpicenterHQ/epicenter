@@ -61,7 +61,13 @@ async function replace(path: string, source: string, mode: number) {
 export function fileRecords(
 	files: Readonly<Record<string, string>> | string,
 	withLock: <T>(run: () => Promise<T>) => Promise<T>,
-): SourceStore {
+): SourceStore & {
+	accepts(key: string): boolean;
+	page(cursor?: string): Promise<{
+		records: { key: string; source: string }[];
+		nextCursor: string | null;
+	}>;
+} {
 	const paths = new Map<string, string>();
 	const used = new Set<string>();
 	const directory = typeof files === 'string' ? resolve(files) : undefined;
@@ -72,40 +78,57 @@ export function fileRecords(
 		paths.set(key, path);
 		used.add(path);
 	}
+	function accepts(key: string) {
+		return directory ? validKey(key) && nameSlot(key) === key : paths.has(key);
+	}
 	function lookup(key: string) {
 		if (directory) {
 			// Use one canonical spelling across case-insensitive filesystems.
-			if (!validKey(key) || nameSlot(key) !== key)
-				throw Error('Expected a lowercase NFC filename stem.');
+			if (!accepts(key)) throw Error('Expected a lowercase NFC filename stem.');
 			return join(directory, key + '.md');
 		}
 		const path = paths.get(key);
 		if (!path) throw Error('Unknown record key.');
 		return path;
 	}
+	// Page by ordered key, not by position: a deleted cursor still works.
+	// Read at most one page of file contents while holding the reservation.
+	async function rows(cursor?: string, count = Infinity) {
+		const keys = directory
+			? (await readdir(directory))
+					.filter((file) => file.endsWith('.md'))
+					.map((file) => file.slice(0, -3))
+			: [...paths.keys()];
+		const compare = (a: string, b: string) =>
+			Buffer.compare(Buffer.from(a), Buffer.from(b));
+		const result: [string, string][] = [];
+		for (const key of keys.sort(compare)) {
+			if (cursor !== undefined && compare(key, cursor) <= 0) continue;
+			const current = await read(lookup(key));
+			if (current) result.push([key, current.source]);
+			if (result.length === count) break;
+		}
+		return result;
+	}
 	return {
+		accepts,
+		async page(cursor) {
+			return withLock(async () => {
+				const items = await rows(cursor, 33);
+				const records = items
+					.slice(0, 32)
+					.map(([key, source]) => ({ key, source }));
+				return {
+					records,
+					nextCursor: items.length > 32 ? records[31]!.key : null,
+				};
+			});
+		},
 		async get(key) {
 			const path = lookup(key);
 			return withLock(async () => (await read(path))?.source ?? null);
 		},
-		async entries() {
-			return withLock(async () => {
-				const rows: [string, string][] = [];
-				const keys = directory
-					? (await readdir(directory))
-							.filter((file) => file.endsWith('.md'))
-							.map((file) => file.slice(0, -3))
-					: paths.keys();
-				for (const key of keys) {
-					const path = lookup(key);
-					const current = await read(path);
-					if (current) rows.push([key, current.source]);
-				}
-				return rows.sort(([a], [b]) =>
-					Buffer.compare(Buffer.from(a), Buffer.from(b)),
-				);
-			});
-		},
+		entries: () => withLock(() => rows()),
 		async apply(key, { base, next }) {
 			const path = lookup(key);
 			validateProposal(base, next);

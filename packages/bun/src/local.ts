@@ -16,7 +16,7 @@ import type {
 	RecordValues,
 	SaveState,
 } from '@epicenter/core/document';
-import { fileRecords } from '@epicenter/core/files';
+import { fileRecords, type MarkdownFolder } from '@epicenter/core/files';
 import { Ok } from 'wellcrafted/result';
 
 import { openStored } from './storage.js';
@@ -160,7 +160,7 @@ export async function documents({
 	}
 }
 
-export function markdown(directory: string): Records;
+export function markdown(directory: string): MarkdownFolder;
 export function markdown<const F extends Fields>(
 	directory: string,
 	fields: F,
