@@ -1,12 +1,7 @@
 /**
- * What a screen reads and writes, as TanStack Query sees it: one client,
- * one rule that every query goes stale after every write, and `app`, each
- * read and write under a key. A screen says which it is where it uses one:
- * `query(app.settings.read)` to watch, `mutation(app.settings.update)` to
- * write. Run a write through `mutation`: a plain call skips the client, so
- * nothing on screen would refresh. Most entries are one of Rust's commands
- * as generated (`bindings.gen.ts`), through `said`; the rest are the
- * plugins' commands.
+ * `app` keys each read and write. Use `query(app.settings.read)` to watch
+ * and `saveSettings(change)` to write. It runs the mutation through the
+ * client so active queries refresh. Calling the command directly skips that.
  *
  * Writes to a recording share one scope, so they run one at a time in the
  * order made: a delete never overtakes a transcription asked before it. So
@@ -71,15 +66,15 @@ export const app = {
 		unsaved: () => said(commands.unsavedList()),
 		resolve: ({ id, discard }: { id: string; discard: boolean }) =>
 			said(commands.unsavedResolve(id, discard)),
-		/** Every recording, oldest first (ids sort by time). One call reads every note. */
+		/** Every recording, oldest first, including saved transcripts. */
 		list: () => said(recordings.list()),
-		/** How many bytes the recordings hold, notes and audio together. */
+		/** Bytes used by the desktop library and recording files. */
 		size: () => said(commands.recordingsSize()),
-		/** Transcribe a saved recording again; its note says what the try comes to. Refused for one with no audio. */
+		/** Transcribe a saved recording again. Requires audio. */
 		transcribe: ({ id }: { id: string }) => said(recordings.transcribe(id)),
 		correct: ({ id, base, text }: { id: string; base: string; text: string }) =>
 			said(recordings.correct(id, base, text)),
-		/** Delete the recording's note and audio. Refused while it is being transcribed. */
+		/** Delete the recording and its audio. Refused while it is being transcribed. */
 		delete: ({ id }: { id: string }) => said(recordings.remove(id)),
 		/** Delete every recording older than `keepDays` days, but one being transcribed. Answers how many went. */
 		deleteOlderThan: ({ keepDays }: { keepDays: number }) =>

@@ -4,9 +4,8 @@
  * The main window reads the microphone from `dictation.svelte.ts`, which
  * repeats what Rust says it is. The pill's window loads that module too.
  *
- * The main window's layout supplies the view. A screen reads each note
- * from the recordings query and words with `showResult` in
- * `result.ts`; nothing about a recording is a toast.
+ * The main window's layout supplies the view. Screens read progress and
+ * outcomes from History and render them with `showResult` in `result.ts`.
  *
  * Readers call the methods inside a template or `$derived`; each answers the
  * current value and Svelte tracks it.

@@ -1,6 +1,6 @@
 //! Audio stays at recordings/<id>.webm from the first write. Only Stop
 //! and an explicit Transcribe enqueue jobs. Files on disk are never work.
-//! A crash loses the in-memory queue, leaving audio and any previous note
+//! A crash loses the in-memory queue, leaving audio and any saved transcript
 //! available for review. Startup imports legacy files without delivery.
 
 use std::collections::BTreeMap;
@@ -22,8 +22,7 @@ use crate::settings::{Settings, Transcriber};
 use crate::{files, keys, local, paste, servers};
 
 /// The event a change sends to every window: a `RecordingChanged` for a
-/// step of a recording, or null for any other change (a delete, a sweep,
-/// a retry's audio moving back).
+/// step of a recording, or null for a general refresh.
 pub const RECORDINGS_CHANGED: &str = "recordings-changed";
 pub const UNSAVED_RESOLVED: &str = "unsaved-resolved";
 
@@ -36,8 +35,7 @@ pub struct RecordingChanged {
     pub note: Step,
 }
 
-/// What a recording is doing while the worker has it. It is said to the
-/// windows and never written: a note says only how a recording ended.
+/// Live progress is sent to the windows but never written to SQLite.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(
     tag = "status",
@@ -51,8 +49,7 @@ pub enum Progress {
     Cleaning { duration_ms: u32 },
 }
 
-/// A step of a recording as the pill shows it: under way, or how it ended,
-/// in the shape a note's front matter has.
+/// History and the pill show either live progress or a completed outcome.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(untagged)]
 pub enum Step {
@@ -60,9 +57,8 @@ pub enum Step {
     Ended(Recording),
 }
 
-/// Why the microphone ended a recording on its own, as the recorder said
-/// it. It outranks every problem after it, so the note says it whatever
-/// came next.
+/// Why the microphone stopped on its own. For delivered text this takes
+/// precedence over cleanup and paste problems.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 pub enum Ended {
     MicrophoneDisconnected,
@@ -93,8 +89,7 @@ impl From<Ended> for Problem {
     }
 }
 
-/// Why a transcription gave no text: the problem a note names, and the
-/// cause's own message.
+/// Why transcription produced no text, with the original error message.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Unheard {
     pub problem: Problem,
@@ -545,7 +540,7 @@ impl Folder {
             return Err("The latest transcript is unsaved. Copy it in History.".into());
         }
         let latest = latest.ok_or_else(|| "There is no recording yet.".to_string())?;
-        // A retry retains the old note while processing.
+        // A retry retains the previous transcript while processing.
         if matches!(latest.note, Some(Step::Working(_))) {
             return Err("The latest recording is still being transcribed.".into());
         }
@@ -571,7 +566,7 @@ impl Folder {
     fn history(&self) -> History {
         use std::sync::atomic::Ordering;
         loop {
-            // Never block a completed dictation on reading every note.
+            // Never block a completed dictation on reading History.
             let revision = self.revision.load(Ordering::Acquire);
             // Completion registers pending text before releasing the active ID.
             // Read ownership first so we cannot miss both during that handoff.
@@ -763,9 +758,7 @@ fn read_recording(folder: &Folder, id: &str) -> Result<(Vec<u8>, Dictionary), St
     Ok((audio, Dictionary::read(&folder.data)))
 }
 
-/// Transcribe the recording, clean up its text and deliver it: how it
-/// ended, and its new text, or None to keep the text its note has (a retry
-/// that made none keeps its old text).
+/// Return the outcome and any new text. A retry without new text keeps both transcript versions.
 async fn finish<H: Hands>(
     folder: Arc<Folder>,
     hands: Arc<H>,
@@ -1219,9 +1212,7 @@ async fn on_folder<T: Send + 'static>(
     files::blocking(move || work(&folder)).await
 }
 
-/// Transcribe the saved recording `id` again (`Worker::again`). What the
-/// try comes to is its note; an error is a refusal, which left it as it
-/// was.
+/// Queue a manual retry. A refusal leaves the saved recording unchanged.
 #[tauri::command]
 #[specta::specta]
 pub async fn recording_transcribe<R: Runtime>(
@@ -1314,15 +1305,14 @@ pub async fn recording_correct(
     .await
 }
 
-/// Delete the recording `id`, note and audio.
+/// Delete the saved recording and its audio.
 #[tauri::command]
 #[specta::specta]
 pub async fn recording_delete(worker: State<'_, Worker>, id: String) -> Result<(), String> {
     on_folder(&worker, move |folder| folder.delete(&id)).await
 }
 
-/// Delete every recording made more than `keep_days` days ago, note and
-/// audio, but one the worker has. Answers how many went.
+/// Delete old recordings except active and unsaved ones. Return the count.
 #[tauri::command]
 #[specta::specta]
 pub async fn recordings_delete_older(

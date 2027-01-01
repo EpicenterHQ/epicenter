@@ -232,7 +232,7 @@
 				<ToneIcon tone={instead.tone} outline class="mt-0.5 size-4" />
 				<div class="flex min-w-0 flex-col gap-0.5">
 					<p class="font-medium">{instead.label}</p>
-					<!-- A result with no reason of its own (no speech, no note) still says what to do. -->
+					<!-- A result with no reason of its own (silence or interrupted audio) still says what to do. -->
 					{#if instead.detail}
 						<p class="text-muted-foreground">{instead.detail}</p>
 					{:else if item.audio && !outcome?.original && !busy}

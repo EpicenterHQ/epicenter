@@ -239,8 +239,8 @@ fn main_show<R: Runtime>(app: AppHandle<R>, href: Option<String>) {
 }
 
 /// Every command a window can call, and what the page shares with Rust as
-/// types: the microphone's state and event, the note's
-/// `Recording`, the `recordings-changed` event, cleanup's built-in prompt,
+/// types: the microphone's state and event, the saved
+/// recording outcome, the `recordings-changed` event, cleanup's built-in prompt,
 /// and `Settings` with its defaults. This one list is both what `main` registers and what
 /// `src/lib/bindings.gen.ts` is generated from, so a command cannot
 /// be registered without being typed.

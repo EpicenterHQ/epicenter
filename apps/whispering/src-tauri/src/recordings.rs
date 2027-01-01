@@ -90,9 +90,7 @@ impl Recording {
     }
 }
 
-/// The first thing that went wrong with a recording: one list for every
-/// status. Which of them a status carries is what the worker writes
-/// (`worker.rs`), not something this type holds a note to.
+/// The worker chooses at most one problem to report with each outcome.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub enum Problem {
     /// The microphone went away while recording.
@@ -117,7 +115,7 @@ pub enum Problem {
     NoKey,
     /// The chosen model is not on this computer.
     NoModel,
-    /// The clipboard refused the text, which the body holds.
+    /// The clipboard refused the transcript.
     NotCopied,
 }
 

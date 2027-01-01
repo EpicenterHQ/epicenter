@@ -478,7 +478,7 @@ src/
     selection.ts             clips a selection to the transcript and original paragraphs
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      the microphone as Rust last said it, for both windows, and what the pill says once a recording stops
-    result.ts                pure rules: the words for what became of a recording (`Recording`), or of a press that made none (`NotRecorded`)
+    result.ts                words for progress and outcomes (`Step`), or a press that made no recording (`NotRecorded`)
     needs.ts                 pure rules: the words and the fix link for each thing dictation still needs (`Need`)
     settings-sections.ts     the sections of Settings and the address of each (`/settings#microphone`)
     result-samples.ts        one of every status, problem and failure, keyed by the types, for the states page
@@ -536,7 +536,7 @@ The layers answer different questions:
 ## Check the browser library
 
 From `apps/whispering`, run `bun --install=fallback checks/recordings.browser.mjs`
-to exercise storage, interrupted writes and recovery. To test the shared
+to exercise ordering, single-row reads and recovery. To test the shared
 screens, start the [browser preview](#use-whispering-in-a-browser), then run
 `bun --install=fallback checks/browser-history.mjs <preview-url>`. It uses
 a synthetic microphone and intercepts transcription requests in fresh
@@ -545,8 +545,9 @@ Chromium contexts at desktop and phone widths.
 ## Check the desktop interface
 
 From `apps/whispering`, run `bun run build` and then
-`bun --install=force checks/history-copy.mjs`. The check uses Chromium,
-sample recordings and a simulated native bridge. Set `CHROME_EXECUTABLE`
+`bun --install=fallback checks/history-copy.mjs` and
+`bun --install=fallback checks/dictionary.mjs`. Both use Chromium,
+fixtures and a simulated native bridge. Set `CHROME_EXECUTABLE`
 to your browser executable if Playwright has no Chromium installed.
 
 ## Releases
@@ -643,6 +644,11 @@ another opportunity to release the wrong build.
   `rusqlite`. The browser runs the same schema through Turso Wasm in its
   own storage. Sharing the schema gives both libraries the same columns
   without sharing any recordings.
+- **List oldest first on both platforms.** Home takes the last three rows.
+  History displays them newest first. Browser SQL orders by recording time,
+  then ID. Copy latest reads the newest row, even when it has no text.
+  Transcribe reads just the requested row before asking permission and uses
+  that transcript as the base for the eventual edit.
 - **Save browser audio before inserting its row.** If the tab closes
   between writes, `library.browser.ts` can pick up a nonempty WebM
   on the next open. Deleting reverses the risk. Mark the row `deleting`
@@ -674,7 +680,8 @@ another opportunity to release the wrong build.
   Each row's `note` is the saved outcome, the current processing step or
   null. History hides captures until Stop. A queued or running retry can
   show the previous text while playback, retry and deletion are disabled.
-  A listing error leaves unsaved results available separately.
+  A listing error leaves unsaved results available separately. Settings
+  uses `unsaved_list` to show recovery without reading saved transcripts.
 - **A recording has at most one reported problem.** `Problem` in
   `recordings.rs` gives every outcome the same vocabulary. For delivered
   text the worker gives a microphone interruption priority over cleanup,
@@ -1242,8 +1249,8 @@ another opportunity to release the wrong build.
   queue that handles shortcut and CLI presses, so a late click cannot
   affect the next recording. Only the CLI and shortcut can toggle.
   The shared `Palette` lists pages and available commands. Type `>` for
-  commands alone. Rust owns the recording shortcut and copying the
-  latest transcript. The palette asks Rust when pressed. Subscribing to
+  commands alone. Rust owns the recording shortcut. Copy latest asks the
+  current library when pressed, not when the palette opens. Subscribing to
   the whole list made each dictionary save reread every recording.
   The Copy button and keyboard shortcut copy only the selected words,
   skipping the player time and headings. History takes a snapshot of
@@ -1479,8 +1486,9 @@ another opportunity to release the wrong build.
   screens are added.
 - **`app` in `queries.ts` keys each read and write once, and a screen says
   which it is where it uses one.** `query(app.settings.read)` watches and
-  `mutation(app.settings.update)` writes, the same two helpers a home's
-  page uses on its actions. A write goes through `mutation`: a plain call
+  `saveSettings(change)` runs `mutation(app.settings.update)` and reports
+  errors. It returns whether the write succeeded so the caller can decide
+  whether to continue with retention or a refresh. A plain call
   such as `app.settings.update(change)` skips the client, so the refresh
   above never runs. Refused: a `...Queries` and a `...Mutations` object for
   each resource, which declared read or write where the commands were

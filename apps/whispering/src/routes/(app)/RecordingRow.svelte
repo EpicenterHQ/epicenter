@@ -1,17 +1,7 @@
 <!--
-	One recording as a line: its time, length, and its first words. A
-	recording with no text says so. The line links to the recording in
-	Recordings, which opens it there.
-
-	What became of it shows with it, in the words `showResult` gives the pill
-	too: what its note says, which the worker writes at each step, so the
-	result is still there after a restart. Transcribing
-	or cleaning up shows in place of the text; with no text, why not, as the
-	line itself, the reason and the fix under it; and under a line of text,
-	how it went out another way than asked. Audio with no note says only
-	"No transcript". Where cleanup changed the
-	text, Home's lines offer the original beside Copy; in Recordings the
-	opened recording does.
+	Home shows progress in place of a previous transcript while the worker
+	has the recording. Only the final outcome persists across restarts.
+	History offers the same copy actions in the open reader.
 
 	A row told to `travel` carries its recording's view-transition name, so
 	on a change of page it moves to the same recording on the next one. Home names its
@@ -62,7 +52,7 @@
 					minute: '2-digit',
 				}),
 	);
-	/** A note with no length, an old one or audio transcribed later, states none. */
+	/** Older imports and interrupted recordings may have no duration. */
 	const length = $derived(
 		recording.note?.durationMs ? formatDuration(recording.note.durationMs) : '',
 	);
@@ -117,7 +107,7 @@
 			class="text-muted-foreground pl-19 text-xs"
 			role={noted.tone === 'bad' ? 'alert' : 'status'}
 		>
-			<!-- Under a line of text the note says what became of it; under the label above, only why. -->
+			<!-- Under a line of text show the outcome; under the label above, only why. -->
 			{#if recording.text}
 				<ToneIcon tone={noted.tone} class="mr-1 inline size-3.5 align-[-2px]" />
 				<span class="text-foreground font-medium"

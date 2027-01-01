@@ -40,7 +40,7 @@ function ready(item: Listed, words = item.text) {
 	return !!words && !isBusy(item.note);
 }
 
-/** A row copies its own words. Only Copy latest asks Rust which recording is newest. */
+/** A row copies its own words. Only Copy latest asks the library which recording is newest. */
 export function copyCommands(
 	write: (text: string, what: string) => void | Promise<void>,
 	latest: () => void | Promise<void>,
