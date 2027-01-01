@@ -9,7 +9,11 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { httpDocument, httpFiles, serveFile } from '@epicenter/core/http';
+import {
+	document as httpDocument,
+	files as httpFiles,
+} from '@epicenter/core/http';
+import { file as serveFile } from '@epicenter/core/serve';
 
 import { directory, document, pull } from './index.js';
 

@@ -51,6 +51,10 @@
 			"types": "./dist/http.d.ts",
 			"default": "./dist/http.js"
 		},
+		"./serve": {
+			"types": "./dist/serve.d.ts",
+			"default": "./dist/serve.js"
+		},
 		"./adapter": {
 			"types": "./dist/document/adapter.d.ts",
 			"default": "./dist/document/adapter.js"

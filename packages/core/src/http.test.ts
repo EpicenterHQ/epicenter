@@ -2,13 +2,13 @@ import { expect, test } from 'bun:test';
 
 import { unwrap } from 'wellcrafted/result';
 
-import { httpRecords } from './http.js';
+import { records } from './http.js';
 
 test('bind exactly one collection without discovery, preserve nested paths and stop on disconnect', async () => {
 	const root = new URL('https://example.org/books/notes/');
 	const owner = new AbortController();
 	const urls: string[] = [];
-	const notes = httpRecords(root, {
+	const notes = records(root, {
 		signal: owner.signal,
 		async send(url, init) {
 			urls.push(url);
@@ -33,7 +33,7 @@ test('bind exactly one collection without discovery, preserve nested paths and s
 
 test('an item stays a single URL segment, and invalid paths never dispatch', async () => {
 	const urls: string[] = [];
-	const notes = httpRecords('https://example.org/notes', {
+	const notes = records('https://example.org/notes', {
 		async send(url) {
 			urls.push(url);
 			return Response.json({ key: 'a?#', source: 'Tea' });

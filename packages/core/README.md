@@ -402,15 +402,16 @@ settles. External editors ignoring the lock can race a save.
 ## Start with the URL you know
 
 ```ts
-import { httpDocument, httpRecords, httpFiles } from '@epicenter/core/http'
+import * as http from '@epicenter/core/http'
 
-const board = httpDocument('https://example.org/boards/today')
-const lessons = httpRecords('https://example.org/courses/mandarin')
-const assets = httpFiles('https://example.org/assets')
+const board = http.document('https://example.org/boards/today')
+const lessons = http.records('https://example.org/courses/mandarin')
+const assets = http.files('https://example.org/assets')
 ```
 
-Import only what you need. No discovery request, shared root, or client
-registration. An exchange goes to the document URL itself. Record keys
+These are ordinary named exports. If a browser module also uses the DOM's
+`document`, try `import { document as httpDocument } from '@epicenter/core/http'`.
+The local name is yours. No discovery request, shared root, or registration. An exchange goes to the document URL itself. Record keys
 and relative file keys go beneath their respective URLs.
 
 A URL-only document is for a **public, permanent** address. The replica stores
@@ -422,7 +423,7 @@ silently replaces the content at the same URL and reuses the same generation.
 For an authenticated document, keep the grant separate from the URL:
 
 ```ts
-const privateBoard = httpDocument(url, { documentId, generation, signal, send })
+const privateBoard = http.document(url, { documentId, generation, signal, send })
 ```
 
 Use the verified owner-scoped ID and generation, not a display name. Private
@@ -435,11 +436,11 @@ before attaching credentials, preserve cancellation and reject redirects.
 
 ```ts
 import { directory } from '@epicenter/bun'
-import { serveFile } from '@epicenter/core/http'
+import * as serve from '@epicenter/core/serve'
 
 const assets = directory('./downloads')
 // Inside an authorized route:
-return serveFile(request, assets, key)
+return serve.file(request, assets, key)
 ```
 
 Use a trusted directory. The decoded key may be nested, e.g.
@@ -452,11 +453,11 @@ directly to stream very large files.
 
 ```ts
 import { markdown } from '@epicenter/bun'
-import { serveRecords } from '@epicenter/core/http'
+import * as serve from '@epicenter/core/serve'
 
 const lessons = markdown('./course-material')
 // Inside a route that has already authorized this collection:
-return serveRecords(request, lessons, params.key, { readOnly, signal })
+return serve.records(request, lessons, params.key, { readOnly, signal })
 ```
 
 Omit the key to list. GET reads the original Markdown, PUT compares the
@@ -472,12 +473,14 @@ and conditional writes. It doesn't depend on Bun or Elysia.
 
 ## One document over Fetch
 
-Use `serveDocument` from `@epicenter/core/http` after the host has
+Use `serve.document` from `@epicenter/core/serve` after the host has
 authorized a request for a specific document. The handler does not choose
 a route, look up a user or open a database.
 
 ```ts
-return serveDocument(request, board)
+import * as serve from '@epicenter/core/serve'
+
+return serve.document(request, board)
 ```
 
 Here `board.exchange` returns a Fetch Response with the Yjs difference,

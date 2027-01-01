@@ -1,11 +1,7 @@
 import { expect, spyOn, test } from 'bun:test';
 
-import {
-	accountPeer,
-	documentLimit,
-	handles,
-	httpDocument,
-} from '@epicenter/core/adapter';
+import { accountPeer, documentLimit, handles } from '@epicenter/core/adapter';
+import * as http from '@epicenter/core/http';
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Err, Ok } from 'wellcrafted/result';
@@ -148,8 +144,8 @@ test('a single authorized document watches only its pinned replica and stops on 
 	let cancelled = false;
 	let requests = 0;
 	const peer = (id: string, generation = 1, readOnly = false) =>
-		httpDocument(
-			async (init) => {
+		http.document('https://example.org/board', {
+			async send(_url, init) {
 				requests++;
 				const body = JSON.parse(String(init.body));
 				if (
@@ -172,13 +168,11 @@ test('a single authorized document watches only its pinned replica and stops on 
 					generation: body.generation,
 				});
 			},
-			{
-				signal: controller.signal,
-				destination: { ...destination, id },
-				generation,
-				readOnly,
-			},
-		);
+			signal: controller.signal,
+			documentId: id,
+			generation,
+			readOnly,
+		});
 	expectOk(await pull(doc, peer('one', 1, true)));
 	expect(requests).toBe(1);
 	for (const [other, error] of [

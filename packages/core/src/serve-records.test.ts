@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { unwrap } from 'wellcrafted/result';
 
 import { fileRecords } from './files-api.js';
-import { httpRecords, serveRecords } from './http.js';
+import { records as httpRecords } from './http.js';
+import { records as serveRecords } from './serve.js';
 
 function fixture() {
 	const dir = mkdtempSync(join(tmpdir(), 'record-route-'));

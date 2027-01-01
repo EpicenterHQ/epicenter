@@ -4,10 +4,6 @@ import { httpDocument as bind } from './document/http-document.js';
 import { operations } from './document/transport.js';
 import { validFileKey } from './file-key.js';
 
-export { serveRecords } from './serve-records.js';
-export { serveFile } from './serve-file.js';
-export { serveDocument, type DocumentPort } from './document/serve-document.js';
-
 type Transport = {
 	signal: AbortSignal;
 	send?: (url: string, init: RequestInit) => Promise<Response>;
@@ -32,7 +28,7 @@ const direct = (url: string, init: RequestInit) =>
 /** For public documents the exact permanent URL is the identity. Never
  * reuse it for a different document. Private connections provide a verified
  * identity and lifetime instead, even when the URL stays the same. */
-export function httpDocument(
+export function document(
 	value: string | URL,
 	access?: Transport & {
 		documentId: string;
@@ -62,7 +58,7 @@ export function httpDocument(
 }
 
 /** Bind one Markdown collection, not a Cloud account or a /v1 prefix. */
-export function httpRecords(
+export function records(
 	value: string | URL,
 	{
 		signal = new AbortController().signal,
@@ -81,7 +77,7 @@ export function httpRecords(
 }
 
 /** A read-only file tree. Each key is relative to this mount, not a URL. */
-export function httpFiles(
+export function files(
 	value: string | URL,
 	{ signal, send = direct }: Partial<Transport> = {},
 ) {
