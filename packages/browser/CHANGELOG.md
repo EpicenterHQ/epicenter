@@ -1,5 +1,9 @@
 # @epicenter/browser
 
+## 0.24.4 (2027-01-01)
+
+Pin Core 0.20.0 for screen-local builds. No browser API or storage changes.
+
 ## 0.24.3 (2027-01-01)
 
 Pin Core 0.19.0. No changes to storage or sync.

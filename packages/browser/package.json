@@ -1,6 +1,6 @@
 {
 	"name": "@epicenter/browser",
-	"version": "0.24.3",
+	"version": "0.24.4",
 	"description": "Local documents and blobs, optional Epicenter sync, Markdown files and intelligence for the browser",
 	"homepage": "https://sdk.epicenter.so/",
 	"bugs": "https://github.com/EpicenterHQ/epicenter/issues",
@@ -43,7 +43,7 @@
 		"check:browser": "bun test ./checks/blobs.test.ts ./checks/persistence.test.ts ./checks/identity.test.ts ./checks/codemirror.test.ts"
 	},
 	"dependencies": {
-		"@epicenter/core": "workspace:0.19.0",
+		"@epicenter/core": "workspace:0.20.0",
 		"@y/y": "14.0.0-rc.31",
 		"lib0": "1.0.0-rc.37",
 		"typebox": "1.4.8",
