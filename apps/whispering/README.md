@@ -1241,10 +1241,11 @@ another opportunity to release the wrong build.
 ### Screens
 
 - **A main-window screen reads dictation and changes a recording through
-  one `DictationView` from context.** The recording detail asks Rust to
-  transcribe a saved recording again (`recordings_transcribe`); deleting
-  one while it is transcribed is refused in Rust, and the toast
-  says why. The view's `microphone()` is the microphone as
+  one `DictationView` from context.** History queues a desktop selection
+  in one `recordings_transcribe` call. Rust uses the settings of that click,
+  queues the IDs in display order and reports each refusal. The browser
+  still asks before each upload. Rust refuses to delete a recording while
+  it is being transcribed. The view's `microphone()` is the microphone as
   Rust last said it is, with its level and whether it hears only silence
   while it listens; the shortcuts never pass through the page.
 - **A window acts on what it shows.** Start is safe to repeat. Stop and
@@ -1269,7 +1270,8 @@ another opportunity to release the wrong build.
 - **Results show with the recording, where they can be read again.**
   Home's Latest card and rows, and the rows with no text and the opened recording in History, show the result
   from `recordings_list`. The worker emits `recordings-changed`
-  so screens can fetch the list again. An unsaved
+  so screens can fetch the list again. History combines transcription starts
+  within a frame; the pill still receives every step. An unsaved
   event immediately removes the old row for that ID while the new
   snapshot loads. A row with
   no text leads with the result's words and icon. Saved results survive a
