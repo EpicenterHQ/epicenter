@@ -18,7 +18,7 @@ import type { HTMLBundle } from 'bun';
 import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
 
-import { defineAction, type ActionContext } from '../action.js';
+import { type ActionContext, defineAction } from '../action.js';
 import { postAction } from '../call.js';
 import { defineData } from '../data.js';
 import { defineEpicenter } from '../epicenter.js';
@@ -103,9 +103,8 @@ async function setup() {
 		run: () => Ok(1n) as never,
 	});
 	const bare = defineAction({
-		description: 'Forgets its Result',
-		input: {},
-		run: () => 'plain' as never,
+		description: 'Returns plain data',
+		run: () => 'plain',
 	});
 	const fake = defineAction({
 		description: 'Returns a name only Epicenter answers',
@@ -281,11 +280,14 @@ test('a refused call leaves one record with its whole error, like a run', async 
 	expect(records[0].data).toMatchObject({
 		namespace: 'nope',
 		action: 'add',
-		error: { name: 'NotStarted', message: 'There is no action namespace "nope"' },
+		error: {
+			name: 'NotStarted',
+			message: 'There is no action namespace "nope"',
+		},
 	});
 });
 
-test('a throw is Threw, and so is a value that is not a Result or a reserved name', async () => {
+test('plain values succeed; throws, invalid JSON and reserved errors become Threw', async () => {
 	const { request } = await setup();
 	const [threw] = await lines(await request('/actions/writing/fail', post({})));
 	expect(threw.answer.error).toEqual({ name: 'Threw', message: 'broke' });
@@ -297,20 +299,14 @@ test('a throw is Threw, and so is a value that is not a Result or a reserved nam
 		'The action "big" returned what JSON cannot carry',
 	);
 	const [bare] = await lines(await request('/actions/writing/bare', post({})));
-	expect(bare.answer.error).toEqual({
-		name: 'Threw',
-		message: 'The action "bare" must return Ok(data) or Err(error)',
-	});
+	expect(bare.answer).toEqual({ data: 'plain', error: null });
 	for (const name of ['NotStarted', 'Threw', 'Unreachable']) {
 		const [fake] = await lines(
 			await request('/actions/writing/fake', post({ name })),
 		);
 		expect(fake.answer.error).toEqual({
 			name: 'Threw',
-			message:
-				'The action "fake" returned ' +
-				name +
-				', a name only Epicenter answers',
+			message: `The action returned ${name}, a name only Epicenter answers`,
 		});
 	}
 });
@@ -439,7 +435,8 @@ test('a home whose program did not load answers that one problem', async () => {
 	const answer = createHandler(
 		{ folder, port: 4747 },
 		{
-			actions: {}, ui: {},
+			actions: {},
+			ui: {},
 			problem: 'epicenter.ts did not load: boom',
 		},
 	);
@@ -765,11 +762,7 @@ test('listing exposes mount paths independently of action groups', async () => {
 		actions: Record<string, unknown>;
 	};
 	expect(listing.ui).toEqual(['/tasks', '/chat']);
-	expect(Object.keys(listing.actions)).toEqual([
-		'tasks',
-		'quiet',
-		'chat',
-	]);
+	expect(Object.keys(listing.actions)).toEqual(['tasks', 'quiet', 'chat']);
 	expect((await request('/')).status).toBe(404);
 	expect((await request('/apps/')).status).toBe(404);
 });

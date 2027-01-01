@@ -4,9 +4,8 @@
  * and every caller through them share this one call, so a UI, an agent and
  * the command get the same input check and answer shape.
  *
- * A call that cannot begin is `NotStarted`. A run answers its own Result as
- * JSON, or `Threw` when it throws, returns what JSON cannot carry, or returns
- * an error named `NotStarted`, `Threw` or `Unreachable`. Only Epicenter says
+ * A call that cannot begin is `NotStarted`. The action normalizes its own
+ * result; Serve verifies the answer can cross JSON. Only Epicenter says
  * whether a call began. Every call ends in one answer.
  *
  * When a call ends, serve logs one record with the namespace, the action, how
@@ -20,12 +19,7 @@ import { createLogger } from 'wellcrafted/logger';
 import { Err, Ok, tryAsync, trySync } from 'wellcrafted/result';
 
 import type { CallOptions } from '../action.js';
-import {
-	ActionError,
-	type Answer,
-	isResult,
-	PLATFORM_NAMES,
-} from '../answer.js';
+import { ActionError, type Answer, isResult } from '../answer.js';
 import {
 	DEFAULT_UPLOAD_BYTES,
 	isUploadField,
@@ -138,19 +132,17 @@ export function prepareInput(
 }
 
 /**
- * What `run` returned, as the answer every surface sends: JSON's own copy,
- * so undefined is null. A value that is not a Result, a name only Epicenter
- * answers, or data JSON cannot carry, such as a cycle or a BigInt, is Threw.
+ * Take a JSON snapshot before logging or sending any part of the answer.
  */
 function returnedAnswer(action: string, returned: unknown): Answer {
 	if (!isResult(returned))
 		return ActionError.Threw({
-			message: `The action "${action}" must return Ok(data) or Err(error)`,
+			message: `The action "${action}" did not produce an action result`,
 		});
 	const { data, error } = returned;
-	if (error && PLATFORM_NAMES.includes(error.name))
+	if (error && (error.name === 'NotStarted' || error.name === 'Unreachable'))
 		return ActionError.Threw({
-			message: `The action "${action}" returned ${error.name}, a name only Epicenter answers`,
+			message: `The action "${action}" returned a transport error`,
 		});
 	const { data: copy, error: notJson } = trySync({
 		try: () =>

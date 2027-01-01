@@ -18,13 +18,15 @@
  * ```ts
  * async run({ account }, { update }: ActionContext<{ copied: number }>) {
  *   for (const copied of await copy(account)) update({ copied });
- *   return Ok(null);
+ *   return null;
  * }
  * ```
  *
  * An update reports and is never the answer: a caller that does not listen
  * loses nothing. An action is also an async function, so a test awaits it
- * directly; a direct call skips the input check serve makes.
+ * directly; a direct call skips the input check serve makes. Both paths
+ * wrap ordinary data in Ok, preserve explicit Results and turn throws or
+ * rejected promises into Threw. Use Ok(record) to send a Result as data.
  *
  * `signal` aborts when the caller is gone: the UI
  * closed, the command was stopped, or the connection dropped. An action that
@@ -36,15 +38,23 @@
  *   const stop = onChange((change) => update(change));
  *   await new Promise((gone) => signal.addEventListener('abort', gone, { once: true }));
  *   stop();
- *   return Ok(null);
+ *   return null;
  * }
  * ```
  */
 
 import type { Static, TObject, TSchema } from 'typebox';
-import type { Result } from 'wellcrafted/result';
+import { messageOf } from 'wellcrafted/error';
+import { Ok, type Result } from 'wellcrafted/result';
 
-import type { PublicError } from './answer.js';
+import {
+	ActionError,
+	hasResultKeys,
+	isResult,
+	PLATFORM_NAMES,
+	type PublicError,
+	type Threw,
+} from './answer.js';
 import { type ObjectSchema, objectSchema } from './field.js';
 
 /** Callers can omit input when every field is optional. */
@@ -120,16 +130,28 @@ type ReturnedError = PublicError & {
 	readonly [key: string]: Returned | undefined;
 };
 
-/** What `run` returns: a Result whose data and error are JSON. */
 type RunResult = Result<Returned, ReturnedError>;
+type Output = Returned | RunResult;
 
-/** Every error name `run`'s Result can carry, `never` when it returns none. */
-type ErrorName<Out> =
-	Awaited<Out> extends infer R
-		? R extends { error: { name: infer N } }
-			? N
-			: never
-		: never;
+/** Reserve only the exact two-key Result shape. Extra fields belong to data. */
+type Envelope<R> = R extends { data: unknown; error: unknown }
+	? Exclude<keyof R, 'data' | 'error'> extends never
+		? R
+		: never
+	: never;
+
+type Data<R> = R extends Envelope<R> ? (R extends Ok<infer T> ? T : never) : R;
+type Failure<R> = R extends { error: PublicError; data: null }
+	? Envelope<R>['error']
+	: never;
+type AnswerFor<R> = Result<Data<R>, Failure<R> | Threw>;
+
+// A malformed Result (such as Ok(undefined)) could otherwise match Returned's
+// optional JSON fields. Generic functions returning a valid Result still fit.
+type Checked<Out> = Out &
+	([Exclude<Envelope<Awaited<Out>>, RunResult>] extends [never]
+		? unknown
+		: RunResult | Promise<RunResult>);
 
 /** The value of `input`, as a caller gives it and `run` receives it. */
 type InputOf<I extends Input, T = Static<TObject<I>>> = keyof I extends never
@@ -141,7 +163,7 @@ type InputOf<I extends Input, T = Static<TObject<I>>> = keyof I extends never
 /** An action as the author writes it. */
 type ActionDef<
 	I extends Input,
-	Out extends RunResult | Promise<RunResult>,
+	Out extends Output | Promise<Output>,
 	U extends Returned,
 > = {
 	/** What the action does, in a sentence a person or an agent reads before calling it. */
@@ -149,10 +171,10 @@ type ActionDef<
 	/** Each key the action takes, as a field: `{ word: field.text() }`, omit for none. */
 	readonly input?: I;
 	/**
-	 * Return `Ok(data)` or `Err(error)`; `data` must survive JSON. `signal`
+	 * Return JSON data or a Result. Throw for unexpected failures. `signal`
 	 * aborts when the caller is gone; an action may ignore it.
 	 */
-	run(input: InputOf<I>, context: ActionContext<U>): Out;
+	run(input: InputOf<I>, context: ActionContext<U>): Checked<Out>;
 };
 
 /**
@@ -162,30 +184,51 @@ type ActionDef<
  * `run` writes its own default.
  */
 export function defineAction<
-	Out extends RunResult | Promise<RunResult>,
+	Out extends Output | Promise<Output>,
 	const I extends Input = Record<never, never>,
 	U extends Returned = never,
 >(
 	def: ActionDef<I, Out, U>,
-): string extends ErrorName<Out>
+): string extends Failure<Awaited<Out>>['name']
 	? // When an error name is any string, every name a UI sees would be
 		// `string`. The author gets the sentence in its type error,
 		// written inline so TypeScript prints it rather than an alias.
 		{
 			readonly 'Each error name must be fixed text: make the error with defineErrors, or write its name `as const`': never;
 		}
-	: Action<InputOf<I>, Out, NoInfer<U>>;
+	: Action<InputOf<I>, AnswerFor<Awaited<Out>>, NoInfer<U>>;
 export function defineAction(
-	def: ActionDef<Input, RunResult | Promise<RunResult>, Returned>,
+	def: ActionDef<Input, Output | Promise<Output>, Returned>,
 ): unknown {
 	const { description, run } = def;
-	const action = async (given: unknown = {}, options?: CallOptions<unknown>) =>
-		run(given as never, {
-			update: (value) => {
-				options?.onUpdate?.(value);
-			},
-			signal: options?.signal ?? new AbortController().signal,
-		});
+	const action = async (
+		given: unknown = {},
+		options?: CallOptions<unknown>,
+	) => {
+		try {
+			const value = await run(given as never, {
+				update: (update) => options?.onUpdate?.(update),
+				signal: options?.signal ?? new AbortController().signal,
+			});
+			if (value === undefined)
+				return ActionError.Threw({
+					message: 'Return null for no value, not undefined',
+				});
+			if (!hasResultKeys(value)) return Ok(value);
+			if (!isResult(value))
+				return ActionError.Threw({
+					message:
+						'Expected a valid Result; wrap a data/error record in Ok to return it as data',
+				});
+			if (value.error && PLATFORM_NAMES.includes(value.error.name))
+				return ActionError.Threw({
+					message: `The action returned ${value.error.name}, a name only Epicenter answers`,
+				});
+			return value;
+		} catch (cause) {
+			return ActionError.Threw({ message: messageOf(cause) });
+		}
+	};
 	return Object.assign(action, {
 		description,
 		input: objectSchema(def.input ?? {}),

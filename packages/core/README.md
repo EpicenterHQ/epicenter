@@ -67,7 +67,7 @@ can call it as `client.writing.add`. No screen is required.
 
 ```ts
 // actions/writing.ts
-import { defineAction, field, Ok } from '@epicenter/core';
+import { defineAction, field } from '@epicenter/core';
 import { saveNote, checkNotes } from '../lib/notes';
 
 export const add = defineAction({
@@ -78,13 +78,57 @@ export const add = defineAction({
 
 export const check = defineAction({
   description: 'Report unreadable notes',
-  run: async () => Ok(await checkNotes()),
+  run: () => checkNotes(),
 });
 ```
 
 Omit `input` when there are no fields. For progress, type the second argument
 as `{ update, signal }: ActionContext<Progress>` from `@epicenter/core`.
 Callers still use `{ onUpdate, signal }`.
+
+### Returning data and reporting failures
+
+**Return data for success. Return errors a caller can act on. Let unexpected
+failures throw.** A handler can be synchronous or asynchronous. Direct calls
+and browser calls both resolve to a Wellcrafted Result.
+
+```ts
+import { defineAction, Err, field } from '@epicenter/core';
+
+export const get = defineAction({
+  description: 'Read a note by ID',
+  input: { id: field.text() },
+  async run({ id }) {
+    const note = await findNote(id); // returns a note or null
+    if (!note) return Err({ name: 'NoteMissing' as const, message: 'No such note', id });
+    return note;
+  },
+});
+```
+
+```ts
+const { data, error } = await client.notes.get({ id });
+if (error?.name === 'NoteMissing') showMissing(error.id);
+else if (error) showError(error.message);
+else showNote(data);
+```
+
+- Return JSON data, including `null` for no value. Epicenter wraps it in
+  `Ok`. If a library already returns `Ok` or `Err`, return that Result
+  directly. A named error from `defineErrors` keeps its fields and literal
+  name. Don't `unwrap` an expected failure: that turns it into a throw.
+- Exceptions and rejected promises become `Threw` with a message. The
+  caller sees the message, not the stack. Keep private details out of it.
+  A throw doesn't prove a write failed. Remote calls can also report
+  `NotStarted` (never began) or `Unreachable` (outcome unknown).
+- Only a top-level object with exactly `data` and `error` as its own keys
+  is reserved for a Result. An invalid pair is a failure. To send such a
+  record as data, return `Ok(record)`. Nested Results and records with
+  additional keys are ordinary data.
+
+Direct calls skip Serve's input validation and JSON serialization. When
+migrating tests, check `answer.error` rather than expecting a rejected
+promise. A caller that wants exceptions can explicitly unwrap the answer.
 
 **Migrating from 0.17:** drop the `readOnly` action hint. It never enforced
 permissions. Remove namespace descriptions and unwrap each

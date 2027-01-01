@@ -26,17 +26,22 @@ export type PublicError = { name: string; message: string; next?: string };
 /** An action's answer on every surface: what it returned, or the error itself. */
 export type Answer = Result<unknown, PublicError>;
 
-/** Whether `value` is a Result: `{ data, error }` and nothing else. */
+/** Only this exact pair is reserved. Larger records may also have data and error fields. */
+export function hasResultKeys(
+	value: unknown,
+): value is { data: unknown; error: unknown } {
+	return (
+		isPlainObject(value) &&
+		Object.hasOwn(value, 'data') &&
+		Object.hasOwn(value, 'error') &&
+		Reflect.ownKeys(value).length === 2
+	);
+}
+
 export function isResult(value: unknown): value is Answer {
-	if (
-		!isPlainObject(value) ||
-		Reflect.ownKeys(value).length !== 2 ||
-		!Object.hasOwn(value, 'error') ||
-		!Object.hasOwn(value, 'data')
-	)
-		return false;
+	if (!hasResultKeys(value)) return false;
 	const { error } = value;
-	if (error === null) return true;
+	if (error === null) return value.data !== undefined;
 	return (
 		value.data === null &&
 		isPlainObject(error) &&

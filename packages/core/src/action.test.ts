@@ -1,11 +1,55 @@
-import { expect, test } from 'bun:test';
+import { expect, expectTypeOf, test } from 'bun:test';
 
 import { Type } from 'typebox';
 import { Err, Ok } from 'wellcrafted/result';
 
 import { type ActionContext, defineAction } from './action.js';
+import type { Threw } from './answer.js';
 import { defineEpicenter } from './epicenter.js';
 import { field } from './field.js';
+
+test('ordinary values and explicit failures share one inferred Result', async () => {
+	const lookup = defineAction({
+		description: 'Look up a row',
+		input: { id: field.text() },
+		async run({ id }) {
+			if (id === 'missing')
+				return Err({ name: 'MissingRow' as const, message: 'No row', id });
+			if (id === 'broken') throw new Error('offline');
+			return { id };
+		},
+	});
+	const found = await lookup({ id: 'a' });
+	expectTypeOf(found.data).toEqualTypeOf<{ id: string } | null>();
+	expectTypeOf(found.error).toEqualTypeOf<
+		{ name: 'MissingRow'; message: string; id: string } | Threw | null
+	>();
+	expect(found).toEqual(Ok({ id: 'a' }));
+	expect(await lookup({ id: 'missing' })).toEqual(
+		Err({ name: 'MissingRow', message: 'No row', id: 'missing' }),
+	);
+	expect(await lookup({ id: 'broken' })).toEqual(
+		Err({ name: 'Threw', message: 'offline' }),
+	);
+});
+
+test('only the outermost, exact Result shape is interpreted', async () => {
+	const record = { ...Ok(false), source: 'cache' };
+	const read = defineAction({ description: 'Read', run: () => record });
+	const nested = defineAction({
+		description: 'Return a Result as data',
+		run: () => Ok(Ok(false)),
+	});
+	expectTypeOf((await read()).data).toEqualTypeOf<typeof record | null>();
+	expect(await read()).toEqual(Ok(record));
+	expect(await nested()).toEqual(Ok(Ok(false)));
+	const malformed = defineAction({
+		description: 'An untyped producer returned an invalid Result',
+		// @ts-expect-error A malformed Result is not successful JSON data.
+		run: () => Err('not a named error'),
+	});
+	expect((await malformed()).error?.name).toBe('Threw');
+});
 
 const count = defineAction({
 	description: 'Count to a number, saying each one',

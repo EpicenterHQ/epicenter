@@ -6,7 +6,6 @@ import {
 	defineData,
 	defineEpicenter,
 	field,
-	Ok,
 	timeId,
 } from '@epicenter/core';
 
@@ -34,7 +33,7 @@ export default defineEpicenter({
 				description: 'List my books or report the first unreadable record',
 				run: async () => {
 					const books = await data.books.entries();
-					return books.error ? books : Ok(books.data.map(([, book]) => book));
+					return books.error ? books : books.data.map(([, book]) => book);
 				},
 			}),
 		},

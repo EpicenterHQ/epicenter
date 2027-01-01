@@ -37,7 +37,7 @@ function flights({ watches }: Data) {
 			if (!found) return ActionError.Missing({ path: `data/watches/${id}.md` });
 			// @ts-expect-error: watches has no field price, so typecheck fails.
 			void found.fields.price;
-			return Ok({ to: found.fields.to, nights: found.fields.nights });
+			return { to: found.fields.to, nights: found.fields.nights };
 		},
 	});
 	const add = defineAction({
