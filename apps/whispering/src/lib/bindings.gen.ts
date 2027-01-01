@@ -53,8 +53,8 @@ export const commands = {
 	unsavedResolve: (id: string, discard: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("unsaved_resolve", { id, discard }, options)),
 	/**  Copy the newest recording's text, or say why there is none to copy. */
 	recordingCopyLatest: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_copy_latest", undefined, options)),
-	/**  Queue a manual retry. A refusal leaves the saved recording unchanged. */
-	recordingTranscribe: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_transcribe", { id }, options)),
+	/**  Queue the selection in order with the settings of this click. Return each refusal. */
+	recordingsTranscribe: (ids: string[], options?: InvokeOptions) => typedError<string[], string>(__TAURI_INVOKE("recordings_transcribe", { ids }, options)),
 	/**  Select the audio or, for a text-only recording, the database in the system file manager. */
 	recordingReveal: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_reveal", { id }, options)),
 	/**  Correct a saved transcript without running a model or changing the clipboard. */

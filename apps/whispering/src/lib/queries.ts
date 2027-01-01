@@ -52,8 +52,8 @@ export const app = {
 		list: recordings.list,
 		/** Bytes used by the desktop library and recording files. */
 		size: commands.recordingsSize,
-		/** Transcribe a saved recording again. Requires audio. */
-		transcribe: recordings.transcribe,
+		/** Queue a desktop selection. Browser uploads require individual consent. */
+		transcribe: commands.recordingsTranscribe,
 		correct: ({ id, base, text }: { id: string; base: string; text: string }) =>
 			recordings.correct(id, base, text),
 		/** One mutation for the confirmed selection, including partial failures. */

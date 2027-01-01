@@ -11,7 +11,6 @@ export const nativeRecordings = {
 	list: commands.recordingsList,
 	correct: commands.recordingCorrect,
 	remove: commands.recordingsDelete,
-	transcribe: commands.recordingTranscribe,
 	copyLatest: commands.recordingCopyLatest,
 	reveal: commands.recordingReveal,
 	async playback(id: string) {

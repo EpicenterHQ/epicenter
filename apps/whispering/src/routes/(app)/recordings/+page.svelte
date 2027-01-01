@@ -19,7 +19,7 @@
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { messageOf } from 'wellcrafted/error';
-	import { mutation, query, runMutation } from 'wellcrafted/query';
+	import { mutation, query, resultMutationOptions, runMutation } from 'wellcrafted/query';
 
 	import { groupByDay, matches, recentRecordings } from '#lib/feed.ts';
 	import { copies, revealRecording, toastOnError } from '#lib/feedback.ts';
@@ -335,13 +335,25 @@
 			if (!yes) return;
 		}
 		if (selected) selected = new Set();
-		for (const { id } of targets) {
-			const { error } = await runMutation(
+		const title = 'Could not transcribe the recording';
+		if (recordings.desktop) {
+			const { data, error } = await runMutation(
 				queryClient,
 				mutation(app.recordings.transcribe),
-				id,
+				targets.map((row) => row.id),
 			);
-			toastOnError(error, 'Could not transcribe the recording');
+			for (const failure of error === null ? data : [error])
+				toastOnError(failure, title);
+			return;
+		}
+		// Each upload is a separate decision. Refresh its result before asking again.
+		const upload = resultMutationOptions({
+			mutationKey: ['recordings', 'upload'],
+			mutationFn: recordings.transcribe,
+		});
+		for (const { id } of targets) {
+			const { error } = await runMutation(queryClient, upload, id);
+			toastOnError(error, title);
 		}
 	}
 

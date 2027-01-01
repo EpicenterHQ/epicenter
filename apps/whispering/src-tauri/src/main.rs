@@ -266,7 +266,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             worker::unsaved_list,
             worker::unsaved_resolve::<tauri::Wry>,
             worker::recording_copy_latest::<tauri::Wry>,
-            worker::recording_transcribe::<tauri::Wry>,
+            worker::recordings_transcribe,
             worker::recording_reveal,
             worker::recording_correct,
             worker::recordings_delete,

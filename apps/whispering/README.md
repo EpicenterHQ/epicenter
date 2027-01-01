@@ -1243,7 +1243,7 @@ another opportunity to release the wrong build.
 
 - **A main-window screen reads dictation and changes a recording through
   one `DictationView` from context.** The recording detail asks Rust to
-  transcribe a saved recording again (`recording_transcribe`); deleting
+  transcribe a saved recording again (`recordings_transcribe`); deleting
   one while it is transcribed is refused in Rust, and the toast
   says why. The view's `microphone()` is the microphone as
   Rust last said it is, with its level and whether it hears only silence

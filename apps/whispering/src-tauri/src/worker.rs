@@ -1221,17 +1221,22 @@ async fn on_folder<T: Send + 'static>(
     files::blocking(move || work(&folder)).await
 }
 
-/// Queue a manual retry. A refusal leaves the saved recording unchanged.
+/// Queue the selection in order with the settings of this click. Return each refusal.
 #[tauri::command]
 #[specta::specta]
-pub async fn recording_transcribe<R: Runtime>(
-    app: AppHandle<R>,
+pub async fn recordings_transcribe(
     worker: State<'_, Worker>,
-    id: String,
-) -> Result<(), String> {
+    ids: Vec<String>,
+) -> Result<Vec<String>, String> {
     let worker = worker.inner().clone();
-    let settings = files::data_dir(&app).and_then(|data| Settings::read(&data));
-    files::blocking(move || worker.again(&id, settings)).await
+    files::blocking(move || {
+        let settings = Settings::read(&worker.folder.data);
+        Ok(ids
+            .iter()
+            .filter_map(|id| worker.again(id, settings.clone()).err())
+            .collect())
+    })
+    .await
 }
 
 /// Recovery is independent of disk enumeration and never sent over the event bus.

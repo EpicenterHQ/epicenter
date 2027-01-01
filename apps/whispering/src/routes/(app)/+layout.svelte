@@ -110,9 +110,17 @@
 		if (!recordings.desktop) return;
 		const reread = () =>
 			queryClient.invalidateQueries({ queryKey: ['recordings'] });
+		let frame = 0;
 		const listening = listen<RecordingChanged | null>(
 			RECORDINGS_CHANGED,
 			({ payload }) => {
+				// A selection starts many jobs together. History needs one snapshot
+				// per frame, not one per ID. The pill still receives every step.
+				cancelAnimationFrame(frame);
+				if (payload?.note.status === 'transcribing' && !payload.unsaved) {
+					frame = requestAnimationFrame(reread);
+					return;
+				}
 				// Retire the superseded row before waiting for disk I/O.
 				if (payload?.unsaved) {
 					queryClient.setQueriesData<History_Serialize>(
@@ -128,7 +136,10 @@
 			},
 		);
 		void listening.then(reread);
-		return () => void listening.then((stop) => stop());
+		return () => {
+			cancelAnimationFrame(frame);
+			void listening.then((stop) => stop());
+		};
 	});
 	$effect(() => {
 		if (!recordings.desktop) return;

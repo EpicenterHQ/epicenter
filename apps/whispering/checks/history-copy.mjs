@@ -136,6 +136,17 @@ try {
 				window.calls.push(name);
 				if (name === 'files_legacy') return sessionStorage.legacy ?? null;
 				if (name === 'files_reveal') window.revealed = args.folder;
+				if (name === 'recordings_transcribe') {
+					window.queued = args.ids;
+					for (const id of args.ids) {
+						emit('recordings-changed', {
+							id,
+							unsaved: false,
+							note: { status: 'transcribing', durationMs: 1000 },
+						});
+					}
+					return args.ids.length > 1 ? ['No audio for this take.'] : [];
+				}
 				if (name === 'recordings_delete') {
 					window.deleted.push(...args.ids);
 					// One refused item must survive the refresh, with its error visible.
@@ -585,7 +596,7 @@ try {
 	await page.getByText('Transcribe again…', { exact: true }).click();
 	await page.getByText('Transcribe this recording again?').waitFor();
 	assert.ok(
-		await page.evaluate(() => !window.calls.includes('recording_transcribe')),
+		await page.evaluate(() => !window.calls.includes('recordings_transcribe')),
 	);
 
 	await page.goto('https://app.test/recordings?kept');
@@ -614,6 +625,19 @@ try {
 	await page.goto('https://app.test/recordings?long-day');
 	await page.getByText('Take 104', { exact: true }).waitFor();
 	assert.equal(await page.getByText('Take 0', { exact: true }).count(), 0);
+	await page.getByRole('button', { name: /select recordings/i }).click();
+	await page.getByText('Take 103', { exact: true }).click();
+	await page.getByText('Take 104', { exact: true }).click();
+	await page
+		.getByRole('button', { name: 'Transcribe again', exact: true })
+		.click();
+	await page
+		.getByRole('alertdialog')
+		.getByRole('button', { name: 'Transcribe again' })
+		.click();
+	await page.getByText('No audio for this take.').waitFor();
+	assert.deepEqual(await page.evaluate(() => window.queued), ['104', '103']);
+	await page.getByRole('button', { name: 'Done', exact: true }).click();
 	await page.getByRole('button', { name: /^Actions for / }).click();
 	await page.getByRole('menuitem', { name: /Delete 105 recordings/ }).click();
 	await page
@@ -798,16 +822,16 @@ try {
 	await transcribe.waitFor();
 	assert.deepEqual(await page.evaluate(() => window.writes), []);
 	assert.ok(
-		await page.evaluate(() => !window.calls.includes('recording_transcribe')),
+		await page.evaluate(() => !window.calls.includes('recordings_transcribe')),
 	);
 	await transcribe.click();
 	await page.waitForFunction(() =>
-		window.calls.includes('recording_transcribe'),
+		window.calls.includes('recordings_transcribe'),
 	);
 	assert.equal(
 		await page.evaluate(
 			() =>
-				window.calls.filter((name) => name === 'recording_transcribe').length,
+				window.calls.filter((name) => name === 'recordings_transcribe').length,
 		),
 		1,
 	);
