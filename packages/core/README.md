@@ -399,6 +399,34 @@ returns the same structured API. Pass a trusted map of keys to paths and a
 host-provided exclusive lock shared by all writers, held until the callback
 settles. External editors ignoring the lock can race a save.
 
+## One document over Fetch
+
+Use `serveDocument` from `@epicenter/core/adapter` after the host has
+authorized a request for a specific document. The handler does not choose
+a route, look up a user or open a database.
+
+```ts
+const handle = serveDocument({
+  signal: grant.signal,
+  readOnly: grant.access === 'read',
+  exchange: (input, signal) => board.exchange(input, signal),
+})
+return handle(request)
+```
+
+Here `board.exchange` returns a Fetch Response with the Yjs difference,
+state vector and generation. The store must check the generation, validate
+updates and persist changes before acknowledging them. Honor cancellation
+before writing: aborting a request cannot roll back a committed edit.
+
+Optionally provide `watch: { generation, listen }`. Send the initial difference
+and then subsequent updates. End the subscription on reset or loss of access.
+Without a watch, the handler returns 406 for a stream request and the client
+can continue exchanging changes. The matching client adapter is
+`httpDocument(send, { destination, generation, signal })`. Bind the sender
+and destination to the same authorization; a caller-selected URL alone
+is not a document identity.
+
 ## Cloud over HTTP
 
 Generate types from the [OpenAPI contract](https://auth.epicenter.so/openapi.json).
