@@ -13,7 +13,7 @@
  */
 import { createContext } from 'svelte';
 
-import type { Microphone, Need } from './bindings.gen.ts';
+import type { Microphone, Need, WindowPress } from './bindings.gen.ts';
 
 export type DictationView = {
 	/**
@@ -22,6 +22,7 @@ export type DictationView = {
 	 * is idle.
 	 */
 	microphone(): Microphone;
+	press(intent: WindowPress): void;
 	/**
 	 * The shortcut that starts and stops recording from any app, as a person
 	 * reads it (`⌘⇧;`); empty when it is off or could not be held.

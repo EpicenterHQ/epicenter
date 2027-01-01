@@ -16,6 +16,7 @@
 	import { dayLabel, formatDuration } from '#lib/feed.ts';
 	import { copies, revealRecording } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
+	import { recordings } from '#lib/recordings.ts';
 	import {
 		hasTranscript,
 		isBusy,
@@ -60,6 +61,9 @@
 	);
 	const durationMs = $derived(item.note?.durationMs ?? 0);
 	const original = $derived(copies.original(item));
+	const editLabel = $derived(
+		item.text ? 'Edit transcript' : 'Write transcript',
+	);
 
 	function when(time: number) {
 		const date = new Date(time);
@@ -126,14 +130,20 @@
 <Dialog.Root bind:open={editing}>
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>Edit transcript</Dialog.Title>
-			<Dialog.Description
-				>This changes History only. It won’t copy or paste the text.</Dialog.Description
-			>
+			<Dialog.Title>{editLabel}</Dialog.Title>
+			<Dialog.Description>
+				{recordings.desktop
+					? 'This changes History only. It won’t copy or paste the text.'
+					: 'Your changes are saved only in this browser.'}
+			</Dialog.Description>
 		</Dialog.Header>
-		<Dialog.Body>
+		<Dialog.Body class="space-y-3">
+			{#if item.audio && !recordings.desktop}
+				{@render player()}
+			{/if}
 			<Textarea
 				aria-label="Transcript"
+				autofocus
 				rows={8}
 				bind:value={draft}
 				disabled={saving}
@@ -198,7 +208,24 @@
 			{/if}
 		</div>
 
-		{#if instead}
+		{#if !recordings.desktop}
+			{#if item.audio}{@render player()}{/if}
+			{#if !full}{@render actions('')}{/if}
+		{/if}
+
+		{#if instead && !recordings.desktop && item.audio && !busy}
+			<p class="text-muted-foreground text-sm">
+				{#if recordings.canTranscribe}
+					Write a transcript yourself, or choose Transcribe to review where your
+					audio will be sent.
+				{:else}
+					Write a transcript yourself or <a
+						class="underline"
+						href="/settings#dictation">set up transcription</a
+					>.
+				{/if}
+			</p>
+		{:else if instead}
 			<div
 				class="bg-card flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm"
 				role="status"
@@ -230,40 +257,13 @@
 			{/if}
 			<p
 				bind:this={transcript}
-				class="text-base whitespace-pre-wrap select-text"
+				class="text-base wrap-anywhere whitespace-pre-wrap select-text"
 			>
 				{item.text}
 			</p>
 		{/if}
 
-		{#if item.audio}
-			<div class="flex items-center gap-3 rounded-lg border py-1 ps-1 pe-3">
-				<IconButton
-					command={{ label: playing ? 'Pause' : 'Play', run: onplay }}
-				>
-					{#if playing}<PauseIcon
-							class="size-3.5 fill-current"
-						/>{:else}<PlayIcon
-							class="size-3.5 translate-x-px fill-current"
-						/>{/if}
-				</IconButton>
-				<div
-					class="bg-muted h-1 flex-1 overflow-hidden rounded-full"
-					role="progressbar"
-					aria-label="Played"
-					aria-valuenow={Math.round(progress * 100)}
-				>
-					<div class="bg-primary h-full" style:width="{progress * 100}%"></div>
-				</div>
-				{#if durationMs}
-					<span class="text-muted-foreground text-xs tabular-nums"
-						>{formatDuration(progress * durationMs)} / {formatDuration(
-							durationMs,
-						)}</span
-					>
-				{/if}
-			</div>
-		{/if}
+		{#if recordings.desktop && item.audio}{@render player()}{/if}
 
 		{#if original && item.note?.original}
 			<div
@@ -272,17 +272,45 @@
 				<p class="text-xs font-medium tracking-wide uppercase">
 					Original transcript
 				</p>
-				<p bind:this={originalText} class="whitespace-pre-wrap select-text">
+				<p
+					bind:this={originalText}
+					class="wrap-anywhere whitespace-pre-wrap select-text"
+				>
 					{item.note.original}
 				</p>
 				<Button variant="ghost" class="-ms-2.5 w-fit" command={original} />
 			</div>
 		{/if}
 
-		{#if !full}{@render actions('')}{/if}
+		{#if !full && recordings.desktop}{@render actions('')}{/if}
 	</div>
 	{#if full}{@render actions('shrink-0 border-t p-3 [&>*]:flex-1')}{/if}
 </aside>
+
+{#snippet player()}
+	<div class="flex items-center gap-3 rounded-lg border py-1 ps-1 pe-3">
+		<IconButton command={{ label: playing ? 'Pause' : 'Play', run: onplay }}>
+			{#if playing}<PauseIcon class="size-3.5 fill-current" />{:else}<PlayIcon
+					class="size-3.5 translate-x-px fill-current"
+				/>{/if}
+		</IconButton>
+		<div
+			class="bg-muted h-1 flex-1 overflow-hidden rounded-full"
+			role="progressbar"
+			aria-label="Played"
+			aria-valuenow={Math.round(progress * 100)}
+		>
+			<div class="bg-primary h-full" style:width="{progress * 100}%"></div>
+		</div>
+		{#if durationMs}
+			<span class="text-muted-foreground text-xs tabular-nums"
+				>{formatDuration(progress * durationMs)} / {formatDuration(
+					durationMs,
+				)}</span
+			>
+		{/if}
+	</div>
+{/snippet}
 
 {#snippet actions(className: string)}
 	<div class={cn('flex flex-wrap gap-2', className)}>
@@ -295,7 +323,10 @@
 					: { ...copies.text(item), label: 'Copy' }}
 			/>
 		{/if}
-		{#if item.audio && !hasTranscript(item)}
+		{#if !busy && (item.text || (!recordings.desktop && item.audio))}
+			<Button variant="outline" command={{ label: editLabel, run: edit }} />
+		{/if}
+		{#if recordings.canTranscribe && item.audio && !hasTranscript(item)}
 			<Button
 				variant="outline"
 				command={{
@@ -305,14 +336,8 @@
 				}}
 			/>
 		{/if}
-		{#if item.text && !busy}
-			<Button
-				variant="outline"
-				command={{ label: 'Edit transcript', run: edit }}
-			/>
-		{/if}
 		<MoreActions label="Recording actions">
-			{#if item.audio && hasTranscript(item)}
+			{#if recordings.canTranscribe && item.audio && hasTranscript(item)}
 				<DropdownMenu.Item
 					command={{
 						label: 'Transcribe again…',

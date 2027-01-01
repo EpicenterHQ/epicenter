@@ -1,189 +1,123 @@
-import type { Database } from '@tursodatabase/database-wasm/vite';
+import { confirm } from '@epicenter/ui';
+import { messageOf } from 'wellcrafted/error';
+import { Err, tryAsync } from 'wellcrafted/result';
 
-import schema from '../../library.sql?raw';
+import type { History_Serialize, Listed_Serialize } from './bindings.gen.ts';
+import { browserEndpoint } from './browser-endpoint.svelte.ts';
+import { destination, transcribe } from './browser-preferences.ts';
+import { type Entry, openRecordings } from './library.browser.ts';
 
-export type Entry = {
-	id: string;
-	recordedAt: string;
-	durationMs: number | null;
-	transcript: string | null;
-	originalTranscript: string | null;
-};
+export type { Entry } from './library.browser.ts';
 
-// Turso's worker shares OPFS handles within a page. Closing a second
-// connection would release both files underneath the first one.
-let open = false;
+function attempt<T>(work: () => Promise<T>) {
+	return tryAsync({ try: work, catch: (cause) => Err(messageOf(cause)) });
+}
 
-export async function openRecordings() {
-	if (open) throw new Error('The recording library is already open.');
-	if (!crossOriginIsolated) {
-		throw new Error('The recording library requires cross-origin isolation.');
-	}
-
-	open = true;
-	try {
-		const root = await navigator.storage.getDirectory();
-		const files = await root.getDirectoryHandle('recordings', { create: true });
-		const { connect } = await import('@tursodatabase/database-wasm/vite');
-		const db = await connect('whispering.sqlite');
-		try {
-			return await library(db, files);
-		} catch (error) {
-			await db.close();
+export function createBrowserRecordings() {
+	let opening: ReturnType<typeof openRecordings> | undefined;
+	function library() {
+		return (opening ??= openRecordings().catch((error) => {
+			opening = undefined;
 			throw error;
-		}
-	} catch (error) {
-		open = false;
-		throw error;
-	}
-}
-
-// A timeId encodes the start of the take. The file timestamp is closer to
-// the end, but is the only timestamp available for an unfamiliar name.
-function recordedAt(id: string, file: File) {
-	const stamp = id.match(/^(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d)-(\d{3})Z-/);
-	if (stamp) {
-		const iso = `${stamp[1]}:${stamp[2]}:${stamp[3]}.${stamp[4]}Z`;
-		if (Number.isFinite(Date.parse(iso))) return iso;
-	}
-	return new Date(file.lastModified).toISOString();
-}
-
-async function library(db: Database, files: FileSystemDirectoryHandle) {
-	async function finishDelete(id: string) {
-		try {
-			await files.removeEntry(`${id}.webm`);
-		} catch (error) {
-			if (!(error instanceof DOMException && error.name === 'NotFoundError')) {
-				throw error;
-			}
-		}
-		await db.run('DELETE FROM recordings WHERE id = ?', id);
+		}));
 	}
 
-	await db.exec(schema);
-	const known = new Set<string>();
-	for (const { id, status } of await db.all(
-		'SELECT id, status FROM recordings',
-	)) {
-		if (status === 'deleting') await finishDelete(id);
-		else known.add(id);
+	async function playback(id: string) {
+		const url = URL.createObjectURL(await (await library()).audio(id));
+		return { url, release: () => URL.revokeObjectURL(url) };
 	}
-
-	// A tab can close between committing audio and inserting its row.
-	// An interrupted writable leaves an empty file, never a playable take.
-	for await (const file of files.values()) {
-		if (file.kind !== 'file' || !file.name.endsWith('.webm')) continue;
-		const id = file.name.slice(0, -'.webm'.length);
-		if (!id || known.has(id)) continue;
-		const audio = await file.getFile();
-		if (!audio.size) continue;
-		await db.run(
-			'INSERT INTO recordings (id, recorded_at) VALUES (?, ?)',
-			id,
-			recordedAt(id, audio),
-		);
-	}
-
-	// Serialize the whole operation, including file I/O outside SQL.
-	let pending = Promise.resolve();
-	let closed = false;
-	function run<T>(operation: () => Promise<T>) {
-		if (closed)
-			return Promise.reject(new Error('The recording library is closed.'));
-		const result = pending.then(operation);
-		pending = result.then(
-			() => {},
-			() => {},
-		);
-		return result;
-	}
-
-	// An insert can fail after the file has committed. Retrying with the same
-	// Blob can finish that insert without ever overwriting an existing take.
-	const written = new WeakMap<Blob, string>();
 
 	return {
-		list(): Promise<Entry[]> {
-			return run(() =>
-				db.all(`SELECT id, coalesce(recorded_at, '') AS recordedAt,
-					duration_ms AS durationMs, transcript, original_transcript AS originalTranscript
-					FROM recordings ORDER BY recorded_at DESC, id DESC`),
-			);
+		desktop: false as const,
+		get canTranscribe() {
+			return !!destination(browserEndpoint.url);
 		},
-
-		save(entry: Entry, audio: Blob) {
-			return run(async () => {
-				const { id } = entry;
-				if (!id || !audio.size)
-					throw new Error('Missing recording ID or audio.');
-				if (await db.get('SELECT id FROM recordings WHERE id = ?', id)) {
-					throw new Error('This recording already exists.');
-				}
-				const file = await files.getFileHandle(`${id}.webm`, { create: true });
-				const { size } = await file.getFile();
-				if (!size) {
-					await audio.stream().pipeTo(await file.createWritable());
-					written.set(audio, id);
-				} else if (written.get(audio) !== id || size !== audio.size) {
-					throw new Error('Audio already exists for this recording.');
-				}
-				await db.run(
-					`INSERT INTO recordings
-						(id, recorded_at, duration_ms, transcript, original_transcript)
-						VALUES (?, ?, ?, ?, ?)`,
-					id,
-					entry.recordedAt,
-					entry.durationMs,
-					entry.transcript,
-					entry.originalTranscript,
-				);
-				written.delete(audio);
-			});
-		},
-
-		audio(id: string): Promise<Blob> {
-			return run(async () => {
-				const handle = await files.getFileHandle(`${id}.webm`);
-				const file = await handle.getFile();
-				return file.slice(0, file.size, 'audio/webm');
-			});
-		},
-
-		remove(id: string) {
-			return run(async () => {
-				// Persist intent before touching audio, so either half can be retried.
-				const { changes } = await db.run(
-					"UPDATE recordings SET status = 'deleting' WHERE id = ?",
-					id,
-				);
-				if (changes) await finishDelete(id);
-			});
-		},
-
-		correct(id: string, text: string) {
-			return run(async () => {
-				const { changes } = await db.run(
-					`UPDATE recordings
-						SET original_transcript = coalesce(original_transcript, transcript),
-							transcript = ?
-						WHERE id = ? AND status IS NOT 'deleting'`,
-					text,
-					id,
-				);
-				if (!changes) throw new Error('Recording not found.');
-			});
-		},
-
+		playback,
 		async close() {
-			if (closed) return pending;
-			closed = true;
-			pending = pending.then(() => db.close());
-			try {
-				await pending;
-			} finally {
-				open = false;
-			}
+			const db = opening;
+			opening = undefined;
+			if (db) await (await db).close();
 		},
+		async save(entry: Entry, audio: Blob) {
+			await (await library()).save(entry, audio);
+		},
+		list: () =>
+			attempt(async (): Promise<History_Serialize> => {
+				const db = await library();
+				// The shared Home and History views expect oldest first.
+				const rows = (await db.list())
+					.reverse()
+					.map((entry): Listed_Serialize => ({
+						id: entry.id,
+						at: Date.parse(entry.recordedAt),
+						audio: true,
+						text: entry.transcript ?? '',
+						note: {
+							status: 'transcribed',
+							durationMs: entry.durationMs ?? 0,
+							...(entry.originalTranscript
+								? { original: entry.originalTranscript }
+								: {}),
+						},
+					}));
+				return { rows, unsaved: [], error: null };
+			}),
+		correct: (id: string, base: string, text: string) =>
+			attempt(async () => {
+				await (await library()).correct(id, base, text);
+				return null;
+			}),
+		remove: (id: string) =>
+			attempt(async () => {
+				await (await library()).remove(id);
+				return null;
+			}),
+		copyLatest: () =>
+			attempt(async () => {
+				const latest = (await (await library()).list())[0];
+				if (!latest?.transcript)
+					throw new Error('The latest recording has no transcript.');
+				await navigator.clipboard.writeText(latest.transcript);
+				return null;
+			}),
+		reveal: (id: string) =>
+			attempt(async () => {
+				const audio = await playback(id);
+				const link = document.createElement('a');
+				link.href = audio.url;
+				link.download = id + '.webm';
+				link.click();
+				setTimeout(audio.release, 60_000);
+				return null;
+			}),
+		transcribe: (id: string) =>
+			attempt(async () => {
+				const url = destination(browserEndpoint.url);
+				if (!url) throw new Error('Set a transcription URL in Settings first.');
+				const db = await library();
+				const row = (await db.list()).find((entry) => entry.id === id);
+				if (!row) throw new Error('Recording not found.');
+				if (
+					!(await confirm({
+						title: 'Send this recording for transcription?',
+						description:
+							'Audio and saved dictionary hints will go to ' + url + '.',
+						confirm: 'Send',
+					}))
+				)
+					return null;
+				const result = await transcribe(await db.audio(id), url);
+				if (
+					row.transcript &&
+					!(await confirm({
+						title: 'Replace the saved transcript?',
+						description: result,
+						confirm: 'Replace transcript',
+					}))
+				)
+					return null;
+				await db.correct(id, row.transcript ?? '', result);
+				return null;
+			}),
 	};
 }

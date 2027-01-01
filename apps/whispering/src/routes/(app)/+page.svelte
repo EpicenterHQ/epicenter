@@ -4,10 +4,13 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { query } from 'wellcrafted/query';
 
+	import { browserEndpoint } from '#lib/browser-endpoint.svelte.ts';
+	import { destination } from '#lib/browser-preferences.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { formatDuration, usage } from '#lib/feed.ts';
 	import { copies } from '#lib/feedback.ts';
 	import { app } from '#lib/queries.ts';
+	import { recordings as library } from '#lib/recordings.ts';
 	import { showResult } from '#lib/result.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
 
@@ -21,9 +24,18 @@
 	const list = createQuery(() => query(app.recordings.list));
 	const historyError = $derived(list.error?.message ?? list.data?.error);
 	const recordings = $derived(historyError ? [] : (list.data?.rows ?? []));
-	const transcriber = createQuery(() => query(app.settings.transcriber));
-	const settings = createQuery(() => query(app.settings.read));
-	const epicenter = createQuery(() => query(app.epicenter.status));
+	const transcriber = createQuery(() => ({
+		...query(app.settings.transcriber),
+		enabled: library.desktop,
+	}));
+	const settings = createQuery(() => ({
+		...query(app.settings.read),
+		enabled: library.desktop,
+	}));
+	const epicenter = createQuery(() => ({
+		...query(app.epicenter.status),
+		enabled: library.desktop,
+	}));
 	/** Newest first; the list arrives oldest first. */
 	const recent = $derived(recordings.slice(-3).reverse());
 	const latest = $derived(recent[0]);
@@ -31,7 +43,10 @@
 	const latestShown = $derived(latest?.note && showResult(latest.note));
 	const stats = $derived(usage(recordings));
 	const chosen = $derived(transcriber.data);
-	const models = createQuery(() => query(app.models.list));
+	const models = createQuery(() => ({
+		...query(app.models.list),
+		enabled: library.desktop,
+	}));
 	/** What transcribes, as the line under the recorder names it, linked to where it is chosen. */
 	const transcribedBy = $derived.by(() => {
 		if (chosen?.kind === 'server')
@@ -59,7 +74,24 @@
 >
 	<div class="flex flex-col gap-3">
 		<RecorderPanel {denied} {audioOnly} />
-		<NeedsLine />
+		{#if library.desktop}
+			<NeedsLine />
+		{:else}
+			{@const server = destination(browserEndpoint.url)}
+			<div class="text-muted-foreground text-center text-sm">
+				{#if server}
+					Open a recording to transcribe it with
+					<a class="underline" href={sectionHref('dictation')}
+						>{new URL(server).host}</a
+					>.
+				{:else}
+					Write a transcript in History or
+					<a class="underline" href={sectionHref('dictation')}
+						>set up transcription</a
+					>.
+				{/if}
+			</div>
+		{/if}
 		<div
 			class="text-muted-foreground flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-1 text-xs"
 		>
@@ -100,15 +132,17 @@
 			{/if}
 		</div>
 	</div>
-	<div class="text-center">
-		<a class={buttonStyles({ variant: 'link' })} href="/?intro"
-			>{audioOnly ? 'Set up dictation' : 'Try the introduction'}</a
-		>
-	</div>
+	{#if library.desktop}
+		<div class="text-center">
+			<a class={buttonStyles({ variant: 'link' })} href="/?intro"
+				>{audioOnly ? 'Set up dictation' : 'Try the introduction'}</a
+			>
+		</div>
+	{/if}
 
 	{#if historyError}
 		<p class="text-center text-sm" role="alert">
-			Could not read saved recordings.
+			Could not read saved recordings. {library.desktop ? '' : historyError}
 			<a class={buttonStyles({ variant: 'link' })} href="/recordings"
 				>View history</a
 			>

@@ -29,6 +29,7 @@ import {
 	type TextFile,
 } from './bindings.gen.ts';
 import { local } from './local.ts';
+import { recordings } from './recordings.ts';
 
 const CommandError = defineErrors({
 	/** Rust refused, or failed; the message is its own sentence. */
@@ -72,16 +73,15 @@ export const app = {
 		resolve: ({ id, discard }: { id: string; discard: boolean }) =>
 			said(commands.unsavedResolve(id, discard)),
 		/** Every recording, oldest first (ids sort by time). One call reads every note. */
-		list: () => said(commands.recordingsList()),
+		list: () => said(recordings.list()),
 		/** How many bytes the recordings hold, notes and audio together. */
 		size: () => said(commands.recordingsSize()),
 		/** Transcribe a saved recording again; its note says what the try comes to. Refused for one with no audio. */
-		transcribe: ({ id }: { id: string }) =>
-			said(commands.recordingTranscribe(id)),
+		transcribe: ({ id }: { id: string }) => said(recordings.transcribe(id)),
 		correct: ({ id, base, text }: { id: string; base: string; text: string }) =>
-			said(commands.recordingCorrect(id, base, text)),
+			said(recordings.correct(id, base, text)),
 		/** Delete the recording's note and audio. Refused while it is being transcribed. */
-		delete: ({ id }: { id: string }) => said(commands.recordingDelete(id)),
+		delete: ({ id }: { id: string }) => said(recordings.remove(id)),
 		/** Delete every recording older than `keepDays` days, but one being transcribed. Answers how many went. */
 		deleteOlderThan: ({ keepDays }: { keepDays: number }) =>
 			said(commands.recordingsDeleteOlder(keepDays)),
@@ -207,7 +207,10 @@ queryClient.setQueryDefaults(['cloudPrefs'], { staleTime: 0 });
 if (typeof window !== 'undefined') {
 	window.addEventListener('focus', () => {
 		void queryClient.refetchQueries({ type: 'active', stale: true });
-		void queryClient.refetchQueries({ type: 'active', queryKey: app.recordings.list.key });
+		void queryClient.refetchQueries({
+			type: 'active',
+			queryKey: app.recordings.list.key,
+		});
 	});
 }
 

@@ -48,6 +48,9 @@ result behavior even with the main window closed.
   on one library. Test interruption between native unlink and SQL commit:
   today's transaction keeps the row for retry but cannot restore a file.
 - [x] Correct a transcript without re-running transcription or delivery.
+- [x] Run Home, History and Settings through the same Svelte routes. Exercise
+  desktop command fixtures and browser capture at wide and phone widths.
+  Confirm that configuring a server alone never sends a recording.
 - [ ] Finish shared-first settings, browser support
   matrix and feature differences. Gate release on end-to-end desktop exercise.
   No publishing or personal library conversion in this worktree.

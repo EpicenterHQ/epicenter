@@ -20,9 +20,9 @@
 
 	import { recordingCommands } from '#lib/actions.ts';
 	import studioMicrophone from '#lib/assets/studio-microphone.png';
-	import { commands } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { loudness } from '#lib/loudness.ts';
+	import { recordings } from '#lib/recordings.ts';
 
 	import Elapsed from '../Elapsed.svelte';
 	import MicrophoneSelect from './MicrophoneSelect.svelte';
@@ -39,9 +39,7 @@
 	} = $props();
 	const dictation = getDictation();
 	const microphone = $derived(dictation.microphone());
-	const recorder = $derived(
-		recordingCommands(microphone, commands.microphonePress),
-	);
+	const recorder = $derived(recordingCommands(microphone, dictation.press));
 	const shortcut = $derived(dictation.shortcut());
 	const busy = $derived(
 		microphone.kind === 'opening' || microphone.kind === 'closing',
@@ -182,9 +180,17 @@
 		{/if}
 	</div>
 
-	<div
-		class="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t px-3 py-1.5"
-	>
-		<MicrophoneSelect compact disabled={microphone.kind !== 'idle'} />
-	</div>
+	{#if recordings.desktop}
+		<div
+			class="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t px-3 py-1.5"
+		>
+			<MicrophoneSelect compact disabled={microphone.kind !== 'idle'} />
+		</div>
+	{:else}
+		<p class="text-muted-foreground border-t px-4 py-3 text-center text-sm">
+			{live
+				? 'Keep this tab open until you stop and save.'
+				: 'Audio and transcripts stay in this browser unless you choose to send them.'}
+		</p>
+	{/if}
 </section>

@@ -12,7 +12,7 @@ const { output } = await build({
 	build: {
 		write: false,
 		rolldownOptions: {
-			input: `${import.meta.dir}/../src/lib/recordings.browser.ts`,
+			input: `${import.meta.dir}/../src/lib/library.browser.ts`,
 			preserveEntrySignatures: 'strict',
 		},
 	},
@@ -70,8 +70,8 @@ try {
 	assert.deepEqual(await open(), []);
 	await page.evaluate(async (sample) => {
 		await library.save(sample, new Blob(['first']));
-		await library.correct(sample.id, 'Friday!');
-		await library.correct(sample.id, 'Friday.');
+		await library.correct(sample.id, sample.transcript, 'Friday!');
+		await library.correct(sample.id, 'Friday!', 'Friday.');
 	}, sample);
 	await assert.rejects(
 		page.evaluate(
@@ -79,6 +79,14 @@ try {
 			sample,
 		),
 		/already exists/,
+	);
+
+	await assert.rejects(
+		page.evaluate(
+			(sample) => library.correct(sample.id, sample.transcript, 'stale'),
+			sample,
+		),
+		/changed or was deleted/,
 	);
 
 	// Seed both possible outcomes of a tab closing during save.

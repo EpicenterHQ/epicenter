@@ -16,16 +16,15 @@
 		State,
 	} from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { convertFileSrc } from '@tauri-apps/api/core';
-	import { appLocalDataDir, join } from '@tauri-apps/api/path';
-	import { tick, untrack } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { messageOf } from 'wellcrafted/error';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
-	import { commands } from '#lib/bindings.gen.ts';
 	import { groupByDay, matches } from '#lib/feed.ts';
 	import { copies, revealRecording, toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
+	import { recordings } from '#lib/recordings.ts';
 	import { hasTranscript, isBusy, type Listed } from '#lib/result.ts';
 
 	import CommandPalette from '../CommandPalette.svelte';
@@ -41,8 +40,8 @@
 
 	const list = createQuery(() => query(app.recordings.list));
 	const historyError = $derived(list.error?.message ?? list.data?.error);
-	const recordings = $derived(historyError ? [] : (list.data?.rows ?? []));
-	const newestFirst = $derived(recordings.slice().reverse());
+	const rows = $derived(historyError ? [] : (list.data?.rows ?? []));
+	const newestFirst = $derived(rows.slice().reverse());
 	let search = $state('');
 	const searching = $derived(!!search.trim());
 	const focus = createRovingFocus();
@@ -91,6 +90,7 @@
 		const again = audio.some(hasTranscript) ? ' again' : '';
 		return {
 			copy: copies.selected(items),
+			transcribeLabel: `Transcribe${again}`,
 			transcribe: {
 				id: `transcribe-checked:${audio.map((r) => r.id).join(',')}`,
 				label: `Transcribe ${label(audio.length)}${again}`,
@@ -106,10 +106,10 @@
 		};
 	});
 	/** The recordings Home shows, whose rows move there and back on a change of page. */
-	const newest = $derived(new Set(recordings.slice(-3).map((r) => r.id)));
+	const newest = $derived(new Set(rows.slice(-3).map((r) => r.id)));
 	/** Looked up in the whole list, so a narrower search leaves it open. */
 	const opened = $derived(
-		openId === undefined ? undefined : recordings.find((r) => r.id === openId),
+		openId === undefined ? undefined : rows.find((r) => r.id === openId),
 	);
 	const focused = $derived(found.find((r) => r.id === focus.current));
 	// A disappearing reader must never retarget Copy to the next row.
@@ -123,7 +123,8 @@
 		if (selecting) {
 			if (covered || !ticked.length) return items;
 			items.push(batch.copy);
-			if (!batch.transcribe.disabled) items.push(batch.transcribe);
+			if (recordings.canTranscribe && !batch.transcribe.disabled)
+				items.push(batch.transcribe);
 			items.push(batch.remove);
 			return items;
 		}
@@ -147,20 +148,19 @@
 		if (item.note && isBusy(item.note)) return items;
 		if (item.audio) {
 			const playing = playingId === item.id && !paused;
-			items.push(
-				{
-					id: `${playing ? 'pause' : 'play'}:${item.id}`,
-					label: playing ? 'Pause open recording' : 'Play open recording',
-					run: () => play(item.id),
-				},
-				{
+			items.push({
+				id: `${playing ? 'pause' : 'play'}:${item.id}`,
+				label: playing ? 'Pause open recording' : 'Play open recording',
+				run: () => play(item.id),
+			});
+			if (recordings.canTranscribe)
+				items.push({
 					id: `transcribe:${item.id}`,
 					label: hasTranscript(item)
 						? 'Transcribe open recording again'
 						: 'Transcribe open recording',
 					run: () => transcribe([item]),
-				},
-			);
+				});
 		}
 		items.push(revealRecording(item), {
 			id: `delete:${item.id}`,
@@ -192,7 +192,7 @@
 	async function reveal(id: string) {
 		selected = undefined;
 		let index = found.findIndex((r) => r.id === id);
-		if (index === -1 && recordings.some((r) => r.id === id)) {
+		if (index === -1 && rows.some((r) => r.id === id)) {
 			search = '';
 			index = found.findIndex((r) => r.id === id);
 		}
@@ -206,6 +206,7 @@
 	/** Close the open recording, and give the keys back to its row. */
 	async function close() {
 		const id = openId;
+		if (!recordings.desktop && playingId === id) stop();
 		openId = undefined;
 		await tick();
 		if (id && !focus.focus(id) && focus.current) focus.focus(focus.current);
@@ -235,100 +236,112 @@
 		return () => observer.disconnect();
 	}
 
-	// One player for the page: Space on a row or ▶ on the open recording starts it, and another recording stops the first.
-	const player = new Audio();
-	player.preload = 'none';
-	let playingId = $state<string>();
+	// Space on a row and Play in the reader share one player. Keep a paused
+	// source for resume, release it when it ends or another take replaces it.
+	let active = $state.raw<{
+		id: string;
+		audio: HTMLAudioElement;
+		release?: () => void;
+	}>();
+	const playingId = $derived(active?.id);
 	let paused = $state(true);
 	let progress = $state(0);
+
+	function stop() {
+		if (!active) return;
+		const { audio, release } = active;
+		active = undefined;
+		paused = true;
+		progress = 0;
+		audio.onpause = null;
+		audio.onended = null;
+		audio.onerror = null;
+		audio.pause();
+		audio.removeAttribute('src');
+		audio.load();
+		release?.();
+	}
+	onDestroy(stop);
+
+	function playbackFailed(description?: string) {
+		stop();
+		toast.error('Could not play the recording', { description });
+	}
+
 	$effect(() => {
-		const durationOf = () => {
-			if (Number.isFinite(player.duration) && player.duration > 0)
-				return player.duration;
-			const ms = recordings.find((r) => r.id === playingId)?.note?.durationMs;
-			return ms ? ms / 1000 : 0;
-		};
-		const tick = () => {
-			const total = durationOf();
-			progress = total > 0 ? Math.min(1, player.currentTime / total) : 0;
-		};
-		const pause = () => (paused = true);
-		const end = () => {
-			paused = true;
-			progress = 0;
-			playingId = undefined;
-		};
-		player.addEventListener('timeupdate', tick);
-		player.addEventListener('pause', pause);
-		player.addEventListener('ended', end);
-		return () => {
-			player.pause();
-			player.removeEventListener('timeupdate', tick);
-			player.removeEventListener('pause', pause);
-			player.removeEventListener('ended', end);
-		};
-	});
-	$effect(() => {
+		if (!active) return;
+		const { audio, id } = active;
+		if (!recordings.desktop && (selecting || (opened && opened.id !== id)))
+			return stop();
+		const row = rows.find((r) => r.id === id);
+		if (!row?.audio) return stop();
 		if (paused) return;
 		let frame = 0;
 		const step = () => {
 			const total =
-				Number.isFinite(player.duration) && player.duration > 0
-					? player.duration
-					: (recordings.find((r) => r.id === playingId)?.note?.durationMs ??
-							0) / 1000;
-			if (total > 0) progress = Math.min(1, player.currentTime / total);
+				Number.isFinite(audio.duration) && audio.duration > 0
+					? audio.duration
+					: (row.note?.durationMs ?? 0) / 1000;
+			if (total > 0) progress = Math.min(1, audio.currentTime / total);
 			frame = requestAnimationFrame(step);
 		};
 		frame = requestAnimationFrame(step);
 		return () => cancelAnimationFrame(frame);
 	});
+
 	async function play(id: string) {
-		if (playingId === id && !paused) return player.pause();
-		if (playingId !== id) {
-			player.src = convertFileSrc(
-				await join(await appLocalDataDir(), 'recordings', `${id}.webm`),
-			);
-			playingId = id;
-			progress = 0;
-		}
-		paused = false;
-		await player.play().catch((error: Error) => {
+		if (active?.id !== id) {
+			stop();
+			active = { id, audio: new Audio() };
+		} else if (!paused) {
+			if (!active.release) return stop();
 			paused = true;
-			playingId = undefined;
-			toast.error('Could not play the recording', {
-				description: error.message,
-			});
-		});
+			return active.audio.pause();
+		}
+		const take = active;
+		const { audio } = take;
+		paused = false;
+		try {
+			if (!take.release) {
+				const source = await recordings.playback(id);
+				// A second press or navigation can win the race with a file read.
+				if (active !== take) return source.release();
+				take.release = source.release;
+				audio.onended = stop;
+				audio.onpause = () => (paused = audio.paused);
+				audio.onerror = () => playbackFailed(audio.error?.message);
+				audio.src = source.url;
+			}
+			await audio.play();
+		} catch (error) {
+			if (active !== take || paused) return;
+			playbackFailed(messageOf(error));
+		}
 	}
 
-	/** Transcribe `targets` again, asking first when it would replace text a person may have edited. */
+	/** On the web the mutation asks before sending audio and before replacing text. */
 	async function transcribe(targets: Listed[]) {
-		const go = async () => {
-			if (selected) selected = new Set();
-			for (const r of targets) {
-				const { error: transcribeError } = await runMutation(
-					queryClient,
-					mutation(app.recordings.transcribe),
-					{ id: r.id },
-				);
-				toastOnError(
-					transcribeError,
-					'Could not transcribe the recording again',
-				);
-			}
-		};
-		if (!targets.some(hasTranscript)) return void go();
-		const one = targets.length === 1;
-		const yes = await confirm({
-			title: one
-				? 'Transcribe this recording again?'
-				: `Transcribe ${targets.length} recordings again?`,
-			description:
-				'A new transcript replaces the existing text, including any edits and the original before cleanup.',
-			confirm: 'Transcribe again',
-		});
-		if (yes) await go();
+		if (recordings.desktop && targets.some(hasTranscript)) {
+			const yes = await confirm({
+				title:
+					targets.length === 1
+						? 'Transcribe this recording again?'
+						: `Transcribe ${targets.length} recordings again?`,
+				description:
+					'A new transcript replaces the existing text, including any edits and the original before cleanup.',
+				confirm: 'Transcribe again',
+			});
+			if (!yes) return;
+		}
+		if (selected) selected = new Set();
+		for (const { id } of targets) {
+			const { error } = await runMutation(
+				queryClient,
+				mutation(app.recordings.transcribe),
+				{ id },
+			);
+			toastOnError(error, 'Could not transcribe the recording');
+		}
 	}
 
 	/** Delete `targets` once the person says so. `day` names the day they are all of, for its heading's Delete. */
@@ -346,7 +359,6 @@
 			confirm: 'Delete',
 		});
 		if (!yes) return;
-		// Rust refuses one being transcribed (`worker.rs`), and its answer is the toast.
 		selected = undefined;
 		for (const r of targets) {
 			const { error: deleteError } = await runMutation(
@@ -428,12 +440,6 @@
 		event.preventDefault();
 		runCommand(copy);
 	}
-
-	async function openFolder() {
-		const { error } = await commands.filesReveal('current');
-		if (error !== null)
-			toast.error('Could not open the folder', { description: error });
-	}
 </script>
 
 <svelte:head><title>History · Whispering</title></svelte:head>
@@ -456,7 +462,9 @@
 	<div class="border-b px-6 pt-8 pb-5" inert={covered}>
 		<PageHeader
 			title="History"
-			description="Search transcripts, play recordings or copy a passage."
+			description={recordings.desktop
+				? 'Search transcripts, play recordings or copy a passage.'
+				: 'Saved only in this browser. Download audio you want to keep before clearing site data.'}
 		/>
 	</div>
 
@@ -485,20 +493,25 @@
 					>{ticked.length.toLocaleString()} selected</span
 				>
 				<Button variant="outline" command={batch.copy} />
-				<Button
-					variant="outline"
-					command={{ ...batch.transcribe, label: 'Transcribe again' }}
-				/>
+				{#if recordings.canTranscribe}
+					<Button
+						variant="outline"
+						command={{ ...batch.transcribe, label: batch.transcribeLabel }}
+					/>
+				{/if}
 				<Button
 					variant="outline"
 					command={{ ...batch.remove, label: 'Delete' }}
 				/>
 				<Button variant="ghost" class="ms-auto" command={done} />
 			{:else}
+				{@const searchLabel = recordings.desktop
+					? 'Search history'
+					: 'Search transcripts'}
 				<Input
 					type="search"
-					placeholder="Search history"
-					aria-label="Search history"
+					placeholder={searchLabel}
+					aria-label={searchLabel}
 					class="min-w-0 flex-1 @2xl/page:max-w-72"
 					bind:value={search}
 					oninput={() => {
@@ -506,12 +519,26 @@
 						scroller?.scrollTo({ top: 0 });
 					}}
 				/>
-				<Button
-					variant="outline"
-					aria-label="Open Whispering folder"
-					class="ms-auto"
-					command={{ label: 'Open folder', run: openFolder }}
-				/>
+				{#if recordings.desktop}
+					{@const openFolder = recordings.openFolder}
+					<Button
+						variant="outline"
+						aria-label="Open Whispering folder"
+						class="ms-auto"
+						command={{
+							label: 'Open folder',
+							run: async () => {
+								try {
+									await openFolder();
+								} catch (error) {
+									toast.error('Could not open the folder', {
+										description: messageOf(error),
+									});
+								}
+							},
+						}}
+					/>
+				{/if}
 				{#if found.length}
 					<Button
 						variant="outline"
@@ -593,12 +620,12 @@
 				{#if found.length > limit}
 					{#key limit}<div class="h-px" {@attach more}></div>{/key}
 				{/if}
-				{#if !searching && !recordings.length && !selecting}
+				{#if !searching && !rows.length}
 					<State kind="empty" pane title="No recordings yet">
 						Record from <a
 							class="hover:text-foreground underline underline-offset-4"
 							href="/">Home</a
-						>, or press ⌘⇧; in any app.
+						>{#if recordings.desktop}, or press ⌘⇧; in any app.{:else}.{/if}
 					</State>
 				{:else if searching && !found.length}
 					<p class="text-muted-foreground py-8 text-center text-sm">

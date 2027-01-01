@@ -8,9 +8,9 @@
 	} from '@epicenter/ui';
 
 	import { recordingCommands } from '#lib/actions.ts';
-	import { commands as native } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { copies } from '#lib/feedback.ts';
+	import { recordings } from '#lib/recordings.ts';
 	import { sectionHref, SETTINGS_SECTIONS } from '#lib/settings-sections.ts';
 
 	import { DEV_PAGES, MAIN_PAGES } from './navigation';
@@ -26,15 +26,17 @@
 	} = $props();
 
 	// Whispering uses SvelteKit paths, not the kit's hash router.
-	const pages = [...MAIN_PAGES, ...DEV_PAGES].map(({ label, href }) => ({
-		id: href,
-		label,
-		run: () => goto(href),
-	}));
+	const pages = [...MAIN_PAGES, ...(recordings.desktop ? DEV_PAGES : [])].map(
+		({ label, href }) => ({
+			id: href,
+			label,
+			run: () => goto(href),
+		}),
+	);
 	const settings = SETTINGS_SECTIONS.map(({ id, label }) => ({
 		id: sectionHref(id),
 		label:
-			id === 'dictation'
+			recordings.desktop && id === 'dictation'
 				? 'Dictation · Transcription model and cleanup'
 				: label,
 		run: () => goto(sectionHref(id)),
@@ -44,7 +46,7 @@
 	const recording = $derived.by(() => {
 		const { start, stop, cancel } = recordingCommands(
 			dictation.microphone(),
-			native.microphonePress,
+			dictation.press,
 		);
 		const actions: IdentifiedCommand[] = [];
 		const action = start ?? stop;

@@ -11,24 +11,34 @@
 <script lang="ts">
 	import { beforeNavigate, goto, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { ConfirmDialog, Sidebar, Toaster } from '@epicenter/ui';
+	import {
+		Button,
+		confirm,
+		ConfirmDialog,
+		Sidebar,
+		Toaster,
+	} from '@epicenter/ui';
 	import { createQuery, QueryClientProvider } from '@tanstack/svelte-query';
 	import { listen } from '@tauri-apps/api/event';
+	import { onDestroy } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { query, runQuery } from 'wellcrafted/query';
 
 	import {
 		CLOUD_PREFS_CHANGED,
+		commands,
 		EPICENTER_AUTH_CHANGED,
 		type History_Serialize,
 		MAIN_NAVIGATE,
 		type RecordingChanged,
 		RECORDINGS_CHANGED,
 	} from '#lib/bindings.gen.ts';
+	import { createCapture } from '#lib/capture.browser.svelte.ts';
 	import { type DictationView, setDictation } from '#lib/dictation-view.ts';
 	import { dictation } from '#lib/dictation.svelte.ts';
 	import { toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
+	import { recordings } from '#lib/recordings.ts';
 	import { hasTranscript, showFailure } from '#lib/result.ts';
 	import { isMac, shortcutKeys, shortcutLabel } from '#lib/shortcut.ts';
 
@@ -57,32 +67,47 @@
 	beforeNavigate(() => {
 		automatic = false;
 	});
-	const settingsRead = runQuery(queryClient, query(app.settings.read)).then(
-		async ({ data, error }) => {
-			toastOnError(error, 'Could not read your settings');
-			if (!automatic || data?.['transcription.provider'] !== 'local')
-				return false;
-			const { data: history } = await runQuery(
-				queryClient,
-				query(app.recordings.list),
+	const browser = recordings.desktop ? undefined : recordings;
+	const capture =
+		browser &&
+		createCapture(async (entry, audio) => {
+			await browser.save(entry, audio);
+			await queryClient.invalidateQueries({ queryKey: ['recordings'] });
+		});
+	onDestroy(() => {
+		capture?.destroy();
+		void browser?.close();
+	});
+
+	const settingsRead = !recordings.desktop
+		? Promise.resolve(false)
+		: runQuery(queryClient, query(app.settings.read)).then(
+				async ({ data, error }) => {
+					toastOnError(error, 'Could not read your settings');
+					if (!automatic || data?.['transcription.provider'] !== 'local')
+						return false;
+					const { data: history } = await runQuery(
+						queryClient,
+						query(app.recordings.list),
+					);
+					return (
+						!!history &&
+						!history.error &&
+						!history.unsaved.length &&
+						// Interrupted first dictation belongs on Home, ready for manual recovery.
+						!history.rows.some(
+							(row) => hasTranscript(row) || (row.audio && !row.note),
+						) &&
+						dictation.microphone().kind === 'idle'
+					);
+				},
 			);
-			return (
-				!!history &&
-				!history.error &&
-				!history.unsaved.length &&
-				// Interrupted first dictation belongs on Home, ready for manual recovery.
-				!history.rows.some(
-					(row) => hasTranscript(row) || (row.audio && !row.note),
-				) &&
-				dictation.microphone().kind === 'idle'
-			);
-		},
-	);
 
 	// Rust says every change to the folders; the list and the folder's size
 	// are read again, and every screen shows what the folder says now. They are read once more when listening starts, for a change
 	// at launch that came before.
 	$effect(() => {
+		if (!recordings.desktop) return;
 		const reread = () =>
 			queryClient.invalidateQueries({ queryKey: ['recordings'] });
 		const listening = listen<RecordingChanged | null>(
@@ -106,6 +131,7 @@
 		return () => void listening.then((stop) => stop());
 	});
 	$effect(() => {
+		if (!recordings.desktop) return;
 		const refresh = () =>
 			queryClient.invalidateQueries({ queryKey: app.epicenter.status.key });
 		const listening = listen(EPICENTER_AUTH_CHANGED, refresh);
@@ -113,6 +139,7 @@
 		return () => void listening.then((stop) => stop());
 	});
 	$effect(() => {
+		if (!recordings.desktop) return;
 		const refresh = () =>
 			queryClient.invalidateQueries({ queryKey: app.cloudPrefs.snapshot.key });
 		const listening = listen(CLOUD_PREFS_CHANGED, refresh);
@@ -120,7 +147,7 @@
 		return () => void listening.then((stop) => stop());
 	});
 	const settings = createQuery(
-		() => query(app.settings.read),
+		() => ({ ...query(app.settings.read), enabled: recordings.desktop }),
 		() => queryClient,
 	);
 	/**
@@ -128,7 +155,7 @@
 	 * answered, so no screen flashes a need that is met.
 	 */
 	const needs = createQuery(
-		() => query(app.needs.list),
+		() => ({ ...query(app.needs.list), enabled: recordings.desktop }),
 		() => queryClient,
 	);
 	/** The configured shortcut; empty when it is off or not held. */
@@ -138,7 +165,8 @@
 			: (settings.data?.['shortcut.toggle'] ?? ''),
 	);
 	const view: DictationView = {
-		microphone: dictation.microphone,
+		microphone: capture?.microphone ?? dictation.microphone,
+		press: capture?.press ?? commands.microphonePress,
 		needs: () => needs.data ?? [],
 		shortcut: () => shortcutLabel(shortcut, isMac()),
 		shortcutKeys: () => shortcutKeys(shortcut, isMac()),
@@ -197,6 +225,7 @@
 	});
 
 	$effect(() => {
+		if (!recordings.desktop) return;
 		const listening = listen<string>(
 			MAIN_NAVIGATE,
 			({ payload }) => void goto(payload),
@@ -204,6 +233,18 @@
 		return () => void listening.then((stop) => stop());
 	});
 </script>
+
+<svelte:window
+	onbeforeunload={(event) => {
+		if (
+			capture &&
+			(capture.pending() || capture.microphone().kind !== 'idle')
+		) {
+			event.preventDefault();
+			event.returnValue = true;
+		}
+	}}
+/>
 
 <QueryClientProvider client={queryClient}>
 	{#await settingsRead then offerPractice}
@@ -213,6 +254,7 @@
 			has nothing to scroll. Each page scrolls inside the window's one `<main>`.
 		-->
 		{@const introducing =
+			recordings.desktop &&
 			page.url.pathname === '/' &&
 			(page.url.searchParams.has('intro') || (automatic && offerPractice))}
 		<div class="fixed inset-0 min-h-0">
@@ -220,7 +262,7 @@
 				<main
 					class="bg-background flex min-h-0 flex-1 flex-col overflow-hidden"
 				>
-					{#if page.url.pathname !== '/' && dictation.microphone().kind !== 'idle'}
+					{#if page.url.pathname !== '/' && view.microphone().kind !== 'idle'}
 						<RecordingBar />
 					{/if}
 					<!-- A press that made no recording has no row to say why, so every screen says it here. -->
@@ -231,7 +273,38 @@
 							banner
 						/>
 					{/if}
-					<Recovery />
+					{#if recordings.desktop}
+						<Recovery />
+					{:else if capture?.error()}
+						<div
+							class="flex flex-wrap items-center gap-2 border-b p-3 text-sm"
+							role="alert"
+						>
+							<span class="text-destructive">{capture.error()}</span>
+							{#if capture.pending()}
+								<Button command={{ label: 'Retry save', run: capture.retry }} />
+								<Button
+									variant="outline"
+									command={{ label: 'Download audio', run: capture.download }}
+								/>
+								<Button
+									variant="ghost"
+									command={{
+										label: 'Discard',
+										run: async () => {
+											if (
+												await confirm({
+													title: 'Discard unsaved audio?',
+													confirm: 'Discard',
+												})
+											)
+												capture.discard();
+										},
+									}}
+								/>
+							{/if}
+						</div>
+					{/if}
 					{#if introducing}
 						<Introduction
 							onfinish={() => {
@@ -240,7 +313,7 @@
 									void goto('/', { replace: true });
 							}}
 						/>
-					{:else if loadStates && page.url.searchParams.has('states')}
+					{:else if recordings.desktop && loadStates && page.url.searchParams.has('states')}
 						{#await loadStates() then states}<states.default />{/await}
 					{:else}
 						{@render children()}

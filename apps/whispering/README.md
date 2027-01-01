@@ -38,17 +38,19 @@ After building the workspace packages above, run `bun run dev` from
 `apps/whispering` and open <http://localhost:1420/>. To preview a build,
 run `bun run build` then `bun x vite preview` and open the URL it prints.
 
-Choose **Record**, allow microphone access, then **Stop & save**. Keep the
+Home, History and Settings use the same screens as desktop. On Home,
+choose **Start recording**, allow microphone access, then **Stop recording**. Keep the
 tab open until saving finishes. If saving fails, use **Retry save** in
 that tab. Open a recording to play or download the WebM, write and save
 a transcript, copy text or delete the recording. Search matches saved text.
 
-**Transcribe** is optional and manual. In **Transcription settings**, enter
+**Transcribe** is optional and manual. In **Settings → Dictation**, enter
 the full URL of an OpenAI-compatible endpoint that accepts `whisper-1`
 without a key. Use HTTPS or loopback HTTP. A cross-origin server must allow
 requests from this site. After confirmation, Whispering sends the audio
 and saved spelling hints. It applies dictionary replacements locally.
-Review the draft and choose **Save transcript**. Reloading clears the URL.
+The result is saved in History. If you already have a transcript, you can
+review the new text before replacing it. Reloading clears the URL.
 
 The browser needs access to its origin private file system (OPFS) to save
 the library and dictionary. A different browser profile, host, scheme or
@@ -442,7 +444,7 @@ library.sql                  recordings table and history view shared by desktop
 src/
   app.css                    the shared Epicenter styles, then Whispering's own colors
   routes/                    screens: read through queries, write through mutations
-    +layout.svelte           chooses the desktop windows or the browser library
+    +layout.svelte           shared application shell
     Pill.svelte              the pill as it is drawn, from plain data
     ToneIcon.svelte          the mark for how a result reads, on the pill and in the main window
     pill/                    the pill's own window; shows what Rust says, and presses the microphone
@@ -459,8 +461,11 @@ src/
       PageHeader.svelte      a page's name and the line under it
       settings/              Settings: one page (`+page.svelte`) with its list of sections, and one file per section, built of SettingsSection and SettingsRow
   lib/
-    BrowserHistory.svelte    browser recording, playback, search and transcript drafts
-    recordings.browser.ts    browser database and WebM files in OPFS
+    recordings.ts            selects one backend per window
+    recordings.tauri.ts      native recording commands and audio URLs
+    recordings.browser.ts    browser history operations, downloads and transcription
+    library.browser.ts       browser database and WebM files in OPFS
+    capture.browser.svelte.ts microphone lifecycle and retry after a failed save
     browser-preferences.ts   browser dictionary and requests to a transcription endpoint
     actions.ts               recording commands and the words each Copy action targets
     selection.ts             clips a selection to the transcript and original paragraphs
@@ -623,7 +628,7 @@ another opportunity to release the wrong build.
   own storage. Sharing the schema gives both libraries the same columns
   without sharing any recordings.
 - **Save browser audio before inserting its row.** If the tab closes
-  between writes, `recordings.browser.ts` can pick up a nonempty WebM
+  between writes, `library.browser.ts` can pick up a nonempty WebM
   on the next open. Deleting reverses the risk. Mark the row `deleting`
   first so reopening finishes the deletion instead of recovering the file.
   Audio still in memory before **Stop & save** has no file to recover.
@@ -741,8 +746,8 @@ another opportunity to release the wrong build.
 
 ### Engine and desktop
 
-- **The root layout checks `isTauri` before mounting either window.**
-  Outside Tauri it loads `BrowserHistory.svelte`. Only the browser library
+- **Home, History and Settings share one route tree.** `recordings.ts`
+  checks `isTauri()` once. Only the browser library
   loads the Turso worker. The desktop plugin calls that need channels
   live in `src/lib/recorder.ts` and `src/lib/local.ts`.
 - **The page calls Rust only through the generated commands.** `commands`
