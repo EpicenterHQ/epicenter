@@ -14,7 +14,7 @@ import {
 } from '@epicenter/transcription/bindings';
 import { Channel } from '@tauri-apps/api/core';
 import { messageOf } from 'wellcrafted/error';
-import { Err, tryAsync, unwrap } from 'wellcrafted/result';
+import { Err, tryAsync } from 'wellcrafted/result';
 
 export function modelSize(model: ModelInfo) {
 	return `${Math.round((model.sizeBytes ?? 0) / 1_000_000)} MB`;
@@ -40,8 +40,5 @@ export const local = {
 	remove: commands.removeModel,
 
 	reveal: (id: string) =>
-		tryAsync({
-			try: async () => unwrap(await commands.revealModel(id)),
-			catch: (cause) => Err(messageOf(cause)),
-		}),
+		commands.revealModel(id).catch((cause) => Err(messageOf(cause))),
 };
