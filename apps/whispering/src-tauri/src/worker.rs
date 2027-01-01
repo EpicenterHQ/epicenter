@@ -481,21 +481,26 @@ impl Folder {
     }
 
     /// Recheck ownership at deletion time, even after a retention scan.
-    fn remove_idle(&self, id: &str) -> Result<Option<bool>, String> {
+    fn remove_idle(
+        &self,
+        id: &str,
+        connection: &mut Option<rusqlite::Connection>,
+    ) -> Result<Option<bool>, String> {
         let active = self.active.lock().unwrap();
         if active.contains_key(id) || self.pending.lock().unwrap().contains_key(id) {
             return Ok(None);
         }
-        recordings::remove(&self.recordings, id).map(Some)
+        recordings::remove(&self.recordings, id, connection).map(Some)
     }
 
     /// One confirmation, one refresh. Recheck each ID under the capture lock,
     /// releasing it between files. A refusal must not skip the next recording.
     fn delete(&self, ids: &[String]) -> Vec<String> {
         let mut failures = Vec::new();
+        let mut connection = None;
         let mut attempted = false;
         for id in ids {
-            let removed = self.remove_idle(id);
+            let removed = self.remove_idle(id, &mut connection);
             attempted |= !matches!(removed, Ok(None));
             match removed {
                 Ok(Some(true)) => (),
@@ -531,8 +536,9 @@ impl Folder {
     /// Notify once per sweep, even if a later deletion fails.
     fn delete_older(&self, keep_days: u32, now: i64) -> Result<usize, String> {
         let old = self.older(keep_days, now)?;
+        let mut connection = None;
         let result = old.iter().try_fold(0, |count, id| {
-            Ok(count + usize::from(self.remove_idle(id)? == Some(true)))
+            Ok(count + usize::from(self.remove_idle(id, &mut connection)? == Some(true)))
         });
         if !old.is_empty() {
             self.changed();

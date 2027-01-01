@@ -450,11 +450,15 @@ pub fn correct(dir: &Path, id: &str, base: &str, text: &str) -> Result<(), Strin
 }
 
 /// Stage SQL deletes first. Keep the row available for retry on a file error.
-pub fn remove(dir: &Path, id: &str) -> Result<bool, String> {
+pub fn remove(dir: &Path, id: &str, connection: &mut Option<Connection>) -> Result<bool, String> {
     if !is_id(id) {
         return Err(format!("{id:?} is not a recording's id"));
     }
-    let mut db = open(dir)?;
+    // Open on the first eligible ID. Reuse the connection, never the transaction.
+    let db = match connection {
+        Some(db) => db,
+        None => connection.insert(open(dir)?),
+    };
     let tx = db
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(db_error)?;
@@ -942,12 +946,13 @@ mod tests {
         assert_eq!(notes[0].text, "new text");
         assert_eq!(notes[0].note, Some(Step::Ended(copied(5, None))));
 
-        assert_eq!(remove(&dir, "a"), Ok(true));
+        let mut connection = None;
+        assert_eq!(remove(&dir, "a", &mut connection), Ok(true));
         assert!(!path.exists());
         assert!(!dir.join("a.webm").exists());
         std::fs::write(&path, original).unwrap();
         assert!(list(&dir, |_| false).unwrap().is_empty());
-        assert_eq!(remove(&dir, "a"), Ok(false));
+        assert_eq!(remove(&dir, "a", &mut connection), Ok(false));
         assert!(path.exists());
     }
 
@@ -1009,12 +1014,13 @@ mod tests {
         recover(&dir).unwrap();
         std::fs::remove_file(&source).unwrap();
         std::fs::create_dir(&source).unwrap();
-        assert!(remove(&dir, "a").is_err());
+        let mut connection = None;
+        assert!(remove(&dir, "a", &mut connection).is_err());
         assert_eq!(list(&dir, |_| false).unwrap()[0].text, "sensitive");
         assert!(audio.exists());
         std::fs::remove_dir(&source).unwrap();
         std::fs::write(&source, "sensitive").unwrap();
-        assert_eq!(remove(&dir, "a"), Ok(true));
+        assert_eq!(remove(&dir, "a", &mut connection), Ok(true));
         assert!(!source.exists() && !audio.exists());
         assert!(list(&dir, |_| false).unwrap().is_empty());
     }
@@ -1203,7 +1209,7 @@ mod tests {
         let row = get(&open(&dir).unwrap(), "a").unwrap().unwrap();
         assert_eq!(row.original.as_deref(), Some("first"));
         assert_eq!(row.transcript.as_deref(), Some("third"));
-        remove(&dir, "a").unwrap();
+        remove(&dir, "a", &mut None).unwrap();
         assert!(correct(&dir, "a", "third", "lost").is_err());
     }
 
@@ -1213,10 +1219,11 @@ mod tests {
         write(&dir, "a", &copied(5, None), "hello").unwrap();
         std::fs::write(dir.join("a.webm"), "audio").unwrap();
         std::fs::write(dir.join("b.webm"), "audio").unwrap();
-        assert_eq!(remove(&dir, "a"), Ok(true));
-        assert_eq!(remove(&dir, "b"), Ok(true));
-        assert_eq!(remove(&dir, "never"), Ok(false));
-        assert!(remove(&dir, "../a").is_err());
+        let mut connection = None;
+        assert_eq!(remove(&dir, "a", &mut connection), Ok(true));
+        assert_eq!(remove(&dir, "b", &mut connection), Ok(true));
+        assert_eq!(remove(&dir, "never", &mut connection), Ok(false));
+        assert!(remove(&dir, "../a", &mut connection).is_err());
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
     }
 
