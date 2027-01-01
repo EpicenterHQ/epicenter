@@ -421,27 +421,27 @@ impl Folder {
     }
 
     /// Recover local files before any capture, retention scan or delivery.
-    pub fn recover(&self) -> Result<Vec<String>, String> {
-        let kept = self.recover_audio();
+    fn recover(&self) -> Result<(), String> {
+        let audio = self.recover_audio();
         recordings::recover(&self.recordings)?;
-        kept
+        audio
     }
 
     /// Import old captures and queued jobs as ordinary audio. Hard-link
     /// first so an existing destination is never replaced. If linking
     /// fails, the original remains intact for manual recovery.
-    fn recover_audio(&self) -> Result<Vec<String>, String> {
+    fn recover_audio(&self) -> Result<(), String> {
         match self.working.symlink_metadata() {
             Ok(meta) if !meta.is_dir() => {
                 return Err("Legacy working path is not a directory.".into())
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(e) => return Err(e.to_string()),
             _ => {}
         }
         let entries = match std::fs::read_dir(&self.working) {
             Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(error) => {
                 return Err(format!(
                     "{} could not be read: {error}",
@@ -451,7 +451,6 @@ impl Folder {
         };
         std::fs::create_dir_all(&self.recordings)
             .map_err(|error| format!("{} could not be made: {error}", self.recordings.display()))?;
-        let mut kept = Vec::new();
         if !self.recordings.symlink_metadata().is_ok_and(|m| m.is_dir()) {
             return Err("Recordings path is not a directory.".into());
         }
@@ -471,7 +470,6 @@ impl Folder {
             }
             match std::fs::hard_link(entry.path(), self.recording_path(id)) {
                 Ok(()) => {
-                    kept.push(id.to_owned());
                     if let Err(e) = std::fs::remove_file(entry.path()) {
                         log::warn!("Legacy audio {id} was imported but its source remains: {e}");
                     }
@@ -479,8 +477,7 @@ impl Folder {
                 Err(e) => log::warn!("Kept {id} in working/ because import failed: {e}"),
             }
         }
-        kept.sort();
-        Ok(kept)
+        Ok(())
     }
 
     /// Recheck ownership at deletion time, even after a retention scan.
@@ -522,22 +519,16 @@ impl Folder {
         Ok(self.older(keep_days, now)?.len())
     }
 
-    /// Delete every recording made more than `keep_days` days before `now`,
-    /// note and audio. Answers the ids deleted. One event says so, however
-    /// many went, and when a delete failed part way.
-    pub fn delete_older(&self, keep_days: u32, now: i64) -> Result<Vec<String>, String> {
+    /// Notify once per sweep, even if a later deletion fails.
+    fn delete_older(&self, keep_days: u32, now: i64) -> Result<usize, String> {
         let old = self.older(keep_days, now)?;
-        let mut deleted = Vec::new();
-        let result = old.iter().try_for_each(|id| -> Result<(), String> {
-            if self.remove_idle(id)? == Some(true) {
-                deleted.push(id.clone());
-            }
-            Ok(())
+        let result = old.iter().try_fold(0, |count, id| {
+            Ok(count + usize::from(self.remove_idle(id)? == Some(true)))
         });
         if !old.is_empty() {
             self.changed();
         }
-        result.map(|()| deleted)
+        result
     }
 
     fn latest_text(&self) -> Result<String, String> {
@@ -1340,7 +1331,7 @@ pub async fn recordings_delete_older(
 ) -> Result<u32, String> {
     let now = now_ms();
     let deleted = on_folder(&worker, move |folder| folder.delete_older(keep_days, now)).await?;
-    Ok(deleted.len() as u32)
+    Ok(deleted as u32)
 }
 
 /// How many recordings `recordings_delete_older` would delete now, for the
@@ -1868,7 +1859,7 @@ pub(crate) mod tests {
         std::fs::write(world.folder.recording_path(ANCIENT), "growing").unwrap();
         assert!(world.worker.again(ANCIENT, Ok(pasting())).is_err());
         assert_eq!(world.folder.delete(ANCIENT), Err(BUSY.into()));
-        assert!(world.folder.delete_older(1, 10 * DAY).unwrap().is_empty());
+        assert_eq!(world.folder.delete_older(1, 10 * DAY), Ok(0));
         assert!(world.folder.list().unwrap().is_empty());
         world.run();
         assert!(world.hands.steps().is_empty());
@@ -2206,7 +2197,7 @@ pub(crate) mod tests {
         // The old text stays on disk, but Copy latest must wait for the retry.
         assert!(world.folder.latest_text().is_err());
         assert_eq!(world.folder.delete(ANCIENT), Err(BUSY.into()));
-        assert_eq!(world.folder.delete_older(1, 10 * DAY), Ok(vec![]));
+        assert_eq!(world.folder.delete_older(1, 10 * DAY), Ok(0));
         assert_eq!(world.files(), [format!("recordings/{ANCIENT}.webm")]);
 
         world.run();
@@ -2388,9 +2379,9 @@ pub(crate) mod tests {
         recordings::write(world.recordings(), "c", &old, "the old text").unwrap();
         let note = world.note("c").unwrap();
         *world.hands.settings.lock().unwrap() = Some(Ok(pasting()));
-        assert_eq!(world.folder.recover().unwrap(), ["a", "b", "c"]);
         for _ in 0..2 {
-            assert!(world.folder.recover().unwrap().is_empty());
+            world.folder.recover().unwrap();
+            assert!(world.working().read_dir().unwrap().next().is_none());
             world.run();
             assert!(world.hands.steps().is_empty());
             assert_eq!(world.note("c").unwrap(), note);
@@ -2454,7 +2445,7 @@ pub(crate) mod tests {
     fn what_a_session_left_recording_is_listed_untranscribed_until_asked() {
         let world = world();
         std::fs::write(world.folder.recording_path("a"), "audio").unwrap();
-        assert!(world.folder.recover().unwrap().is_empty());
+        world.folder.recover().unwrap();
         assert!(world.sent().is_empty());
         world.run();
         assert_eq!(world.hands.steps(), Vec::<String>::new());
@@ -2637,7 +2628,7 @@ pub(crate) mod tests {
         let legacy = world.working().join("a.webm");
         std::fs::write(&saved, "original").unwrap();
         std::fs::write(&legacy, "other").unwrap();
-        assert!(world.folder.recover().unwrap().is_empty());
+        world.folder.recover().unwrap();
         assert!(world.folder.begin_capture("a").is_err());
         assert!(world.folder.discard("a").is_err());
         world.run();
@@ -2723,9 +2714,10 @@ pub(crate) mod tests {
         world.hands.log.lock().unwrap().clear();
         // The count asked first is of what goes.
         assert_eq!(world.folder.count_older(7, now), Ok(1));
-        assert_eq!(world.folder.delete_older(7, now).unwrap(), [done]);
+        assert_eq!(world.folder.delete_older(7, now), Ok(1));
+        assert!(world.note(&done).is_none());
         assert_eq!(world.folder.count_older(7, now), Ok(0));
-        assert_eq!(world.folder.delete_older(7, now).unwrap(), [""; 0]);
+        assert_eq!(world.folder.delete_older(7, now), Ok(0));
         // One event for the sweep, and none for a sweep that deleted nothing.
         assert_eq!(world.hands.log(), ["changed"]);
         assert_eq!(world.files(), [format!("recordings/{queued}.webm")]);
