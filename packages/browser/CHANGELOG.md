@@ -1,5 +1,9 @@
 # @epicenter/browser
 
+## 0.24.3 (2027-01-01)
+
+Pin Core 0.19.0. No changes to storage or sync.
+
 ## 0.24.2 (2027-01-01)
 
 Pin Core 0.18.0 for the new action namespaces and handler contract. No browser storage or sync changes.

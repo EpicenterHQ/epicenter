@@ -9,12 +9,18 @@ import {
 	QueryObserver,
 } from '@tanstack/query-core';
 import { Type } from 'typebox';
-import { keyed, runMutation, runQuery } from 'wellcrafted/query';
+import {
+	keyed,
+	mutation,
+	query,
+	runMutation,
+	runQuery,
+} from 'wellcrafted/query';
 import { Err, Ok } from 'wellcrafted/result';
 
 import { type ActionContext, defineAction } from './action.js';
 import { ActionError } from './answer.js';
-import { connect, mutation, query } from './browser.js';
+import { connect } from './browser.js';
 import { programOf } from './command/program.js';
 import { createHandler } from './command/serve.js';
 import { defineData } from './data.js';
@@ -131,19 +137,9 @@ test('keys are the app and action names as defined, then the input', () => {
 		'flights',
 		'add-idea',
 	]);
-	// A left-out input is sent as {}, so it is cached as {} too.
-	expect(query(trips.count).queryKey).toEqual(query(trips.count, {}).queryKey);
 	expect(trips.idea).toBe(trips.idea);
 	expect(Object.keys(trips.idea)).toEqual(['key']);
 	expect(Object.isFrozen(trips.idea)).toBe(true);
-});
-
-test("a page's own keyed function keeps the input it was given", () => {
-	const notes = keyed(['notes'], {
-		get: (id: string | null) => Ok(id),
-	});
-	const queryKey: readonly unknown[] = query(notes.get, null).queryKey;
-	expect(queryKey).toEqual(['notes', 'get', [null]]);
 });
 
 test('a mutation runs the action, a query reads it, and an action error reaches the error channel', async () => {
@@ -222,7 +218,7 @@ test('choosing between actions with one signature preserves the selected key', (
 		const key: readonly ['flights', 'count'] | readonly ['other', 'count'] =
 			mutation(action).mutationKey;
 		expect(key).toBe(action.key);
-		expect([...query(action).queryKey]).toEqual([...action.key, [{}]]);
+		expect([...query(action).queryKey]).toEqual([...action.key, []]);
 	}
 });
 

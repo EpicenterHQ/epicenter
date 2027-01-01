@@ -5,14 +5,17 @@ description: "Connect Epicenter screens to actions through TanStack Query. Use w
 
 # Epicenter Query
 
-In a home, `connect` already keys each action. Use Core's `query` for both
-observation and cache lookups so omitted input, `undefined` and `{}` share one entry.
+In a home, `connect` already keys each action. Use Wellcrafted's `query` for both
+observation and cache lookups. Omit input for a no-argument read everywhere:
+`query(tasks.list)` and `query(tasks.list, {})` have different keys. Send files
+through a mutation or direct call; a JSON cache key cannot identify a recording.
 
 ```ts
-// apps/tasks/ui/main.ts
-import { connect, mutation, query } from '@epicenter/core/browser';
+// ui/tasks/src/App.svelte
+import { connect } from '@epicenter/core/browser';
+import { mutation, query } from 'wellcrafted/query';
 import { createMutation, createQuery } from '@tanstack/svelte-query';
-import type home from '../../../epicenter.ts';
+import type home from '#epicenter';
 
 const { tasks } = connect<typeof home>();
 const list = createQuery(() => query(tasks.list));
