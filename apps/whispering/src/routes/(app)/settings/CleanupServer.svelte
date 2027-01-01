@@ -2,10 +2,10 @@
 	import { buttonStyles, cn, Input } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
-	import { mutation, query, runMutation } from 'wellcrafted/query';
+	import { query } from 'wellcrafted/query';
 
-	import { saveSettings, toastOnError } from '#lib/feedback.ts';
-	import { app, queryClient } from '#lib/queries.ts';
+	import { saveSettings, setServerKey } from '#lib/feedback.ts';
+	import { app } from '#lib/queries.ts';
 	import { originOf } from '#lib/transcription-server.ts';
 
 	import SettingsRow from './SettingsRow.svelte';
@@ -43,16 +43,7 @@
 		triedToSave = true;
 		if (urlError || modelError) return;
 		if (otherOrigin && key.trim()) {
-			const { error: keyError } = await runMutation(
-				queryClient,
-				mutation(app.keys.set),
-				{
-					baseUrl: baseUrl.trim(),
-					key: key.trim(),
-				},
-			);
-			if (keyError !== null)
-				return toastOnError(keyError, 'Could not save the API key');
+			if (!(await setServerKey(baseUrl.trim(), key.trim()))) return;
 			key = '';
 		}
 		const saved = await saveSettings(

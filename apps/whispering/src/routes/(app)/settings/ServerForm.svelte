@@ -10,10 +10,10 @@
 	import { Button, buttonStyles, cn, Field, Input } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
-	import { mutation, query, runMutation } from 'wellcrafted/query';
+	import { query } from 'wellcrafted/query';
 
-	import { saveSettings, toastOnError } from '#lib/feedback.ts';
-	import { app, queryClient } from '#lib/queries.ts';
+	import { saveSettings, setServerKey } from '#lib/feedback.ts';
+	import { app } from '#lib/queries.ts';
 	import { originOf, PRESETS } from '#lib/transcription-server.ts';
 
 	import SettingsRow from './SettingsRow.svelte';
@@ -54,19 +54,9 @@
 		if (urlError || modelError) return;
 		const server = { baseUrl: baseUrl.trim(), model: model.trim() };
 		saving = true;
-		if (key.trim()) {
-			const { error: keyError } = await runMutation(
-				queryClient,
-				mutation(app.keys.set),
-				{
-					baseUrl: server.baseUrl,
-					key: key.trim(),
-				},
-			);
-			if (keyError !== null) {
-				saving = false;
-				return toastOnError(keyError, 'Could not save the API key');
-			}
+		if (key.trim() && !(await setServerKey(server.baseUrl, key.trim()))) {
+			saving = false;
+			return;
 		}
 		const saved = await saveSettings(
 			{
@@ -82,14 +72,8 @@
 		toast.success('Saved');
 	}
 
-	async function forgetKey() {
-		if (!origin) return;
-		const { error: forgetError } = await runMutation(
-			queryClient,
-			mutation(app.keys.set),
-			{ baseUrl: origin, key: '' },
-		);
-		toastOnError(forgetError, 'Could not remove the API key');
+	function forgetKey() {
+		if (origin) return setServerKey(origin, '');
 	}
 </script>
 

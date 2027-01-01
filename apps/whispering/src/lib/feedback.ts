@@ -35,6 +35,19 @@ export function toastOnError(
 	if (error !== null) toast.error(title, { description: messageOf(error) });
 }
 
+/** An empty key means Forget. Keep credentials out of the settings mutation. */
+export async function setServerKey(baseUrl: string, key: string) {
+	const { error } = await runMutation(queryClient, mutation(app.keys.set), {
+		baseUrl,
+		key,
+	});
+	toastOnError(
+		error,
+		key ? 'Could not save the API key' : 'Could not remove the API key',
+	);
+	return error === null;
+}
+
 /** Only continue with dependent work (retention, refresh) after a successful write. */
 export async function saveSettings(
 	change: Partial<Settings_Serialize>,
