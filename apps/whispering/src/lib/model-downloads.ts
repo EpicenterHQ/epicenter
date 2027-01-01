@@ -12,11 +12,11 @@ import { app, queryClient } from './queries.ts';
 const shares = new SvelteMap<string, number>();
 
 /** Undefined when this model isn't downloading. */
-export function share(id: string) {
+export function downloadShare(id: string) {
 	return shares.get(id);
 }
 
-export async function start(id: string) {
+export async function startDownload(id: string) {
 	shares.set(id, 0);
 	try {
 		return await runMutation(

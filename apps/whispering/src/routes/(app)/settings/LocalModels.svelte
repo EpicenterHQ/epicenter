@@ -11,7 +11,7 @@
 
 	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
 	import { saveSettings, toastOnError } from '#lib/feedback.ts';
-	import * as modelDownloads from '#lib/model-downloads.ts';
+	import { downloadShare, startDownload } from '#lib/model-downloads.ts';
 	import { modelSize, reveal } from '#lib/models.tauri.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
@@ -31,7 +31,7 @@
 	);
 
 	async function download(id: string) {
-		const { error: downloadError } = await modelDownloads.start(id);
+		const { error: downloadError } = await startDownload(id);
 		toastOnError(downloadError, 'Could not download the model');
 	}
 
@@ -56,7 +56,7 @@
 		</p>
 	{/if}
 	{#each listed as model (model.id)}
-		{@const share = modelDownloads.share(model.id)}
+		{@const share = downloadShare(model.id)}
 		<div
 			class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5"
 		>

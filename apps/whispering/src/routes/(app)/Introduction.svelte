@@ -22,7 +22,7 @@
 	import { commands } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { openFolder, saveSettings, toastOnError } from '#lib/feedback.ts';
-	import * as modelDownloads from '#lib/model-downloads.ts';
+	import { downloadShare, startDownload } from '#lib/model-downloads.ts';
 	import { modelSize } from '#lib/models.tauri.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
@@ -113,7 +113,7 @@
 		enabled: step === 'welcome',
 	}));
 	const needsMic = $derived(denied || permission.data !== false || asking);
-	const share = $derived(chosen ? modelDownloads.share(chosen) : undefined);
+	const share = $derived(chosen ? downloadShare(chosen) : undefined);
 	const unavailable = $derived(
 		needs.isError ||
 			permission.isError ||
@@ -166,7 +166,7 @@
 	async function download() {
 		if (!model || share !== undefined) return;
 		downloadError = undefined;
-		const { error } = await modelDownloads.start(model.id);
+		const { error } = await startDownload(model.id);
 		if (error !== null) downloadError = messageOf(error);
 	}
 
