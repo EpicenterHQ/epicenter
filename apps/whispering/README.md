@@ -1073,19 +1073,11 @@ another opportunity to release the wrong build.
 - **Whether Whispering opens at login is the system's to remember.** The
   switch asks the system and changes it there; nothing in `settings.json`
   repeats it, so the two cannot disagree.
-- **Escape cancels a recording, and is held only while the microphone
-  listens.** Otherwise Whispering does not hold the key, so Escape is
-  every other app's; while it opens or closes a cancel is ignored, so
-  Escape is not held then either. The microphone says at each change of its
-  state whether a cancel would throw something away, and that alone holds
-  Escape and lets it go, so every way out of a recording (a stop, a
-  cancel, a microphone that is unplugged) lets it go.
-  Escape alone cannot be the shortcut that starts and stops, and its row
-  says so. Refused: a cancel chord held all the time, one more shortcut to
-  learn for something only ever wanted while recording; and a setting to
-  turn Escape off (`shortcut.escapeCancels`, removed in version 8), a
-  switch for a key that is only taken while there is a recording to
-  cancel, which every reader of the shortcuts then had to ask about.
+- **Cancel is global only while listening.** In **Settings → Shortcuts**,
+  choose a chord, turn it off to leave Escape to other apps, or restore
+  Escape. `shortcut.cancel` defaults to `Escape`; an empty string disables
+  it. Stopping, cancelling or losing the microphone releases the keys.
+  Start and stop cannot use bare Escape or the same keys as Cancel.
 - **The language dictated in is one setting, sent to whatever takes it.**
   Settings shows the language picker for Whisper models and servers.
   Parakeet TDT and Nemotron Unified detect the language. Parakeet Unified
@@ -1135,7 +1127,7 @@ another opportunity to release the wrong build.
   `settings.json` for a hand edit, a file watcher for a rare edit.
 - **Choosing a shortcut leaves the global shortcuts held.** While the
   shortcut button reads the next key press, pressing the current
-  shortcut records as it always does: the pill shows it, and Escape
+  shortcut records as it always does: the pill shows it, and Cancel
   throws it away. Refused: letting every shortcut go while the button
   reads (`shortcuts_pause`, removed), which needed a command, a resume
   whenever the page loaded again, since a page that paused them could

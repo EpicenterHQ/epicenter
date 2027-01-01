@@ -3,7 +3,7 @@
 	the new shortcut: modifiers and one key, or a function key alone. Escape
 	or a click elsewhere leaves it as it was. The global shortcuts stay held
 	meanwhile: pressing the current one records as it always does, and
-	Escape throws that recording away.
+	the cancel shortcut discards that recording.
 -->
 <script lang="ts">
 	import { buttonStyles, cn, Shortcut } from '@epicenter/ui';
@@ -29,7 +29,14 @@
 		const read = (event: KeyboardEvent) => {
 			event.preventDefault();
 			event.stopPropagation();
-			if (event.code === 'Escape') return void (reading = false);
+			if (
+				event.code === 'Escape' &&
+				!event.metaKey &&
+				!event.altKey &&
+				!event.ctrlKey &&
+				!event.shiftKey
+			)
+				return void (reading = false);
 			const pressed = shortcutOf(event);
 			if (!pressed) return;
 			reading = false;

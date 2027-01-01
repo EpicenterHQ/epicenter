@@ -60,7 +60,13 @@
 					dictation.needs().some(({ need }) => need === 'microphone'),
 			});
 		}
-		if (cancel) actions.push(cancel);
+		if (cancel) {
+			const keys = dictation.cancelShortcut();
+			actions.push({
+				...cancel,
+				label: keys ? `${cancel.label} · ${keys}` : cancel.label,
+			});
+		}
 		actions.push(copies.latest);
 		return actions;
 	});
@@ -72,7 +78,7 @@
 	]);
 
 	let open = $state(false);
-	// Rust owns the global recording shortcut and Escape while listening.
+	// Rust owns the global recording shortcut and the cancel shortcut while listening.
 	useCommands(() => [
 		{
 			label: 'Search pages and commands',

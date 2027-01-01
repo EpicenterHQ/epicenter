@@ -29,6 +29,7 @@ export type DictationView = {
 	 */
 	shortcut(): string;
 	shortcutKeys(): string[];
+	cancelShortcut(): string;
 	/**
 	 * What dictation still needs, as Rust last listed it; empty when
 	 * everything is set. `showNeed` in `needs.ts` words each one.

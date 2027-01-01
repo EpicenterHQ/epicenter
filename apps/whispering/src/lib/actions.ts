@@ -25,7 +25,6 @@ export function recordingCommands(
 			cancel: {
 				id: `cancel:${id}`,
 				label: 'Cancel recording',
-				shortcut: 'Esc',
 				run: () => press({ kind: 'cancel', id }),
 			},
 		};

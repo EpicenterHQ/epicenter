@@ -147,7 +147,7 @@ export const CLOUD_PREFS_CHANGED = "cloud-prefs-changed" as const;
 
 export const DEFAULT_CLEANUP_PROMPT = "Clean up this dictated text so it reads the way the speaker meant it. Do not add to it, summarize it or answer it.\n\n- Fix punctuation, capitals and words the speech model got wrong.\n- Remove filler words (um, uh, you know) and false starts.\n- When the speaker corrects themselves (\"actually\", \"no wait\", \"scratch that\", \"I mean\"), keep only the correction.\n- Write numbers, times and dates the way they are usually written (\"2:30\", \"the 12th\").\n- Keep the speaker's own words and tone.\n" as const;
 
-export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.model":"","cleanup.provider":"off","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.sounds":false,"preferences.source":"off","recordings.keepDays":null,"shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.livePreview":true,"transcription.local.model":"parakeet-unified-en-0.6b-q8_0","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
+export const DEFAULT_SETTINGS = {"cleanup.baseUrl":"","cleanup.model":"","cleanup.provider":"off","microphone":null,"output.paste":false,"output.pauseMedia":false,"output.sounds":false,"preferences.source":"off","recordings.keepDays":null,"shortcut.cancel":"Escape","shortcut.toggle":"CommandOrControl+Shift+Semicolon","transcription.language":"","transcription.livePreview":true,"transcription.local.model":"parakeet-unified-en-0.6b-q8_0","transcription.provider":"local","transcription.server.baseUrl":"","transcription.server.model":""} as const;
 
 export const EPICENTER_AUTH_CHANGED = "epicenter-auth-changed" as const;
 
@@ -699,6 +699,8 @@ export type Settings_Deserialize = {
 	microphone?: string | null,
 	/**  The keys that start and stop recording from any app. Empty is off. */
 	"shortcut.toggle": string,
+	/**  Discard the current recording while listening. Empty disables the shortcut. */
+	"shortcut.cancel": string,
 	/**  Paste the finished transcript at the cursor after copying it. */
 	"output.paste": boolean,
 	/**  Pause music and video while recording. */
@@ -735,6 +737,8 @@ export type Settings_Serialize = {
 	microphone: string | null,
 	/**  The keys that start and stop recording from any app. Empty is off. */
 	"shortcut.toggle": string,
+	/**  Discard the current recording while listening. Empty disables the shortcut. */
+	"shortcut.cancel": string,
 	/**  Paste the finished transcript at the cursor after copying it. */
 	"output.paste": boolean,
 	/**  Pause music and video while recording. */

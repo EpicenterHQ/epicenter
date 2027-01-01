@@ -617,6 +617,13 @@ try {
 	await page.goto('https://app.test/settings#dictionary');
 	// Hash navigation stays in the same document. Start with an empty query cache.
 	await page.reload();
+	await page.locator('#shortcut-cancel').click();
+	await page.keyboard.press('Control+Shift+j');
+	await page.getByRole('button', { name: 'Use Escape' }).waitFor();
+	await page.getByRole('button', { name: 'Turn off', exact: true }).click();
+	await page.locator('#shortcut-cancel').getByText('Set a shortcut').waitFor();
+	await page.getByRole('button', { name: 'Use Escape' }).click();
+	await page.locator('#shortcut-cancel').getByText('Esc').waitFor();
 	await page.getByRole('textbox', { name: 'Dictionary' }).fill('Epicenter');
 	await page.waitForFunction(() => window.calls.includes('text_file_write'));
 	await page.keyboard.press('ControlOrMeta+k');

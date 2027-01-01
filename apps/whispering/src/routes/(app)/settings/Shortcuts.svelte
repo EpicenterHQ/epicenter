@@ -1,11 +1,6 @@
-<!--
-	Settings' Shortcuts section. The keys that start and stop recording
-	from any app. Escape cancels a recording under way, and has no setting.
-	Pressing new keys changes and saves the shortcut. The row shows when
-	another app holds it.
--->
+<!-- The microphone owns the lifetime of the cancel shortcut. -->
 <script lang="ts">
-	import { Shortcut } from '@epicenter/ui';
+	import { Button } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
@@ -20,6 +15,7 @@
 
 	const dictation = getDictation();
 	const settings = createQuery(() => query(app.settings.read));
+	const cancel = $derived(settings.data?.['shortcut.cancel'] ?? 'Escape');
 	/** Why Rust holds no keys for the shortcut, when it holds none: another app has them, say. */
 	const unheld = $derived(
 		dictation.needs().find((need) => need.need === 'shortcut')?.reason,
@@ -52,8 +48,33 @@
 	</SettingsRow>
 	<SettingsRow
 		label="Cancel recording"
-		description="Discards the current recording. Escape is only reserved while listening."
+		for="shortcut-cancel"
+		description={cancel
+			? 'Discards the current recording. These keys are reserved only while listening.'
+			: 'Shortcut off. Use Cancel in Whispering to discard a recording.'}
 	>
-		<Shortcut label="Esc" />
+		<ShortcutInput
+			id="shortcut-cancel"
+			keys={cancel}
+			onchange={(keys) => save({ 'shortcut.cancel': keys })}
+		/>
+		{#if cancel}
+			<Button
+				variant="ghost"
+				command={{
+					label: 'Turn off',
+					run: () => save({ 'shortcut.cancel': '' }),
+				}}
+			/>
+		{/if}
+		{#if cancel !== 'Escape'}
+			<Button
+				variant="ghost"
+				command={{
+					label: 'Use Escape',
+					run: () => save({ 'shortcut.cancel': 'Escape' }),
+				}}
+			/>
+		{/if}
 	</SettingsRow>
 </SettingsSection>

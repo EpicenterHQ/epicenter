@@ -170,6 +170,8 @@
 		needs: () => needs.data ?? [],
 		shortcut: () => shortcutLabel(shortcut, isMac()),
 		shortcutKeys: () => shortcutKeys(shortcut, isMac()),
+		cancelShortcut: () =>
+			shortcutLabel(settings.data?.['shortcut.cancel'] ?? '', isMac()),
 	};
 	setDictation(view);
 

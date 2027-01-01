@@ -182,7 +182,9 @@
 							class={buttonStyles({ variant: 'ghost' })}
 							command={recorder.cancel}
 						>
-							Cancel{#if recordings.desktop}<Shortcut label="Esc" />{/if}
+							Cancel{#if dictation.cancelShortcut()}<Shortcut
+									label={dictation.cancelShortcut()}
+								/>{/if}
 						</CommandTrigger>
 					{/if}
 				</div>
