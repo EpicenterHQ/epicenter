@@ -781,10 +781,10 @@ another opportunity to release the wrong build.
   in `bindings.gen.ts` is generated from the one list in
   `main.rs`, so a call's name, its arguments, its answer and its error are
   Rust's own, and a command renamed in Rust stops the page compiling. A
-  screen reads and writes through `queries.ts`, where `said` turns a
-  command's error, a sentence Rust wrote and shown as it is, into the
-  `message` a screen reads; a call no screen watches (a press) uses
-  `commands` as it is. Refused: a module per group of commands that typed
+  screen reads and writes through `queries.ts`. Wellcrafted's `query` and
+  `mutation` accept the generated Results directly. Keep Rust's error
+  sentence intact until the screen shows it. A call no screen watches
+  (a press) uses `commands` as it is. Refused: a module per group of commands that typed
   `invoke('name')` by hand and copied Rust's types beside it, a second
   definition that still compiled when it was wrong.
 - **The desktop app transcribes on this computer unless a server is

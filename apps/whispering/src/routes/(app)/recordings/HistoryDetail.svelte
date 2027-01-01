@@ -11,6 +11,7 @@
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import XIcon from '@lucide/svelte/icons/x';
+	import { messageOf } from 'wellcrafted/error';
 	import { mutation, runMutation } from 'wellcrafted/query';
 
 	import { dayLabel, formatDuration } from '#lib/feed.ts';
@@ -93,7 +94,7 @@
 				mutation(app.recordings.correct),
 				{ ...target, text: draft },
 			);
-			if (failure) error = failure.message;
+			if (failure !== null) error = messageOf(failure);
 			else editing = false;
 		} finally {
 			saving = false;

@@ -80,7 +80,7 @@
 		const { data: deletedCount, error: deleteError } = await runMutation(
 			queryClient,
 			mutation(app.recordings.deleteOlderThan),
-			{ keepDays: days },
+			days,
 		);
 		if (deleteError !== null)
 			return toastOnError(deleteError, 'Could not delete old recordings');

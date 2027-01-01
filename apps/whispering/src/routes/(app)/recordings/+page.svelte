@@ -40,7 +40,7 @@
 	const PANEL_FROM = 768;
 
 	const list = createQuery(() => query(app.recordings.list));
-	const historyError = $derived(list.error?.message ?? list.data?.error);
+	const historyError = $derived(list.error ?? list.data?.error);
 	const rows = $derived(historyError ? [] : (list.data?.rows ?? []));
 	const newestFirst = $derived(rows.toReversed());
 	let search = $state('');
@@ -339,7 +339,7 @@
 			const { error } = await runMutation(
 				queryClient,
 				mutation(app.recordings.transcribe),
-				{ id },
+				id,
 			);
 			toastOnError(error, 'Could not transcribe the recording');
 		}

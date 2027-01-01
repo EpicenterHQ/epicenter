@@ -39,7 +39,7 @@
 		const { error: removeError } = await runMutation(
 			queryClient,
 			mutation(app.models.remove),
-			{ id },
+			id,
 		);
 		toastOnError(removeError, 'Could not remove the model');
 	}

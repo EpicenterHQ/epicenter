@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button, Input } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
+	import { messageOf } from 'wellcrafted/error';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
 	import { app, queryClient } from '#lib/queries.ts';
@@ -27,7 +28,7 @@
 					save: null,
 				},
 			);
-			if (error) message = error.message;
+			if (error !== null) message = messageOf(error);
 			else address = '';
 		} finally {
 			busy = false;
@@ -53,7 +54,7 @@
 				/>
 			</div>
 		{:else if snapshot.error}
-			<p>{snapshot.error.message}</p>
+			<p>{messageOf(snapshot.error)}</p>
 		{:else if snapshot.isSuccess}
 			<label
 				>Epicenter address<Input

@@ -297,8 +297,7 @@
 									: 'Open Whispering 7 folder',
 							run: async () => {
 								const { error } = await commands.filesReveal(folder);
-								if (error !== null)
-									toastOnError({ message: error }, 'Could not open the folder');
+								toastOnError(error, 'Could not open the folder');
 							},
 						}}
 						<CommandTrigger

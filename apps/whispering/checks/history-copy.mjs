@@ -146,6 +146,8 @@ try {
 					return ['The last recording is busy.'];
 				}
 				if (name === 'recording_correct') {
+					if (window.refuseEdit)
+						throw 'The recording changed. Copy your draft.';
 					const row = answers.recordings_list.find(
 						(item) => item.id === args.id,
 					);
@@ -479,6 +481,14 @@ try {
 	await reader.getByRole('button', { name: 'Edit transcript' }).click();
 	const editor = page.getByRole('dialog', { name: 'Edit transcript' });
 	await editor.getByRole('textbox').fill('Corrected transcript');
+	await page.evaluate(() => (window.refuseEdit = true));
+	await editor.getByRole('button', { name: 'Save transcript' }).click();
+	await editor.getByText('The recording changed. Copy your draft.').waitFor();
+	assert.equal(
+		await editor.getByRole('textbox').inputValue(),
+		'Corrected transcript',
+	);
+	await page.evaluate(() => (window.refuseEdit = false));
 	await editor.getByRole('button', { name: 'Save transcript' }).click();
 	await reader.getByText('Corrected transcript').waitFor();
 	assert.deepEqual(await page.evaluate(() => window.writes), []);

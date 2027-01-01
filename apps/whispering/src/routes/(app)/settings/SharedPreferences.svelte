@@ -3,6 +3,7 @@
 	import { createQuery, useIsMutating } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { messageOf } from 'wellcrafted/error';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
 	import type { HomeSnapshot_Serialize, PrefKey } from '#lib/bindings.gen.ts';
@@ -158,7 +159,8 @@
 					},
 				);
 				if (!mounted) return;
-				if (error) return toastOnError(error, 'Could not save to ' + source);
+				if (error !== null)
+					return toastOnError(error, 'Could not save to ' + source);
 				if (!data || data.home !== personal.home) return;
 				conflict = data[key] !== next;
 			} else {
@@ -174,7 +176,8 @@
 					},
 				);
 				if (!mounted) return;
-				if (error) return toastOnError(error, 'Could not save to ' + source);
+				if (error !== null)
+					return toastOnError(error, 'Could not save to ' + source);
 				if (data.prefs.accountId !== accountId) return;
 				conflict = data.outcome === 'conflict';
 			}
@@ -204,7 +207,7 @@
 				{#if !personal && refreshing.current}
 					Checking Epicenter Cloud…
 				{:else if !personal && snapshot.error}
-					<span class="text-destructive">{snapshot.error.message}</span>
+					<span class="text-destructive">{messageOf(snapshot.error)}</span>
 				{:else if !confirmed}
 					Refresh to load your shared preferences before saving.
 				{:else if !inUse}

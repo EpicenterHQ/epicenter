@@ -22,7 +22,7 @@
 
 	const dictation = getDictation();
 	const list = createQuery(() => query(app.recordings.list));
-	const historyError = $derived(list.error?.message ?? list.data?.error);
+	const historyError = $derived(list.error ?? list.data?.error);
 	const recordings = $derived(historyError ? [] : (list.data?.rows ?? []));
 	const transcriber = createQuery(() => ({
 		...query(app.settings.transcriber),
