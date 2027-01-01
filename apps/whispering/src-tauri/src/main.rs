@@ -294,6 +294,8 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
         ])
         .typ::<local::LivePreview>()
         .constant("LIVE_PREVIEW", local::LIVE_PREVIEW)
+        .typ::<shortcuts::ShortcutReview>()
+        .constant("SHORTCUT_REVIEW", shortcuts::SHORTCUT_REVIEW)
         .typ::<worker::RecordingChanged>()
         .constant("UNSAVED_RESOLVED", worker::UNSAVED_RESOLVED)
         .constant("RECORDINGS_CHANGED", worker::RECORDINGS_CHANGED)

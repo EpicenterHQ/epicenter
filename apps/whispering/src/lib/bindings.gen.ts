@@ -161,6 +161,8 @@ export const MICROPHONE = "microphone" as const;
 
 export const RECORDINGS_CHANGED = "recordings-changed" as const;
 
+export const SHORTCUT_REVIEW = "shortcut-review" as const;
+
 export const UNSAVED_RESOLVED = "unsaved-resolved" as const;
 
 /* Types */
@@ -648,6 +650,8 @@ original?: string; problem?: Problem; reason?: string } |
 /**  A step failed, and the text did not reach the person. */
 { status: "failed"; durationMs: number; original?: string; problem: Problem; reason: string };
 
+export type Result<T, E> = ({ Ok: T }) & { Err?: never } | ({ Err: E }) & { Ok?: never };
+
 /**
  *  One caller owns these words. Practice can show partial text for review,
  *  but a script must only receive a complete result.
@@ -755,6 +759,18 @@ export type Settings_Serialize = {
 	"cleanup.model": string,
 	/**  Where shared dictionary and cleanup prompt come from: None, Epicenter Cloud, or Your Epicenter. */
 	"preferences.source": PreferencesSource,
+};
+
+export type ShortcutReview = ShortcutReview_Serialize | ShortcutReview_Deserialize;
+
+export type ShortcutReview_Deserialize = {
+	token: string,
+	result?: Result<Review_Deserialize, string> | null,
+};
+
+export type ShortcutReview_Serialize = {
+	token: string,
+	result: Result<Review_Serialize, string> | null,
 };
 
 /**

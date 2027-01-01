@@ -139,7 +139,7 @@ impl From<TranscriptionError> for Unheard {
 
 /// One caller owns these words. Practice can show partial text for review,
 /// but a script must only receive a complete result.
-#[derive(Debug, serde::Serialize, specta::Type)]
+#[derive(Clone, Debug, serde::Serialize, specta::Type)]
 pub struct Review {
     pub text: String,
     pub warning: Option<String>,

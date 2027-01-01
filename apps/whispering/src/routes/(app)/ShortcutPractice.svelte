@@ -3,20 +3,21 @@
 	import { listen } from '@tauri-apps/api/event';
 	import { onMount } from 'svelte';
 
-	import { commands, type Review } from '#lib/bindings.gen.ts';
+	import {
+		commands,
+		type Review_Serialize,
+		SHORTCUT_REVIEW,
+		type ShortcutReview_Serialize,
+	} from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 
 	let { oncontinue }: { oncontinue: () => void } = $props();
 	const dictation = getDictation();
 	const active = $derived(dictation.microphone().kind !== 'idle');
-	type Reply = {
-		token: string;
-		result: null | { Ok: Review } | { Err: string };
-	};
 	let token = '';
 	let ready = $state(false);
 	let waiting = $state(false);
-	let words = $state<Review>();
+	let words = $state<Review_Serialize>();
 	let error = $state<string>();
 
 	async function arm() {
@@ -33,13 +34,13 @@
 
 	onMount(() => {
 		let mounted = true;
-		const listening = listen<Reply>('shortcut-review', ({ payload }) => {
+		const listening = listen<ShortcutReview_Serialize>(SHORTCUT_REVIEW, ({ payload }) => {
 			if (!mounted || payload.token !== token) return;
 			const result = payload.result;
 			waiting = result === null;
 			if (!result) return;
 			ready = false;
-			if ('Err' in result) error = result.Err;
+			if (result.Err !== undefined) error = result.Err;
 			else if (!result.Ok.text.trim()) error = 'No speech detected.';
 			else words = result.Ok;
 		});

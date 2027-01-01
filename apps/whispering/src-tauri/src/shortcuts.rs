@@ -284,6 +284,14 @@ pub fn shortcut_practice(practice: State<'_, Practice>, token: Option<String>) {
     *practice.0.lock().unwrap() = token;
 }
 
+pub const SHORTCUT_REVIEW: &str = "shortcut-review";
+
+#[derive(Clone, serde::Serialize, specta::Type)]
+pub struct ShortcutReview {
+    token: String,
+    result: Option<Result<crate::worker::Review, String>>,
+}
+
 /// A fresh ID ties a single practice page to this recording, including
 /// when the page is replaced before transcription finishes.
 fn pressed<R: Runtime>(app: &AppHandle<R>, name: ShortcutName) {
@@ -305,15 +313,21 @@ fn pressed<R: Runtime>(app: &AppHandle<R>, name: ShortcutName) {
     let app = app.clone();
     let _ = app.emit_to(
         crate::WINDOW,
-        "shortcut-review",
-        serde_json::json!({"token": token, "result": null}),
+        SHORTCUT_REVIEW,
+        ShortcutReview {
+            token: token.clone(),
+            result: None,
+        },
     );
     tauri::async_runtime::spawn(async move {
         let result = reply.await;
         let _ = app.emit_to(
             crate::WINDOW,
-            "shortcut-review",
-            serde_json::json!({"token": token, "result": result}),
+            SHORTCUT_REVIEW,
+            ShortcutReview {
+                token,
+                result: Some(result),
+            },
         );
     });
 }
