@@ -69,8 +69,8 @@ Put --port <number> before the command to override it, including on clients.
 Serve reads no .env. Only serve, serve check and build import epicenter.ts.
 epicenter serve restart: serve restarts only if the changed code loads.
 After changing a UI, run epicenter build <path>; serve shows the new build
-without a restart. Building needs vite in the home's package.json, and
-uses the home's vite.config.ts for plugins.
+without a restart. Install vite in the home. A screen's vite.config.*
+takes precedence over the home config.
 Exit codes: 0 done, 1 failed or may have run, 2 did not run.`;
 
 const usage = (message: string, next = 'epicenter --help') =>

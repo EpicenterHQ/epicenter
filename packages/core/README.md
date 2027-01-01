@@ -180,10 +180,19 @@ epicenter build [<path>]             build every UI or one mount, e.g. epicenter
   process first. If it fails, serve keeps running and exits 2. If it passes,
   serve stops its descendants (`SIGTERM`, ~3s, `SIGKILL`) and replaces itself
   in place via `process.execve`.
-- `epicenter build` builds each mounted `index.html` with the home's
-  `vite` and `vite.config.ts` into a fresh folder beside `.epicenter/build/<key>/`
-  and swaps atomically on success. Serve reads builds on every request, so
-  rebuilds appear without a restart.
+- `epicenter build` uses the home's Vite installation. By default the home
+  config supplies plugins and URLs are relative. Put a `vite.config.*` beside
+  a mounted `index.html` to build that screen as its own project instead.
+  Vite runs in the screen's folder, so set its public base to the mount path.
+  Core passes a fresh folder as `--outDir`. Framework adapters such as
+  SvelteKit's static adapter should write their final site to
+  `process.env.EPICENTER_SCREEN_OUTPUT`. Include `index.html` at its root.
+- Independent screen projects build in parallel (half the available CPUs,
+  rounded up, at most eight by default). Set `EPICENTER_BUILD_JOBS=1` to
+  serialize them. A shared project folder or home config serializes the batch.
+  Each successful build replaces only its own `.epicenter/build/<key>/`.
+  Failed mounts keep their previous builds. Serve picks up changes without
+  a restart.
 
 ### Application authorization
 
