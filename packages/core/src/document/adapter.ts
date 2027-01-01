@@ -10,6 +10,8 @@ export {
 	remoteRecords,
 	remoteRemoval,
 } from './cloud-client.js';
+export { httpDocument } from './http-document.js';
+export { documentEndpoint, type Watch } from './sync.js';
 export { documentErrors } from './errors.js';
 export { documentLimit, documentTooLarge, encodedLimit } from './limits.js';
 export { checkName } from './local.js';

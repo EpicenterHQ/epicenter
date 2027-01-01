@@ -112,7 +112,7 @@ const { space, model } = unwrap(await cloud.connect({
 }))
 const tasks = bun.document('tasks')
 // Receive edits once, without uploading. For two-way exchange use bun.sync instead.
-unwrap(await bun.pull(tasks, space))
+unwrap(await bun.pull(tasks, space.document('tasks'))
 
 console.log(unwrap(await model.text('Write one short sentence using 你好.')))
 model.disconnect()

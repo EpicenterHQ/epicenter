@@ -1,6 +1,11 @@
 import { expect, spyOn, test } from 'bun:test';
 
-import { accountPeer, documentLimit, handles } from '@epicenter/core/adapter';
+import {
+	accountPeer,
+	documentLimit,
+	handles,
+	httpDocument,
+} from '@epicenter/core/adapter';
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Err, Ok } from 'wellcrafted/result';
@@ -133,6 +138,90 @@ test('one-shot operations use only the exchange of a watching peer', async () =>
 });
 
 const destination = { server: 'https://example.org', id: 'one' };
+
+test('a single authorized document watches only its pinned replica and stops on disconnect', async () => {
+	await using doc = expectOk(await document('direct-watch').open());
+	const server = replica();
+	const controller = new AbortController();
+	const watching =
+		Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
+	let cancelled = false;
+	let requests = 0;
+	const peer = (id: string, generation = 1, readOnly = false) =>
+		httpDocument(
+			async (init) => {
+				requests++;
+				const body = JSON.parse(String(init.body));
+				if (
+					new Headers(init.headers).get('accept') === 'application/x-ndjson'
+				) {
+					return new Response(
+						new ReadableStream<Uint8Array>({
+							start(c) {
+								watching.resolve(c);
+							},
+							cancel() {
+								cancelled = true;
+							},
+						}),
+						{ headers: { 'content-type': 'application/x-ndjson' } },
+					);
+				}
+				return Response.json({
+					...expectOk(await server.exchange(body)),
+					generation: body.generation,
+				});
+			},
+			{
+				signal: controller.signal,
+				destination: { ...destination, id },
+				generation,
+				readOnly,
+			},
+		);
+	expectOk(await pull(doc, peer('one', 1, true)));
+	expect(requests).toBe(1);
+	for (const [other, error] of [
+		[peer('two'), 'DestinationMismatch'],
+		[peer('one', 2), 'DestinationMismatch'],
+		[peer('one', 1, true), 'AccessDenied'],
+	] as const) {
+		const report = Promise.withResolvers<string>();
+		const stop = keepSynced(doc, other, (r) =>
+			report.resolve(r.error?.name ?? 'ok'),
+		);
+		try {
+			expect(await report.promise).toBe(error);
+		} finally {
+			stop();
+		}
+	}
+	expect(requests).toBe(1);
+	const ready = Promise.withResolvers<void>();
+	const stop = keepSynced(doc, peer('one'), (r) =>
+		r.error ? ready.reject(r.error) : ready.resolve(),
+	);
+	try {
+		const stream = await watching.promise;
+		await ready.promise;
+		expectOk(server.values.map('items').set('live', value));
+		const update = toBase64(Y.encodeStateAsUpdateV2(server.doc));
+		const line = new TextEncoder().encode(JSON.stringify({ update }) + '\n');
+		stream.enqueue(line.slice(0, 5));
+		stream.enqueue(line.slice(5));
+		await Bun.sleep(0);
+		expect(doc.map('items').get('live')).toBe(value);
+		controller.abort();
+		await Bun.sleep(0);
+		expect(cancelled).toBe(true);
+		const before = requests;
+		expectOk(doc.map('items').set('after', value));
+		await Bun.sleep(0);
+		expect(requests).toBe(before);
+	} finally {
+		stop();
+	}
+});
 
 test('following a space uses the document name and stops on disconnect', async () => {
 	await using doc = expectOk(await document('follow-space').open());
