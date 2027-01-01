@@ -54,7 +54,9 @@ async function sendUi(
 	});
 	if (resolved !== undefined) {
 		// The trusted build opts in as a unit, including its workers and WASM assets.
-		const isolated = await Bun.file(join(built, 'cross-origin-isolated')).exists();
+		const isolated = await Bun.file(
+			join(built, 'cross-origin-isolated'),
+		).exists();
 		return new Response(Bun.file(resolved.file), {
 			headers: {
 				'content-security-policy': uiPolicy(host, app, isolated),
@@ -107,11 +109,6 @@ export function serveApps({
 				headers: { location: `/apps/${app}/` },
 			});
 		const file = pathname.slice(`/apps/${app}/`.length) || 'index.html';
-		return sendUi(
-			app,
-			folder,
-			file,
-			request.headers.get('host') ?? '',
-		);
+		return sendUi(app, folder, file, request.headers.get('host') ?? '');
 	};
 }

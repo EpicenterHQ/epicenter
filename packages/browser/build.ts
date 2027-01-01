@@ -27,13 +27,7 @@ if (!standalone.success || standalone.outputs.length !== 1)
 await Bun.write('dist/epicenter.js', standalone.outputs[0]!);
 
 const notices = [await Bun.file('LICENSE').text()];
-for (const name of [
-	'@y/y',
-	'lib0',
-	'oauth4webapi',
-	'typebox',
-	'wellcrafted',
-]) {
+for (const name of ['@y/y', 'lib0', 'oauth4webapi', 'typebox', 'wellcrafted']) {
 	const dir = 'node_modules/' + name;
 	const { version, license } = await Bun.file(dir + '/package.json').json();
 	const file =
