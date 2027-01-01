@@ -29,8 +29,8 @@ export const commands = {
 	 *  draft to a newly connected account.
 	 */
 	cloudPrefsSave: (expectedAccountId: string, key: PrefKey, base: string | null, next: string | null, options?: InvokeOptions) => typedError<SaveOutcome_Serialize, string>(__TAURI_INVOKE("cloud_prefs_save", { expectedAccountId, key, base, next }, options)),
-	homeSnapshot: (options?: InvokeOptions) => typedError<HomeSnapshot | null, string>(__TAURI_INVOKE("home_snapshot", undefined, options)),
-	homeUpdate: (address: string | null, save: HomeSnapshot | null, options?: InvokeOptions) => typedError<HomeSnapshot | null, string>(__TAURI_INVOKE("home_update", { address, save }, options)),
+	homeSnapshot: (options?: InvokeOptions) => typedError<HomeSnapshot_Serialize | null, string>(__TAURI_INVOKE("home_snapshot", undefined, options)),
+	homeUpdate: (address: string | null, save: HomeEdit_Deserialize | null, options?: InvokeOptions) => typedError<HomeSnapshot_Serialize | null, string>(__TAURI_INVOKE("home_update", { address, save }, options)),
 	/**  The text of `file`, or null when there is none. */
 	textFileRead: (file: TextFile, options?: InvokeOptions) => typedError<string | null, string>(__TAURI_INVOKE("text_file_read", { file }, options)),
 	/**  Replace `file` with `text`, ending in one newline. */
@@ -39,14 +39,18 @@ export const commands = {
 	textFileDelete: (file: TextFile, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("text_file_delete", { file }, options)),
 	/**  How many bytes the recordings hold, notes and audio together. */
 	recordingsSize: (options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("recordings_size", undefined, options)),
-	/**  Show Whispering's folder in the system's file manager. */
-	filesReveal: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("files_reveal", undefined, options)),
+	filesLegacy: (options?: InvokeOptions) => typedError<Folder | null, string>(__TAURI_INVOKE("files_legacy", undefined, options)),
+	/**  Show a known folder in the system's file manager. The page supplies no path. */
+	filesReveal: (folder: Folder, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("files_reveal", { folder }, options)),
 	/**
 	 *  Every recording, oldest first, with its time, current status, text and
 	 *  whether its audio is there; one the worker has is listed as
 	 *  transcribing.
 	 */
-	recordingsList: (options?: InvokeOptions) => typedError<Listed_Serialize[], string>(__TAURI_INVOKE("recordings_list", undefined, options)),
+	recordingsList: (options?: InvokeOptions) => typedError<History_Serialize, string>(__TAURI_INVOKE("recordings_list", undefined, options)),
+	/**  Recovery is independent of disk enumeration and never sent over the event bus. */
+	unsavedList: (options?: InvokeOptions) => typedError<Unsaved_Serialize[], string>(__TAURI_INVOKE("unsaved_list", undefined, options)),
+	unsavedResolve: (id: string, discard: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("unsaved_resolve", { id, discard }, options)),
 	/**  Copy the newest recording's text, or say why there is none to copy. */
 	recordingCopyLatest: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_copy_latest", undefined, options)),
 	/**
@@ -57,6 +61,8 @@ export const commands = {
 	recordingTranscribe: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_transcribe", { id }, options)),
 	/**  Select the recording's transcript or audio in the system file manager. */
 	recordingReveal: (id: string, hasTranscript: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_reveal", { id, hasTranscript }, options)),
+	/**  Correct a saved transcript without running a model or changing the clipboard. */
+	recordingCorrect: (id: string, base: string, text: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_correct", { id, base, text }, options)),
 	/**  Delete the recording `id`, note and audio. */
 	recordingDelete: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_delete", { id }, options)),
 	/**
@@ -103,6 +109,16 @@ export const commands = {
 	autostartEnabled: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("autostart_enabled", undefined, options),
 	/**  Have the system open Whispering at login, or stop it. */
 	autostartSet: (on: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("autostart_set", { on }, options)),
+	/**  Whether macOS still needs to ask for microphone access. */
+	microphonePending: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("microphone_pending", undefined, options),
+	/**  Ask for permission without opening a stream or starting a recording. */
+	microphoneRequest: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("microphone_request", undefined, options)),
+	/**
+	 *  Practice uses the same private reply path as a script. A concurrent
+	 *  recording cannot supply these words, and only Copy changes the clipboard.
+	 */
+	microphonePractice: (options?: InvokeOptions) => typedError<Review_Serialize, string>(__TAURI_INVOKE("microphone_practice", undefined, options)),
+	shortcutPractice: (token: string | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("shortcut_practice", { token }, options),
 	/**  The microphone now. Every change after is the event `microphone`. */
 	microphoneRead: (options?: InvokeOptions) => __TAURI_INVOKE<Microphone_Serialize>("microphone_read", undefined, options),
 	/**
@@ -144,6 +160,8 @@ export const MAIN_NAVIGATE = "main-navigate" as const;
 export const MICROPHONE = "microphone" as const;
 
 export const RECORDINGS_CHANGED = "recordings-changed" as const;
+
+export const UNSAVED_RESOLVED = "unsaved-resolved" as const;
 
 /* Types */
 export type AuthFlowState = AuthFlowState_Serialize | AuthFlowState_Deserialize;
@@ -248,12 +266,53 @@ export type EpicenterStatus_Serialize = {
 	flow: AuthFlowState_Serialize,
 };
 
+export type Folder = "current" | "legacyRecordings" | "legacyFiles";
+
 export type GrantState = "active" | "revoked" | "offerChanged";
 
-export type HomeSnapshot = {
+export type History = History_Serialize | History_Deserialize;
+
+export type History_Deserialize = {
+	rows: Listed_Deserialize[],
+	unsaved: Unsaved_Deserialize[],
+	error?: string | null,
+};
+
+export type History_Serialize = {
+	rows: Listed_Serialize[],
+	unsaved: Unsaved_Serialize[],
+	error: string | null,
+};
+
+export type HomeEdit = HomeEdit_Serialize | HomeEdit_Deserialize;
+
+export type HomeEdit_Deserialize = {
+	key: PrefKey,
+	base?: string | null,
+	next?: string | null,
+};
+
+export type HomeEdit_Serialize = {
+	key: PrefKey,
+	base: string | null,
+	next: string | null,
+};
+
+export type HomeSnapshot = HomeSnapshot_Serialize | HomeSnapshot_Deserialize;
+
+export type HomeSnapshot_Deserialize = {
 	home: string,
-	revision: string,
-	text: string,
+	cleanupPrompt?: string | null,
+} & ({
+	dictionary?: string | null,
+} & {
+	text?: string | null,
+});
+
+export type HomeSnapshot_Serialize = {
+	home: string,
+	dictionary: string | null,
+	cleanupPrompt: string | null,
 };
 
 export type IntelligenceGrant = {
@@ -273,15 +332,11 @@ export type Listed_Deserialize = {
 	id: string,
 	/**  Milliseconds since 1970, from the id. Null for ids without a time. */
 	at?: number | null,
-	/**
-	 *  The note's front matter, or `transcribing` while the worker has it
-	 *  (`Folder::list` in `worker.rs`). Null for audio whose note was never
-	 *  written.
-	 */
+	/**  Saved outcome or current processing step. Null for audio without an outcome. */
 	note?: Step_Deserialize | null,
-	/**  The transcribed text: the note's body, empty when there is none. */
+	/**  The current transcript, empty when there is none. */
 	text: string,
-	/**  Whether its audio, `<id>.webm`, is in `recordings/` to play. */
+	/**  Whether the audio is available for playback. Active jobs keep it reserved. */
 	audio: boolean,
 };
 
@@ -290,15 +345,11 @@ export type Listed_Serialize = {
 	id: string,
 	/**  Milliseconds since 1970, from the id. Null for ids without a time. */
 	at: number | null,
-	/**
-	 *  The note's front matter, or `transcribing` while the worker has it
-	 *  (`Folder::list` in `worker.rs`). Null for audio whose note was never
-	 *  written.
-	 */
+	/**  Saved outcome or current processing step. Null for audio without an outcome. */
 	note: Step_Serialize | null,
-	/**  The transcribed text: the note's body, empty when there is none. */
+	/**  The current transcript, empty when there is none. */
 	text: string,
-	/**  Whether its audio, `<id>.webm`, is in `recordings/` to play. */
+	/**  Whether the audio is available for playback. Active jobs keep it reserved. */
 	audio: boolean,
 };
 
@@ -406,10 +457,7 @@ export type NotRecordedName =
 "NoMicrophone" |
 /**  The microphone did not open. */
 "NotStarted" |
-/**
- *  The recording could not be handed over to the worker. Its audio is
- *  kept, and listed from the next launch, to transcribe.
- */
+/**  The worker could not accept the recording. Any remaining audio stays in History. */
 "NotSaved";
 
 /**  A failure no note says: a press that left no recording handed over. */
@@ -438,7 +486,7 @@ export type PreferencesSource =
 "off" |
 /**  Epicenter Cloud shared preferences (`cloud-prefs.json` + local overrides). */
 "epicenter" |
-/**  Personal Home dictionary (`home-dictionary.json` + local overrides). */
+/**  Dictionary from your Epicenter (`home-dictionary.json` + local overrides). */
 "home";
 
 /**
@@ -523,7 +571,7 @@ export type Provider =
 "server";
 
 /**
- *  A note's front matter: what became of the recording, by `status`.
+ *  The outcome stored with a recording, tagged by `status`.
  *
  *  A recording carries at most one `problem`, our fixed name for the first
  *  thing that went wrong; `reason` is the cause's own message, from a server
@@ -536,6 +584,7 @@ export type RecordingChanged = RecordingChanged_Serialize | RecordingChanged_Des
 
 /**  A step of a new recording or of a retry, which the pill shows. */
 export type RecordingChanged_Deserialize = {
+	unsaved: boolean,
 	id: string,
 	/**  What the recording is doing, or how it ended. */
 	note: Step_Deserialize,
@@ -543,24 +592,25 @@ export type RecordingChanged_Deserialize = {
 
 /**  A step of a new recording or of a retry, which the pill shows. */
 export type RecordingChanged_Serialize = {
+	unsaved: boolean,
 	id: string,
 	/**  What the recording is doing, or how it ended. */
 	note: Step_Serialize,
 };
 
 /**
- *  A note's front matter: what became of the recording, by `status`.
+ *  The outcome stored with a recording, tagged by `status`.
  *
  *  A recording carries at most one `problem`, our fixed name for the first
  *  thing that went wrong; `reason` is the cause's own message, from a server
  *  or the system. The status says whether and how the person got the text.
  */
 export type Recording_Deserialize =
-/**  The text was pasted where the person was typing. */
+/**  The paste keys were sent. Insertion is not confirmed. */
 { status: "pasted"; durationMs: number;
 /**  The transcriber's own words, when the text is no longer those. */
 original?: string | null; problem?: Problem | null; reason?: string | null } |
-/**  A command requested this transcript without clipboard delivery. */
+/**  Text retained without clipboard delivery, including command output. */
 { status: "transcribed"; durationMs: number;
 /**  The transcriber's own words, when the text is no longer those. */
 original?: string | null; problem?: Problem | null; reason?: string | null } |
@@ -574,18 +624,18 @@ original?: string | null; problem?: Problem | null; reason?: string | null } |
 { status: "failed"; durationMs: number; original?: string | null; problem: Problem; reason: string };
 
 /**
- *  A note's front matter: what became of the recording, by `status`.
+ *  The outcome stored with a recording, tagged by `status`.
  *
  *  A recording carries at most one `problem`, our fixed name for the first
  *  thing that went wrong; `reason` is the cause's own message, from a server
  *  or the system. The status says whether and how the person got the text.
  */
 export type Recording_Serialize =
-/**  The text was pasted where the person was typing. */
+/**  The paste keys were sent. Insertion is not confirmed. */
 { status: "pasted"; durationMs: number;
 /**  The transcriber's own words, when the text is no longer those. */
 original?: string; problem?: Problem; reason?: string } |
-/**  A command requested this transcript without clipboard delivery. */
+/**  Text retained without clipboard delivery, including command output. */
 { status: "transcribed"; durationMs: number;
 /**  The transcriber's own words, when the text is no longer those. */
 original?: string; problem?: Problem; reason?: string } |
@@ -597,6 +647,30 @@ original?: string; problem?: Problem; reason?: string } |
 { status: "kept"; durationMs: number; original?: string; problem: Problem; reason?: string } |
 /**  A step failed, and the text did not reach the person. */
 { status: "failed"; durationMs: number; original?: string; problem: Problem; reason: string };
+
+/**
+ *  One caller owns these words. Practice can show partial text for review,
+ *  but a script must only receive a complete result.
+ */
+export type Review = Review_Serialize | Review_Deserialize;
+
+/**
+ *  One caller owns these words. Practice can show partial text for review,
+ *  but a script must only receive a complete result.
+ */
+export type Review_Deserialize = {
+	text: string,
+	warning?: string | null,
+};
+
+/**
+ *  One caller owns these words. Practice can show partial text for review,
+ *  but a script must only receive a complete result.
+ */
+export type Review_Serialize = {
+	text: string,
+	warning: string | null,
+};
 
 export type SaveOutcome = SaveOutcome_Serialize | SaveOutcome_Deserialize;
 
@@ -639,7 +713,7 @@ export type Settings_Deserialize = {
 	"cleanup.baseUrl": string,
 	/**  The chat model that cleans up transcripts. */
 	"cleanup.model": string,
-	/**  Where shared dictionary and cleanup prompt come from: off, Epicenter Cloud, or Personal Home. */
+	/**  Where shared dictionary and cleanup prompt come from: None, Epicenter Cloud, or Your Epicenter. */
 	"preferences.source": PreferencesSource,
 };
 
@@ -675,7 +749,7 @@ export type Settings_Serialize = {
 	"cleanup.baseUrl": string,
 	/**  The chat model that cleans up transcripts. */
 	"cleanup.model": string,
-	/**  Where shared dictionary and cleanup prompt come from: off, Epicenter Cloud, or Personal Home. */
+	/**  Where shared dictionary and cleanup prompt come from: None, Epicenter Cloud, or Your Epicenter. */
 	"preferences.source": PreferencesSource,
 };
 
@@ -715,6 +789,25 @@ export type TextFile =
 
 /**  What transcribes a recording: a model on this computer, or a server. */
 export type Transcriber = { kind: "local"; model: string } | { kind: "server"; baseUrl: string; model: string };
+
+/**  Completed text available in this process until saved or discarded. */
+export type Unsaved = Unsaved_Serialize | Unsaved_Deserialize;
+
+/**  Completed text available in this process until saved or discarded. */
+export type Unsaved_Deserialize = {
+	id: string,
+	text: string,
+	note: Recording_Deserialize,
+	error: string,
+};
+
+/**  Completed text available in this process until saved or discarded. */
+export type Unsaved_Serialize = {
+	id: string,
+	text: string,
+	note: Recording_Serialize,
+	error: string,
+};
 
 /**
  *  A window acts on the recording it displays. Only the CLI and global

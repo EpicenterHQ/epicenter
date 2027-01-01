@@ -42,11 +42,16 @@
 	const pill = watchPill();
 	const microphone = $derived(dictation.microphone());
 	const result = $derived(pill.result());
-	const shown = $derived(
-		result &&
-			('note' in result ? showResult(result.note) : showFailure(result)),
-	);
-	const holdMs = $derived(shown && HOLD_MS[shown.tone]);
+	const shown = $derived.by((): Shown | undefined => {
+		if (!result) return;
+		if (!('note' in result)) return showFailure(result);
+		if (result.unsaved) return { tone: 'bad', label: 'Unsaved · Open History' };
+		// Leave the full reason in History so the next action fits the pill.
+		if (result.note.problem === 'NotCopied')
+			return { tone: 'bad', label: 'Saved to History', detail: 'Open History to copy.' };
+		return showResult(result.note);
+	});
+	const holdMs = $derived(shown?.tone === 'good' && shown.detail ? 4000 : shown && HOLD_MS[shown.tone]);
 
 	// Each result arrives as a new object, so one that reads as the last did
 	// gets its own moment.
@@ -67,7 +72,7 @@
 		if (silent) return void commands.mainShow(sectionHref('microphone'));
 		void commands.mainShow(
 			result && 'note' in result
-				? `/recordings?id=${encodeURIComponent(result.id)}`
+				? `/recordings?${result.unsaved ? 'recover' : 'id'}=${encodeURIComponent(result.id)}`
 				: shown?.fix?.href || '/',
 		);
 		// The window says the rest, so the pill has said its part.

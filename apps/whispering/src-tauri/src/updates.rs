@@ -46,35 +46,10 @@ pub async fn update<R: Runtime>(
     // Windows closes the process when it launches the installer. Check again
     // after downloading, since the global shortcut works during the download.
     if !matches!(app.state::<Engine>().read(), Microphone::Idle { .. })
-        || unfinished(&crate::files::working_dir(&app)?).map_err(|e| e.to_string())?
+        || app.state::<crate::worker::Worker>().folder.unfinished()
     {
-        return Err("Finish recording and transcribing before installing.".into());
+        return Err("Finish dictation and resolve any unsaved text before installing.".into());
     }
     update.install(bytes).map_err(|e| e.to_string())?;
     Ok(Some(update.version))
-}
-
-fn unfinished(dir: &std::path::Path) -> std::io::Result<bool> {
-    let files = match dir.read_dir() {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        result => result?,
-    };
-    for file in files {
-        if file?.path().extension().is_some_and(|ext| ext == "webm") {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-#[test]
-fn only_unfinished_recordings_block_an_install() {
-    let dir = tempfile::tempdir().unwrap();
-    let work = dir.path().join("working");
-    assert!(!unfinished(&work).unwrap());
-    std::fs::create_dir(&work).unwrap();
-    std::fs::write(work.join(".DS_Store"), []).unwrap();
-    assert!(!unfinished(&work).unwrap());
-    std::fs::write(work.join("dictation.webm"), []).unwrap();
-    assert!(unfinished(&work).unwrap());
 }

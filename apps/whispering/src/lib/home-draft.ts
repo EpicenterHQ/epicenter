@@ -1,42 +1,18 @@
-import type { HomeSnapshot } from './bindings.gen.ts';
+type Draft = { base: string | null; text: string | null };
 
-export type Draft = { original: HomeSnapshot; text: string };
-
-export function readDraft(store: Storage, home: string): Draft | undefined {
-	const raw = store.getItem('dictionary-draft:' + home);
-	if (!raw) return;
+export function parseDraft(raw: string, home?: string): Draft {
 	const value = JSON.parse(raw);
-	if (
-		value?.original?.home !== home ||
-		typeof value.original.revision !== 'string' ||
-		typeof value.original.text !== 'string' ||
-		typeof value.text !== 'string'
-	)
-		throw new Error('Unreadable dictionary draft');
-	return value;
+	// Original pre-Records drafts already include the literal base.
+	if (home && value?.original?.home === home && typeof value.original.text === 'string' && typeof value.text === 'string')
+		return { base: value.original.text, text: value.text };
+	if ((value?.base === null || typeof value?.base === 'string') &&
+		(value.text === null || typeof value.text === 'string'))
+		return { base: value.base, text: value.text };
+	throw new Error('Unreadable preference draft');
 }
 
-export function writeDraft(store: Storage, home: string, draft?: Draft) {
-	const key = 'dictionary-draft:' + home;
-	if (draft) store.setItem(key, JSON.stringify(draft));
-	else store.removeItem(key);
-}
-
-// Refresh never rebases pending edits. A successful save advances the base
-// for any words typed after the request started.
-export function afterConfirmation(
-	draft: Draft | undefined,
-	current: HomeSnapshot,
-	submitted?: HomeSnapshot,
-): Draft | undefined {
-	if (!draft || draft.original.home !== current.home) return draft;
-	if (draft.text === current.text) return;
-	if (
-		submitted &&
-		submitted.home === current.home &&
-		submitted.text === current.text &&
-		draft.original.revision === submitted.revision
-	)
-		return { original: current, text: draft.text };
-	return draft;
+// Edits typed during a save must use the value just confirmed as their new base.
+export function afterSave(draft: Draft | undefined, next: string | null): Draft | undefined {
+	if (!draft || draft.text === next) return;
+	return { base: next, text: draft.text };
 }

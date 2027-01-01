@@ -1,6 +1,3 @@
-<!--
-	The main window and the pill share this stylesheet and need Tauri to run.
--->
 <script lang="ts">
 	import { isTauri } from '@tauri-apps/api/core';
 	import '../app.css';
@@ -11,7 +8,11 @@
 {#if isTauri()}
 	{@render children()}
 {:else}
-	<main class="p-6">
-		<h1 class="text-lg font-semibold">Open Whispering in the desktop app</h1>
-	</main>
+	{#await import('#lib/BrowserHistory.svelte')}
+		<p class="p-6">Opening Whispering…</p>
+	{:then browser}
+		<browser.default />
+	{:catch error}
+		<p class="p-6" role="alert">Could not load Whispering. {error.message}</p>
+	{/await}
 {/if}

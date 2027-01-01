@@ -251,19 +251,20 @@ impl Request {
     }
 }
 
-/// The person's prompt in `data`: local `cleanup.md` overrides active Epicenter
-/// Cloud shared `cleanup-prompt` (only when `preferences.source == Epicenter`),
-/// which overrides `DEFAULT_PROMPT`.
+/// Local cleanup.md overrides the selected shared prompt, then the built-in instruction.
 fn prompt(data: &Path, prefs_source: PreferencesSource) -> String {
     if let Ok(Some(local)) = TextFile::CleanupPrompt.read(data) {
         return local;
     }
-    if prefs_source == PreferencesSource::Epicenter {
-        if let Some(shared) = crate::cloud_prefs::load_active_cleanup_prompt(data) {
-            return shared;
-        }
+    match prefs_source {
+        PreferencesSource::Off => None,
+        PreferencesSource::Epicenter => crate::cloud_prefs::load_active_cleanup_prompt(data),
+        PreferencesSource::Home => crate::home_dictionary::load(data)
+            .ok()
+            .flatten()
+            .and_then(|prefs| prefs.cleanup_prompt),
     }
-    DEFAULT_PROMPT.to_string()
+    .unwrap_or_else(|| DEFAULT_PROMPT.to_string())
 }
 
 fn word_count(text: &str) -> usize {
@@ -684,13 +685,20 @@ mod tests {
         assert_eq!(prompt(data, PreferencesSource::Off), DEFAULT_PROMPT);
         assert_eq!(prompt(data, PreferencesSource::Home), DEFAULT_PROMPT);
 
-        // Local cleanup.md overrides Cloud shared prompt.
+        std::fs::write(
+            data.join("home-dictionary.json"),
+            r#"{"home":"https://home.example","dictionary":null,"cleanupPrompt":"Personal."}"#,
+        ).unwrap();
+        assert_eq!(prompt(data, PreferencesSource::Home), "Personal.");
+        assert_eq!(prompt(data, PreferencesSource::Off), DEFAULT_PROMPT);
+        // Local cleanup.md overrides both shared sources.
         std::fs::write(data.join("cleanup.md"), "Local override prompt.").unwrap();
         assert_eq!(
             prompt(data, PreferencesSource::Epicenter),
             "Local override prompt."
         );
 
+        assert_eq!(prompt(data, PreferencesSource::Home), "Local override prompt.");
         // Removing cleanup.md falls back to Cloud shared prompt.
         std::fs::remove_file(data.join("cleanup.md")).unwrap();
         assert_eq!(

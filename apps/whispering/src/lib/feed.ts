@@ -5,6 +5,8 @@
 
 import { localDay } from '@epicenter/core/browser';
 
+import type { Listed } from './result.ts';
+
 /** Whether `text` holds every word of `query`, ignoring case. */
 export function matches(text: string, query: string): boolean {
 	const haystack = text.toLowerCase();

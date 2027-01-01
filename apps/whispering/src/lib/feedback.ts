@@ -24,7 +24,7 @@ export function toastOnError(error: { message: string } | null, title: string) {
 }
 
 /** Copy saved words on request. Rust handles delivery at the end of dictation. */
-async function copyText(text: string, what: string) {
+export async function copyText(text: string, what: string) {
 	try {
 		await navigator.clipboard.writeText(text);
 		toast.success(`${what} copied`);

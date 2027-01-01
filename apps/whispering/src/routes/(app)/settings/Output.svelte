@@ -1,20 +1,15 @@
-<!--
-	Settings' Output section. Where a finished recording's text goes, and what
-	Whispering does around a recording. The text always reaches the clipboard, which needs no
-	permission. Paste at the cursor also presses the paste keys in the app in
-	front; on a Mac that needs the Accessibility permission, and until it is
-	granted the row says so and offers the place to grant it.
--->
+<!-- Automatic paste checks the destination again after cleanup. -->
 <script lang="ts">
-	import { Button, Switch } from '@epicenter/ui';
+	import { Switch } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
-	import { commands, type Settings } from '#lib/bindings.gen.ts';
+	import { type Settings } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
+	import Permission from '../Permission.svelte';
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 
@@ -39,24 +34,15 @@
 <SettingsSection
 	title="When a recording is ready"
 	level={3}
-	description="Dictating from the app or a shortcut copies the text to the clipboard."
+	description="Whispering copies your words so you can paste them yourself."
 >
 	<SettingsRow
 		label="Paste it where I am typing"
-		description="Presses the paste keys in the app in front."
+		description="Keep your cursor where you want your words until Whispering finishes."
 		for="to-cursor"
-		error={blocked
-			? 'macOS has not allowed Whispering to paste yet. Until it does, the text stays on the clipboard.'
-			: undefined}
 	>
 		{#if blocked}
-			<Button
-				variant="outline"
-				command={{
-					label: 'Allow in System Settings',
-					run: () => void commands.pasteAsk(),
-				}}
-			/>
+			<Permission kind="accessibility" />
 		{/if}
 		<Switch
 			id="to-cursor"

@@ -4,7 +4,7 @@ Whispering's desktop microphone. It lists the inputs and reads one's level
 for a page, and records for the host: a page in the shell opens no
 microphone of its own, and records nothing.
 A recording is written a second at a time, from the first second:
-`record` creates `working/<id>.recording.webm` in Whispering's folder and encodes
+`record` creates `recordings/<id>.webm` in Whispering's folder and encodes
 the microphone into it as Opus as it captures, a second at a time, and
 `finish` finishes it there. The plugin never deletes a recording's audio. A
 quit finishes it. A crash keeps the audio up to the cut. A
@@ -62,7 +62,7 @@ launches and reconnections.
 
 | Function | What it does |
 | --- | --- |
-| `record(app, folder, id, device, signals, preview)` | Records `working/<id>.recording.webm` in `folder`, the host's own, from the microphone with id `device` when it is connected, else the system default, and calls `signals` with its level while it captures. It makes `working/` when it first records there. It blocks while a person not yet asked answers the system's microphone prompt, so it is called off the main thread. |
+| `record(app, folder, id, device, signals, preview)` | Records `recordings/<id>.webm` in `folder`, the host's own, from the microphone with id `device` when it is connected, else the system default, and calls `signals` with its level while it captures. It makes `recordings/` when it first records there. It blocks while a person not yet asked answers the system's microphone prompt, so it is called off the main thread. |
 | `allow(app)` | Asks macOS for microphone access, as `record` does, and blocks while a person not yet asked answers the prompt. A host that limits how long a device may take to open calls it first, so the limit never counts the time a person spends reading the prompt. |
 | `access_denied()` | Whether macOS has refused the microphone, read without asking. False for a person not yet asked, and always false off macOS. |
 | `finish(app)` | Finishes the recording at its path and answers `{ id, duration_ms, ended_reason }`. The reason travels with the file because Stop can return before the host receives the end signal. It takes the same few milliseconds for a recording of any length. When what was captured cannot be finished, it says so, and what reached the disk stays at its path as it is. |
@@ -76,7 +76,7 @@ and can omit the converter tail, so use the file for final transcription.
 The id is one plain name (`A-Z a-z 0-9 - _`). `record` refuses before it
 opens anything:
 
-- `Refused`: the id is invalid, `working/` is a symbolic link, or the
+- `Refused`: the id is invalid, `recordings/` is a symbolic link, or the
   audio path is already occupied.
 - `PermissionDenied`: macOS does not allow Epicenter the microphone.
 - `NoInputDevice`: no microphone is connected. A `device` that is not
@@ -95,10 +95,9 @@ file could not be written. What was captured stays the host's to `finish`.
 
 ## The recording's file
 
-While it records, the recording is `working/<id>.recording.webm` in the
+While it records, the recording is `recordings/<id>.webm` in the
 folder, growing a second at a time. It is created with `create_new`, so
-nothing already there is written through. Whispering renames it once it is
-finished, which hands it to its worker; until then it is in no list.
+nothing already there is written through. Whispering hides the active recording until Stop and queues its ID in memory.
 
 It is Opus in WebM from the first sample, as Safari and Chromium play it to
 the exact length:

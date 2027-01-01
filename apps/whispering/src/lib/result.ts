@@ -100,7 +100,7 @@ const ENDED: Record<Ended, string> = {
 const STATUS: Record<Status, string> = {
 	transcribing: 'Transcribing',
 	cleaning: 'Cleaning up',
-	pasted: 'Pasted',
+	pasted: 'Paste sent',
 	copied: 'Copied',
 	transcribed: 'Transcribed',
 	kept: 'Recording kept, no text',
@@ -123,7 +123,7 @@ const PROBLEM: Record<
 	MicrophoneStopped: { detail: ENDED.MicrophoneStopped },
 	DiskFull: { detail: ENDED.DiskFull },
 	NotCleaned: { after: ' without cleanup' },
-	NotPasted: { label: 'Copied, not pasted' },
+	NotPasted: { label: 'Copied to clipboard' },
 	NoSpeech: { label: 'No speech heard' },
 	NoTranscriber: {
 		detail: 'No transcription server is set.',
@@ -181,7 +181,11 @@ export function showResult(recording: Recording): Shown {
 	const detail = sentence(reason) ?? words.detail;
 	return {
 		tone,
-		label: words.label ?? STATUS[status] + (words.after ?? ''),
+		label: tone === 'good' && detail && status === 'copied'
+			? 'Copied to clipboard'
+			: tone === 'good' && detail && status === 'transcribed'
+				? 'Saved to History'
+				: words.label ?? STATUS[status] + (words.after ?? ''),
 		...(detail ? { detail } : {}),
 		...(words.fix ? { fix: words.fix } : {}),
 	};

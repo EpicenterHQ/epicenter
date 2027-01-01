@@ -3,24 +3,30 @@
 		Button,
 		buttonStyles,
 		cn,
+		Dialog,
 		DropdownMenu,
 		IconButton,
+		Textarea,
 	} from '@epicenter/ui';
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import XIcon from '@lucide/svelte/icons/x';
+	import { mutation, runMutation } from 'wellcrafted/query';
 
 	import { dayLabel, formatDuration } from '#lib/feed.ts';
 	import { copies, revealRecording } from '#lib/feedback.ts';
+	import { app, queryClient } from '#lib/queries.ts';
 	import {
 		hasTranscript,
 		isBusy,
 		type Listed,
+		showResult,
 		showUntranscribed,
 	} from '#lib/result.ts';
 	import { selectedPassage } from '#lib/selection.ts';
 
 	import ToneIcon from '../../ToneIcon.svelte';
+	import ResultAlert from '../ResultAlert.svelte';
 	import MoreActions from './MoreActions.svelte';
 
 	let {
@@ -63,6 +69,33 @@
 	let transcript = $state<HTMLParagraphElement>();
 	let originalText = $state<HTMLParagraphElement>();
 	let selection = $state('');
+	let editing = $state(false);
+	let draft = $state('');
+	let target = $state({ id: '', base: '' });
+	let saving = $state(false);
+	let error = $state('');
+
+	function edit() {
+		target = { id: item.id, base: item.text };
+		draft = item.text;
+		error = '';
+		editing = true;
+	}
+
+	async function save() {
+		saving = true;
+		try {
+			const { error: failure } = await runMutation(
+				queryClient,
+				mutation(app.recordings.correct),
+				{ ...target, text: draft },
+			);
+			if (failure) error = failure.message;
+			else editing = false;
+		} finally {
+			saving = false;
+		}
+	}
 
 	export function readSelection() {
 		selection = selectedPassage(window.getSelection(), [
@@ -89,6 +122,46 @@
 </script>
 
 <svelte:document onselectionchange={readSelection} oncopy={copyPassage} />
+
+<Dialog.Root bind:open={editing}>
+	<Dialog.Content>
+		<Dialog.Header>
+			<Dialog.Title>Edit transcript</Dialog.Title>
+			<Dialog.Description
+				>This changes History only. It won’t copy or paste the text.</Dialog.Description
+			>
+		</Dialog.Header>
+		<Dialog.Body>
+			<Textarea
+				aria-label="Transcript"
+				rows={8}
+				bind:value={draft}
+				disabled={saving}
+			/>
+			{#if error}<p role="alert" class="text-destructive">{error}</p>{/if}
+		</Dialog.Body>
+		<Dialog.Footer>
+			<Button
+				variant="outline"
+				command={{
+					label: 'Cancel',
+					disabled: saving,
+					run: () => {
+						editing = false;
+					},
+				}}
+			/>
+			<Button
+				command={{
+					label: 'Save transcript',
+					disabled: !draft.trim() || draft === target.base,
+					pending: saving,
+					run: save,
+				}}
+			/>
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>
 
 <aside
 	aria-label="Recording"
@@ -152,6 +225,9 @@
 				</div>
 			</div>
 		{:else}
+			{#if item.note?.problem === 'NotCopied'}
+				<ResultAlert shown={showResult(item.note)} />
+			{/if}
 			<p
 				bind:this={transcript}
 				class="text-base whitespace-pre-wrap select-text"
@@ -194,7 +270,7 @@
 				class="text-muted-foreground flex flex-col gap-1 border-s-2 ps-3 text-sm"
 			>
 				<p class="text-xs font-medium tracking-wide uppercase">
-					Before cleanup
+					Original transcript
 				</p>
 				<p bind:this={originalText} class="whitespace-pre-wrap select-text">
 					{item.note.original}
@@ -214,7 +290,9 @@
 			<Button
 				variant="outline"
 				onmousedown={(event) => event.preventDefault()}
-				command={copies.text(item, selection)}
+				command={selection
+					? copies.text(item, selection)
+					: { ...copies.text(item), label: 'Copy' }}
 			/>
 		{/if}
 		{#if item.audio && !hasTranscript(item)}
@@ -225,6 +303,12 @@
 					disabled: busy,
 					run: () => ontranscribe(item),
 				}}
+			/>
+		{/if}
+		{#if item.text && !busy}
+			<Button
+				variant="outline"
+				command={{ label: 'Edit transcript', run: edit }}
 			/>
 		{/if}
 		<MoreActions label="Recording actions">

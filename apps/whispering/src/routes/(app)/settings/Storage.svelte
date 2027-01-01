@@ -6,7 +6,12 @@
 	opens in the file manager.
 -->
 <script lang="ts">
-	import { buttonStyles, confirm, SimpleSelect } from '@epicenter/ui';
+	import {
+		buttonStyles,
+		CommandTrigger,
+		confirm,
+		SimpleSelect,
+	} from '@epicenter/ui';
 	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
@@ -48,7 +53,7 @@
 		enabled: visible,
 	}));
 	const settings = createQuery(() => query(app.settings.read));
-	const count = $derived(list.data?.length ?? 0);
+	const count = $derived(list.data?.rows.length ?? 0);
 	const keepDays = $derived(settings.data?.['recordings.keepDays'] ?? null);
 	const keepValue = $derived(keepDays === null ? '' : String(keepDays));
 	const keepOptions = $derived(
@@ -109,20 +114,23 @@
 		if (yes) await keep(days);
 	}
 
-	async function reveal() {
-		const { error } = await commands.filesReveal();
-		if (error !== null)
-			toast.error('Could not open the folder', { description: error });
-	}
+	const reveal = {
+		label: 'Open the folder',
+		run: async () => {
+			const { error } = await commands.filesReveal('current');
+			if (error !== null)
+				toast.error('Could not open the folder', { description: error });
+		},
+	};
 </script>
 
 <SettingsSection
-	description="Each recording is a Markdown note and an audio file, kept in this app's data folder."
+	description="Whispering keeps transcripts and audio in its data folder on this device."
 >
 	<div bind:this={summary} class="divide-border divide-y">
 		<SettingsRow label="Recordings">
 			<span class="text-sm tabular-nums"
-				>{list.data ? count.toLocaleString() : '—'}</span
+				>{list.data && !list.data.error ? count.toLocaleString() : '—'}</span
 			>
 		</SettingsRow>
 		<SettingsRow label="Size on disk">
@@ -148,15 +156,15 @@
 	</SettingsRow>
 	<SettingsRow
 		label="The folder"
-		description="Plain files you can open, copy and back up."
+		description="Includes your recordings and settings."
 	>
-		<button
-			type="button"
+		<CommandTrigger
+			command={reveal}
 			data-slot="button"
 			class={buttonStyles({ variant: 'outline' })}
-			onclick={reveal}
 		>
-			<FolderOpenIcon aria-hidden="true" /> Open the folder
-		</button>
+			<FolderOpenIcon aria-hidden="true" />
+			{reveal.label}
+		</CommandTrigger>
 	</SettingsRow>
 </SettingsSection>

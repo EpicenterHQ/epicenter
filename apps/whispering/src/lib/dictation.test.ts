@@ -15,6 +15,7 @@ import {
 	MICROPHONE,
 	type Microphone,
 	RECORDINGS_CHANGED,
+	UNSAVED_RESOLVED,
 } from './bindings.gen.ts';
 import type {
 	dictation as Dictation,
@@ -49,7 +50,7 @@ const say = (microphone: Microphone) => send(MICROPHONE, microphone);
 
 /** Say the recording `id` is now `note`: a step of a recording or a retry, under way or ended. */
 const step = (id: string, note: Recording) =>
-	send(RECORDINGS_CHANGED, { id, note });
+	send(RECORDINGS_CHANGED, { id, note, unsaved: false });
 /** Say the folders changed with no step: an edit, a delete or a sweep. */
 const change = () => send(RECORDINGS_CHANGED, null);
 
@@ -152,13 +153,13 @@ test('the pill says nothing at load, then each step of a recording as Rust sends
 	expect(watch.result()).toBeUndefined();
 
 	step('b', TRANSCRIBING);
-	expect(watch.result()).toEqual({ id: 'b', note: TRANSCRIBING });
+	expect(watch.result()).toEqual({ unsaved: false, id: 'b', note: TRANSCRIBING });
 	step('b', COPIED);
-	expect(watch.result()).toEqual({ id: 'b', note: COPIED });
+	expect(watch.result()).toEqual({ unsaved: false, id: 'b', note: COPIED });
 	// A change with no step (an edit, a delete, a sweep) moves nothing: even
 	// deleting the recording showing leaves it until its moment passes.
 	change();
-	expect(watch.result()).toEqual({ id: 'b', note: COPIED });
+	expect(watch.result()).toEqual({ unsaved: false, id: 'b', note: COPIED });
 	// Its moment passed, or it was clicked.
 	watch.retire();
 	expect(watch.result()).toBeUndefined();
@@ -168,7 +169,7 @@ test('the pill says nothing at load, then each step of a recording as Rust sends
 	// Transcribed again, it says so, and a result that reads as the last did is said.
 	step('b', TRANSCRIBING);
 	step('b', COPIED);
-	expect(watch.result()).toEqual({ id: 'b', note: COPIED });
+	expect(watch.result()).toEqual({ unsaved: false, id: 'b', note: COPIED });
 });
 
 test('an earlier recording that finishes later says nothing over a newer one', async () => {
@@ -177,12 +178,12 @@ test('an earlier recording that finishes later says nothing over a newer one', a
 	// Recording b stops while a is still with the worker, whose steps for a come after.
 	step('b', TRANSCRIBING);
 	step('a', COPIED);
-	expect(watch.result()).toEqual({ id: 'b', note: TRANSCRIBING });
+	expect(watch.result()).toEqual({ unsaved: false, id: 'b', note: TRANSCRIBING });
 	step('b', FAILED);
-	expect(watch.result()).toEqual({ id: 'b', note: FAILED });
+	expect(watch.result()).toEqual({ unsaved: false, id: 'b', note: FAILED });
 	// Nor does an earlier one transcribed again.
 	step('a', TRANSCRIBING);
-	expect(watch.result()).toEqual({ id: 'b', note: FAILED });
+	expect(watch.result()).toEqual({ unsaved: false, id: 'b', note: FAILED });
 });
 
 test('a new press clears a finished result, and not a recording still being worked on', async () => {
@@ -199,12 +200,12 @@ test('a new press clears a finished result, and not a recording still being work
 	say({ kind: 'opening' });
 	expect(watch.result()).toBeUndefined();
 	say({ kind: 'idle', failure: null });
-	expect(watch.result()).toEqual({ id: 'b', note: TRANSCRIBING });
+	expect(watch.result()).toEqual({ unsaved: false, id: 'b', note: TRANSCRIBING });
 	// And one that finished during a press that came to nothing is said after it.
 	say({ kind: 'opening' });
 	step('b', COPIED);
 	say({ kind: 'idle', failure: null });
-	expect(watch.result()).toEqual({ id: 'b', note: COPIED });
+	expect(watch.result()).toEqual({ unsaved: false, id: 'b', note: COPIED });
 });
 
 test('a press that made no recording is said before the newest recording, until retired or the next press', async () => {
@@ -243,5 +244,16 @@ test('the pill replaces tentative words and ignores late previews from another t
 	expect(watch.preview()).toEqual(next);
 	send(LIVE_PREVIEW, { id: 'b', committed: '', tentative: '' });
 	expect(watch.preview()).toBeUndefined();
+	expect(watch.result()).toBeUndefined();
+});
+
+test('a copied transcript can still need recovery', async () => {
+	const watch = await pill();
+	const pending = { id: 'a', note: COPIED, unsaved: true };
+	send(RECORDINGS_CHANGED, pending);
+	expect(watch.result()).toEqual(pending);
+	send(UNSAVED_RESOLVED, 'b');
+	expect(watch.result()).toEqual(pending);
+	send(UNSAVED_RESOLVED, 'a');
 	expect(watch.result()).toBeUndefined();
 });

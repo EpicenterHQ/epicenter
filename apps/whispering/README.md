@@ -1,14 +1,22 @@
 # Whispering
 
-Press a shortcut in any app, speak, then press it again. Whispering
-copies the text to your clipboard or pastes it where you’re typing.
+With Whispering running on your desktop, press a shortcut in any app,
+speak, then press it again. Whispering copies the text to your clipboard
+or pastes it where you’re typing.
 You can dictate offline after downloading a local model. You can also
 choose a transcription server and optionally have a chat model clean up
 the text.
 
 Whispering needs no account. Search your recordings in **History**.
-To see the files on this computer, choose **Open folder** and open
-`recordings/`. Each transcript is a Markdown file next to its audio.
+On desktop, **Open folder** shows [the SQLite library and its audio](#what-it-stores).
+The [browser version](#use-whispering-in-a-browser) has its own separate library.
+
+If the desktop app cannot save a transcript, open **History** to copy
+the unsaved text, try saving again, or discard it. Retrying a save only
+writes to SQLite. It leaves the clipboard alone and refuses to overwrite
+a changed row. Closing the Mac window keeps Whispering running. Save or
+discard every unsaved transcript before quitting. A crash or forced quit
+can lose unsaved text.
 
 ## Run the desktop app
 
@@ -20,10 +28,52 @@ bun dev:whispering:desktop
 ```
 
 Tauri loads its windows from Vite on port 1420 in development.
-Opening that URL in a browser tab shows “Open Whispering in the desktop app.”
-Run this way the app is no signed bundle, so macOS counts microphone access
-against the terminal that started it: allow that terminal in System Settings >
-Privacy & Security > Microphone.
+For a development build, macOS attributes microphone access to the terminal that
+started Whispering. Allow that terminal in System Settings → Privacy &
+Security → Microphone.
+
+## Use Whispering in a browser
+
+After building the workspace packages above, run `bun run dev` from
+`apps/whispering` and open <http://localhost:1420/>. To preview a build,
+run `bun run build` then `bun x vite preview` and open the URL it prints.
+
+Choose **Record**, allow microphone access, then **Stop & save**. Keep the
+tab open until saving finishes. If saving fails, use **Retry save** in
+that tab. Open a recording to play or download the WebM, write and save
+a transcript, copy text or delete the recording. Search matches saved text.
+
+**Transcribe** is optional and manual. In **Transcription settings**, enter
+the full URL of an OpenAI-compatible endpoint that accepts `whisper-1`
+without a key. Use HTTPS or loopback HTTP. A cross-origin server must allow
+requests from this site. After confirmation, Whispering sends the audio
+and saved spelling hints. It applies dictionary replacements locally.
+Review the draft and choose **Save transcript**. Reloading clears the URL.
+
+The browser needs access to its origin private file system (OPFS) to save
+the library and dictionary. A different browser profile, host, scheme or
+port has a different library. Desktop shortcuts, local models, automatic paste and
+desktop retention settings do not apply. Clearing site data or browser
+storage eviction can remove the library. Download audio and copy any
+text you want to keep.
+
+### Hosting the browser version
+
+Serve the entire `build/` directory over HTTPS or on localhost, including
+the worker scripts and WebAssembly assets. Vite sets these response headers
+in both development and preview. Configure your static host to send them
+too, including on HTML and worker responses.
+
+```http
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+The Turso worker uses `SharedArrayBuffer`. Without cross-origin isolation
+(`window.crossOriginIsolated`), the library cannot open. Serve the worker
+from the same origin with a JavaScript MIME type and the Wasm binary as
+`application/wasm`. Keep both out of HTML fallback routes. Recording also
+requires a browser with `MediaRecorder` support for `audio/webm`.
 
 ## Control the microphone from a terminal
 
@@ -65,9 +115,8 @@ whispering dictate | sed 's/^/- /'
 `dictate` waits for its own recording. It applies your usual transcription,
 cleanup and dictionary settings. It prints just the final UTF-8 text to
 stdout, with no added newline. It leaves the clipboard alone. Whispering
-keeps the recording in History under the usual retention settings. A
-successful command means you received the text, even if saving a History
-file failed.
+uses the usual History retention settings. A successful command means you
+received the text even if saving it to SQLite failed.
 
 ### Append a journal entry with Bun
 
@@ -97,8 +146,8 @@ fi
 ### Send one dictation to Capture on another computer
 
 Run both commands on the laptop where Whispering is open. Use the
-trusted HTTPS address of your home. Check that `epicenter --help` lists
-`--url` and `--stdin`, and that your home has a `capture` app with an
+trusted HTTPS address of your Epicenter. Check that `epicenter --help` lists
+`--url` and `--stdin`, and that your Epicenter has a `capture` app with an
 `add` action that takes `text`.
 
 ```bash
@@ -114,7 +163,7 @@ Whispering prints nothing and Epicenter refuses the empty input.
 
 A pipe starts both commands together. A consumer can receive some text
 even if the producer later fails. For a shortcut that waits for Whispering
-to succeed before contacting your home, save this as `capture.ts`.
+to succeed before contacting your Epicenter, save this as `capture.ts`.
 
 ```ts
 const studio = Bun.argv[2];
@@ -204,7 +253,7 @@ transcript and its instructions, with no dictionary attached.
 ## Shared preferences
 
 In **Settings → Dictation**, choose a shared source. None uses only this device’s files.
-Personal Home shares a dictionary. Epicenter Cloud shares a dictionary and
+**Your Epicenter** and **Epicenter Cloud** each share a dictionary and
 a cleanup prompt. Local rules win on the same phrase. A local `cleanup.md`
 replaces the shared prompt. Whispering never saves the combined result
 back to either source.
@@ -230,28 +279,25 @@ stay in this device's webview storage under the account that wrote them.
 Reconnect to the same account to resume. Save sends the value you started
 from so a concurrent change prompts review. Refresh after an uncertain save.
 
-### Personal Home
+### Your Epicenter
 
-Choose **Personal Home**, then go to **Settings → Dictionary** and enter your trusted Epicenter address under **Epicenter
-dictionary** and choose **Connect**. Your Epicenter needs Whispering’s read
-and save actions. Use HTTPS, or HTTP on loopback for a local server.
-Only connect to a server you control. Its replacements can change what
-you paste, and its bare spellings can reach your chosen transcription
-provider.
+Choose **Your Epicenter**. In **Settings → Dictionary**, enter your trusted
+Epicenter address and choose **Connect**. The host needs the Whispering
+`get` and `write` actions for Records. Use HTTPS, or HTTP on loopback.
+Only connect to a server you control. Its rules affect pasted text, spelling
+hints sent for transcription and instructions sent to your cleanup provider.
 
-**Refresh** gets new spellings. You can keep dictating offline. Local
-rules win for the same phrase. Edits to the home copy stay in this
-device’s webview storage until you choose **Save to Epicenter** or discard
-them. If someone changed the home copy, review the two versions and
-save again. After an uncertain save, refresh before trying again.
+Whispering reads both preferences on connection, on startup with this source
+selected and on **Refresh**. Dictation uses the last confirmed copy offline.
+Save each preference independently. If it changed elsewhere, compare your
+draft with the latest version. Refresh after an uncertain save.
 
-**Disconnect** removes the confirmed home copy. It leaves the local
-dictionary and unsent draft intact. Reconnect to the same address to
-resume. Clear the draft before disconnecting if you want it removed.
+**Disconnect** removes the confirmed copy from this device. Your local files
+and unsent drafts remain. Reconnect to the same address to resume editing.
 
 ## What it stores
 
-**History → Open folder** opens Whispering’s local data directory.
+On desktop, **History → Open folder** opens Whispering’s local data directory.
 For a release build, look here on each system.
 
 | System | Folder |
@@ -260,73 +306,79 @@ For a release build, look here on each system.
 | Windows | `%LOCALAPPDATA%\so.epicenter.whispering\` |
 | Linux | `$XDG_DATA_HOME/so.epicenter.whispering/` (usually `~/.local/share/so.epicenter.whispering/`) |
 
-In `recordings/`, look for a matching pair such as `<id>.md` and
-`<id>.webm`. Copy the Markdown file elsewhere to keep the
-words after deleting a recording. Copy both files to keep the audio too.
-By default, recordings stay until you delete them.
-Choosing a time limit in **Settings → Storage** deletes older recordings
-when you set the limit and each time Whispering starts.
+**Back up the database and the audio together.** Finish processing, resolve
+unsaved transcripts and quit Whispering completely. Copy the whole data
+folder to a separate location. Keep `whispering.sqlite`, any accompanying
+SQLite journal or WAL files and `recordings/` from the same backup together.
+The database holds the transcripts and outcomes. The audio files alone
+cannot restore them. To keep just one passage, copy it from History before
+deleting the recording.
 
 ```txt
 settings.json           one key per setting: what transcribes, the microphone, shortcuts, output, cleanup
 epicenter.json          optional Epicenter account and grant metadata
 cloud-prefs.json        last confirmed Cloud dictionary and cleanup prompt for one account
-home-dictionary.json    last confirmed Personal Home dictionary
+home-dictionary.json    last confirmed dictionary and prompt from Your Epicenter
 whispering.log          what went wrong that no screen says, one line each
 dictionary.txt          words to spell as written, and `heard -> written` fixes
 cleanup.md              your own cleanup instruction; without it, the built-in one
-recordings/<id>.md      the note: the transcribed text as the body; front matter
-                        says what became of the recording
+whispering.sqlite       recording times, durations, transcripts and outcomes
 recordings/<id>.webm    the recording's audio
-working/                audio that is not finished yet: <id>.recording.webm while
-                        the microphone records it, then <id>.webm while the worker
-                        has it; a note is never here
 ```
 
-A recording's id starts with the time it began, so a list of files sorts by
-time and a recording whose note never got written still has a time. A
-recording is listed from the moment it is handed over: as transcribing while its
-audio is in `working/`, and as its note says once the audio is in
-`recordings/`. You can edit the Markdown body in a text editor. Wait until
-transcription finishes, since a successful retry replaces the body and
-the words saved before cleanup.
-Audio a session was still recording when it ended is moved into
-`recordings/` at the next launch, untranscribed.
+### Retention and recovery
 
-A note's front matter is one JSON value per line, and its body is the
-transcribed text and nothing else:
+By default, recordings stay until you delete them. Choose a time limit
+in **Settings → Storage → Keep recordings** and Whispering asks before
+deleting any older recordings it finds. It applies the limit again on
+launch without asking.
+Deletion removes the database entry, audio and any Markdown file imported
+for that ID. The limit also applies to recovered audio and imported text.
+The limit skips active recordings, unsaved results and unknown dates.
 
-```md
----
-status: "copied"
-durationMs: 4200
-original: "remind me to send the invoice b4 friday"
-problem: "NotPasted"
-reason: "macOS has not allowed pasting"
----
-Remind me to send the invoice before Friday.
+Audio stays in its original file from the first write. Stop queues transcription
+in memory. If Whispering quits during capture or processing, open **History**,
+select the audio, and choose **Transcribe**. For a retry with an existing
+transcript, choose **Transcribe again** from the recording menu. Restarting
+never sends audio to a model, copies text, or pastes it. An interrupted file
+can be incomplete. The usual local retention setting applies.
+
+### Inspect the desktop library
+
+Open `whispering.sqlite` read-only in a SQLite viewer, or run this from
+the data directory with the SQLite CLI installed.
+
+```sh
+sqlite3 -readonly whispering.sqlite 'SELECT recorded_at, seconds, transcript,
+  original_transcript, audio_path, id
+FROM history ORDER BY recorded_at DESC, id DESC LIMIT 10;'
 ```
+
+The [`history` view](library.sql) shows saved rows. `recorded_at` is UTC
+when the ID contains a timestamp. `seconds` rounds the duration to tenths.
+`audio_path` is the expected path relative to the data folder. A transcript
+can outlive its audio file, and interrupted audio can appear in the app
+before it has a row. For the latest saved outcome, look up the same `id`
+in the `recordings` table. Recovered audio can have a null `status`.
 
 | `status` | The text | `problem`, when there is one |
 | --- | --- | --- |
-| `transcribed` | made for a command, without copying | `NotCleaned`, or the microphone's |
-| `pasted` | was pasted where you were typing | `NotCleaned`, or the microphone's |
+| `transcribed` | kept without copying, including command output | `NotCleaned`, or the microphone's |
+| `pasted` | paste keys were sent (insertion unconfirmed) | `NotCleaned`, or the microphone's |
 | `copied` | reached the clipboard | `NotPasted`, `NotCleaned`, or the microphone's |
 | `kept` | no new text was made | always one: `NoSpeech`, `NoTranscriber`, or the microphone's |
 | `failed` | did not reach you | always one: `NotTranscribed`, `NoKey`, `NoModel`, `NotCopied` |
 
-The microphone's problems say it ended the recording on its own:
-`MicrophoneDisconnected`, `MicrophoneAccessOff`, `MicrophoneStopped` and
-`DiskFull`.
+A recording that ended unexpectedly can report `MicrophoneDisconnected`,
+`MicrophoneAccessOff`, `MicrophoneStopped` or `DiskFull`.
 
-`durationMs` is how long the audio plays. `original` holds the words
-the transcriber returned when cleanup or dictionary rules changed them.
-A retry that produces no new text keeps both the body and `original`.
-`problem` names the first thing that went wrong. `reason` holds the
-server or system message, when available. A note from before there was a `status` has none
-and reads as `copied`, as does one an older Whispering left `transcribing`
-or `cleaning`. A line you add to the front matter under any other
-key stays there.
+`duration_ms` is the duration in milliseconds. When cleanup or dictionary
+rules change the words, `original_transcript` holds the transcriber's
+version. Transcribing again replaces both versions if it produces new
+text. Otherwise it keeps both. `problem` identifies the reported issue
+and `reason` can include a server or system message.
+
+### Settings and models
 
 `settings.json` is one flat object. A fresh install has no file and reads
 every key at its default; the keys, their types and their defaults are the
@@ -334,7 +386,7 @@ every key at its default; the keys, their types and their defaults are the
 writes the keys in alphabetical order, and a key you add that Whispering
 does not know stays in the file.
 
-A model's file is not here either: it is in the Hugging Face cache
+Desktop models live in the Hugging Face cache
 (`~/.cache/huggingface/hub`), which other apps on the computer share.
 
 Whispering keeps server API keys in the system credential store
@@ -343,20 +395,36 @@ Whispering keeps server API keys in the system credential store
 ## History
 
 Search your transcripts in **History**. Open a recording to play it,
-transcribe it again or copy its words. In the **…** menu, choose
+transcribe it again or copy its words. **Edit transcript** saves corrections
+to History without changing the clipboard. If the text changed since you
+opened the editor, copy your draft before closing; saving won't overwrite
+the newer text. In the **…** menu, choose
 **Show in Finder** on Mac or **Show in folder** on Windows and Linux.
-This selects the Markdown transcript, or the audio if there are no words.
+This selects the audio file when available, otherwise the shared
+`whispering.sqlite` file for a saved entry.
 You can also find this command in the palette while the recording is open.
 
 Select a passage in the transcript
-or **Before cleanup** to copy just that part. In the command palette
+or **Original transcript** to copy just that part. In the command palette
 (⌘K or Ctrl+K), **Copy latest** always checks the newest recording,
 even when an older transcript is open. If the newest recording is still
 being transcribed, the command tells you it is still in progress.
 
 ### Finding text saved in earlier builds
 
-Choose **History → Open folder**, then open `Kept/data/dictations/`.
+**Earlier builds using this data folder.** On the first successful import,
+Whispering reads `recordings/<id>.md` files into SQLite, even if the audio
+is missing. It leaves the originals in place. Edits or new Markdown files
+there no longer update History. Keep separate copies of originals you
+want to preserve beyond retention. Check `working/` for older audio that
+could not be moved into `recordings/`.
+
+**Whispering 7.** Its files stay in the separate `com.bradenwong.whispering`
+folder. If setup finds them, **Where are my Whispering 7 files?** can
+open their location. They are outside the automatic import.
+
+**Previously kept passages.** Choose **History → Open folder**, then open
+`Kept/data/dictations/`.
 Each saved passage is a Markdown file you can open with a text editor.
 Back up the whole `Kept/` folder, including its hidden `.epicenter/`
 directory with connection details and delivery receipts.
@@ -370,16 +438,19 @@ destination directly. Any copies already delivered stay there.
 Each layer imports only from the layers below it.
 
 ```txt
+library.sql                  recordings table and history view shared by desktop and browser
 src/
   app.css                    the shared Epicenter styles, then Whispering's own colors
   routes/                    screens: read through queries, write through mutations
-    +layout.svelte           the shared stylesheet and the Tauri startup check
+    +layout.svelte           chooses the desktop windows or the browser library
     Pill.svelte              the pill as it is drawn, from plain data
     ToneIcon.svelte          the mark for how a result reads, on the pill and in the main window
     pill/                    the pill's own window; shows what Rust says, and presses the microphone
     (app)/                   the main window (a route group: no part of any address)
       +layout.svelte         the sidebar frame; sets the real DictationView, with what Rust says dictation needs
-      +page.svelte           Home: the recorder or the first run, what dictation needs, the latest recording
+      +page.svelte           Home: the recorder, what dictation needs, the latest recording
+      Introduction.svelte    Optional setup and practice outside the sidebar
+      ShortcutPractice.svelte  One private reply to the configured global shortcut
       CommandPalette.svelte  searches grouped actions and pages with ⌘K or Ctrl+K
       navigation.ts          names and routes shared by the sidebar and the palette
       States.svelte          development only: every state dictation can show, at `/?states`
@@ -388,6 +459,9 @@ src/
       PageHeader.svelte      a page's name and the line under it
       settings/              Settings: one page (`+page.svelte`) with its list of sections, and one file per section, built of SettingsSection and SettingsRow
   lib/
+    BrowserHistory.svelte    browser recording, playback, search and transcript drafts
+    recordings.browser.ts    browser database and WebM files in OPFS
+    browser-preferences.ts   browser dictionary and requests to a transcription endpoint
     actions.ts               recording commands and the words each Copy action targets
     selection.ts             clips a selection to the transcript and original paragraphs
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
@@ -415,9 +489,9 @@ src-tauri/src/
   cli.rs                     the program from a terminal: sends a call to the open app and prints its answer
   outside.rs                 the socket file the command calls through, and the answer to each call
   files.rs                   the folder: dictionary.txt and cleanup.md read, saved and deleted whole; sizes the recordings, opens the folder
-  recordings.rs              a note's front matter (`Recording`), and how a note is read, written, listed and deleted
+  recordings.rs              SQLite access, Markdown import and matching rows to WebM files
   microphone.rs              the microphone: its one state, what each press does, and handing a stopped recording to the worker
-  worker.rs                  finishes recordings in working/ one at a time: transcribe, clean up, deliver, write the note in recordings/, move the audio beside it
+  worker.rs                  processes Stop and Transcribe in order, handles recovery and retention
   sounds.rs                  the notes that mark a recording starting and stopping, played through the default output
   keys.rs                    the Keychain
   logs.rs                    where log lines go: stderr, and whispering.log
@@ -504,11 +578,11 @@ At each position the longest whole phrase wins. Read left to right
 once so a correction cannot trigger another correction. Preserve formatting.
 A deletion consumes an immediate comma and one following space or tab,
 or one preceding separator before punctuation or a line ending. Writing a merged dictionary back
-would make a removed home spelling look like a permanent local entry.
-The Personal Home editor stores drafts by HTTPS origin (loopback also accepts HTTP).
-The origin identifies the home, so review it before reusing an address.
+would make a removed shared spelling look like a permanent local entry.
+The dictionary editor for your Epicenter stores drafts by HTTPS origin (loopback also accepts HTTP).
+The origin identifies your Epicenter, so review it before reusing an address.
 Requests never follow redirects. Refresh is explicit. An ordinary query
-invalidation reads the disk copy. A save sends only the home draft and
+invalidation reads the disk copy. A save sends only the dictionary draft and
 its starting revision. Refresh preserves the draft and its original text
 for comparison. Never publish or retry on reconnect.
 
@@ -543,152 +617,58 @@ another opportunity to release the wrong build.
   earlier build may contain edits or be the only surviving copy of a
   transcript. Importing them into History would subject them to recording
   retention. A fresh install creates no collection.
-- **A recording is a note and its audio, joined by id, with its time in the
-  id.** The audio is made with the recording and deleted with it. Refused: a
-  `recordedAt` field in the note, which a crash before the note is written
-  would lose.
-- **The folder is the state: where a recording's audio is says what is
-  happening to it, and a rename is each hand-over.** A recording is
-  `working/<id>.recording.webm` while the microphone writes it. Stopping
-  sends the recording's job to the worker, renames the audio
-  `working/<id>.webm`, which hands it over, and nudges the worker. The
-  worker takes the oldest `<id>.webm` in `working/` (a recording name is
-  no id, so it never takes one still recording), finishes it, writes the
-  note `recordings/<id>.md` with how it ended, and moves the audio in
-  beside it. Transcribing again moves only the audio back (`worker.rs`).
-  A note never leaves `recordings/`, so the worker has a recording exactly
-  while its audio is `working/<id>.webm`: the list shows it transcribing
-  then, a delete of it is refused, saying why, and a sweep
-  passes it over. No lock spans the folder, no list of busy ids is kept, and
-  nothing written at stop has to be marked or repaired later. The rule
-  this rests on: a rare failure is accepted when it is visible and
-  recoverable, because it shows in the list and Retry, Delete or the next
-  launch fixes it;
-  a guard stays only where a failure would lose audio, paste the wrong
-  text or into the wrong place, send audio somewhere the person did not
-  choose, or fail silently. So a crash between the note and the audio's
-  move leaves the note written and the audio in `working/`: the row says
-  transcribing, with its text, and the next launch finishes it again,
-  copied. Refused: one lock over `recordings/` with the ids
-  queued or in progress and the recording under way held in memory beside
-  it, which every write, edit, delete and sweep had to take, and which
-  made deleting cancel, edits wait and the windows hear steps in the order
-  the lock let them; a note written `transcribing` at stop, which a launch
-  then had to find and mark `Interrupted`; and the note moving with the
-  audio, which let a crash split the two across the folders and gave the
-  list, a retry and a delete each a rule for it.
-- **Rust is the one writer of `recordings/` and `working/`.** The microphone
-  writes and renames in `working/`, the worker files recordings away, and
-  the window lists and deletes recordings and sweeps away old ones
-  only through Rust's commands (`recordings_list`, `recording_delete`, `recordings_delete_older`, and
-  `recordings_count_older` to ask how many would go).
-- **Rust is the only reader and writer of a note, and its type is the only
-  definition of one.** `recordings.rs` defines the front matter as the
-  `Recording` type. `recordings_list` returns display-ready rows in one
-  call. Each has `{ id, at, note, text, audio }`. Rust reads `at` from the
-  id as milliseconds since 1970, or returns null for an id without a time.
-  A row's status is its note's, with one exception the folder itself
-  says: a recording whose audio is in `working/` is listed as
-  `transcribing`, with the text its note had, if it has one. So a new
-  recording is listed from the moment it is handed over, and a retry's row
-  and its open box stay while the worker has it; `audio` is false
-  meanwhile, since there is none in `recordings/` to play. TypeScript reads the
-  generated type, adding only that a field a status omits reads as
-  undefined (`Recording` in `result.ts`), so a screen reads `original`
-  without asking the status first. Refused: parsing notes or decoding
-  timestamps in the page; a status the worker lays over a row from memory;
-  and leaving a retry out of the list, which made its row vanish and an
-  open box go blank until it was done.
-- **A write keeps every front matter line that is not a recording's own.**
-  The five keys of a `Recording` are rewritten; any other line in the note
-  is written back as it was, after them. Refused: writing only what the
-  type knows, which drops a tag someone added by hand.
-- **A note's front matter is one union on `status`, of outcomes only.**
-  `pasted` and `copied` say where the text went. `transcribed` means text
-  was made for a command, even if its caller left. `kept` means the latest
-  attempt produced no new text. `failed` identifies a broken step.
-  Both can still carry text from a previous attempt. What a recording
-  is doing while the worker has it, `transcribing` or `cleaning`
-  (`Progress` in `worker.rs`), is said to the windows and never written. The tone a screen shows comes from the status and whether there
-  is a problem: failed is bad, kept or a problem is worth reading, and
-  text that went out with no problem is good. Refused: separate fields for
-  each thing that can go wrong, which allowed combinations no recording
-  has; and progress in the note, which a crash left saying a recording was
-  under way when nothing had it.
-- **A recording carries at most one problem, the first that happened.**
-  The microphone ending the recording comes first, then cleanup, then the
-  paste. So a recording the microphone ended says that, whatever came
-  after: one with no speech in it is `kept` with the microphone's problem
-  and not `NoSpeech`. `reason` has one meaning, the cause's own message,
-  and a problem with no message has no reason. Refused: a list of
-  problems, which every screen would have to rank again; and one
-  `MicrophoneEnded` problem with the recorder's code as its reason, which
-  gave `reason` a second meaning.
-- **Every status draws its problem from one list (`Problem` in
-  `recordings.rs`).** Which problems a status carries is what the worker
-  writes, and nothing checks it: a note written by hand as `pasted` with
-  `NotPasted` reads as that, and `showResult` has words for every pair, a
-  status's name and what its problem adds to it. Refused: a list per
-  status (`PastedProblem`, `CopiedProblem`, `KeptProblem`,
-  `FailedProblem`), which named the microphone's four endings three
-  times, converted them three times, and made the page key its words by
-  status and problem to follow them.
-- **Only what is written is in the format, and the views hold no
-  recording's state.** Text always goes out, even when its note cannot be
-  written: the words matter more than the note. The failed write is logged,
-  and the audio is moved into `recordings/` with whatever note it had, or
-  none. Refused: the
-  `TextNotSaved` and `CleanedNotSaved` results the page once held in memory
-  to say so, which no note could say and which needed a second copy of
-  every recording's result in the page.
-- **A note with no `status` reads as `copied`, and no note fails to read.**
-  A note written before there was a status always had its text on the
-  clipboard, and whether it was pasted is not known. Front matter that is
-  no `Recording` (an unknown status or problem, a field of the wrong type)
-  reads the same way: `copied`, with the length
-  and `original` it states, or a length of 0, which no screen shows. So
-  does a note an older Whispering left `transcribing` or `cleaning`, or
-  marked `kept` with `Interrupted`.
-  Nothing on disk is rewritten to bring it up to date. A file in
-  `recordings/` whose name is no recording's id is not listed.
-- **What a session that ended was recording is kept and listed at the
-  next launch. Work already handed over is finished and never
-  pasted.** Nothing can be recording at launch, so before the microphone
-  exists (`worker::start`, so a move never takes a recording under way)
-  every `working/<id>.recording.webm` moves to `recordings/<id>.webm`. It
-  may be a recording under way at a quit or a crash, which the recorder
-  finished or left whole to its last second, or one the person cancelled
-  whose delete failed, or a hand-over whose rename failed; nothing says
-  which, so none is sent anywhere unasked. It is listed as audio with no
-  note, and Transcribe or Delete settles it. Everything handed over
-  (`working/<id>.webm`) the worker then finishes with nothing riding: with
-  the settings read then. Recovery copies ordinary transcripts. A
-  `-cli` suffix on an ID marks a command recording so recovery keeps
-  the text in History without copying it. Refused: handing what was being recorded over
-  at launch, which transcribed and copied audio the person had cancelled;
-  and marking it `Interrupted`, which needed a note written at stop and a
-  pass over every note at launch.
-- **Transcribing a saved recording again is a first try that never
-  pastes.** Its audio moves back to `working/`, and it
-  takes its turn through the same steps as a new recording, with the
-  settings read when Transcribe was pressed riding with it
-  (`Worker::again`). Two things differ. The new text is copied and never pasted: the person may be in
-  another app by then. And the note has text already: a retry that cannot
-  transcribe keeps both the body and the original words, even when the
-  person cleared the body. A new transcript replaces both together, even
-  if the clipboard refuses the new text. Either way
-  the note's status becomes what the try came to, `failed` with its
-  `problem` and `reason` when a step failed, so the failure is on the
-  recording whether or not it is still the newest. While the worker has
-  it, the recording is listed as transcribing, and cannot be deleted. Quitting during a retry leaves the audio in `working/`, and the
-  next launch finishes it. A refused try (no audio) is the command's
-  error, which History toasts: a person clicked there. A second
-  press finds the audio in `working/` already, and changes nothing. Refused: a note that says `transcribing` meanwhile,
-  which a quit left behind; and keeping the old status when a try fails
-  and saying the failure on the pill alone, which said nothing at all once
-  a newer recording was the latest; and reading the settings when the
-  worker takes it, as for what a session left, which could send a retry
-  that waited its turn to a server chosen after the click.
+- **SQLite owns desktop transcripts and outcomes.** [`library.sql`](library.sql)
+  defines the `recordings` table and the `history` view. The desktop uses
+  `rusqlite`. The browser runs the same schema through Turso Wasm in its
+  own storage. Sharing the schema gives both libraries the same columns
+  without sharing any recordings.
+- **Save browser audio before inserting its row.** If the tab closes
+  between writes, `recordings.browser.ts` can pick up a nonempty WebM
+  on the next open. Deleting reverses the risk. Mark the row `deleting`
+  first so reopening finishes the deletion instead of recovering the file.
+  Audio still in memory before **Stop & save** has no file to recover.
+- **Import desktop Markdown once per database.** In `recordings.rs`, the
+  first import reads regular `recordings/<id>.md` files, skipping IDs
+  already in SQLite. IDs allow ASCII letters, digits, `-` and `_`.
+  Unrecognized front matter falls back to the legacy `copied` outcome,
+  preserving the body and any usable duration and original text.
+  Creating `imported_markdown` and saving the rows commit together.
+  A failed import can retry on the next open. Even an empty successful
+  import leaves the table in place so stale files cannot replace later
+  work. Its IDs identify which originals to remove on deletion.
+- **Keep desktop audio in place from the first write.** Rust reserves
+  the ID and creates `recordings/<id>.webm` exclusively. The timestamp
+  in the ID survives a crash before the first database write. History
+  combines rows and WebM files by ID so either can be found alone.
+  On startup Rust adds missing rows for audio without guessing a duration
+  or delivery outcome. Existing rows win.
+- **Recover files without replaying jobs.** At startup `worker.rs` tries
+  to hard-link older `working/<id>.recording.webm` and `working/<id>.webm`
+  files into `recordings/` before removing the old names. A collision or
+  failed link leaves the source in place and logs the issue. Only Stop
+  and Transcribe enqueue work. The queue dies with the process, so a
+  restart cannot resend old audio or paste words into a different app.
+- **Keep progress in memory.** Rust's `Recording` describes a completed
+  outcome. `recordings_list` returns `{ rows, unsaved, error }` together.
+  Each row's `note` is the saved outcome, the current processing step or
+  null. History hides captures until Stop. A queued or running retry can
+  show the previous text while playback, retry and deletion are disabled.
+  A listing error leaves unsaved results available separately.
+- **A recording has at most one reported problem.** `Problem` in
+  `recordings.rs` gives every outcome the same vocabulary. For delivered
+  text the worker gives a microphone interruption priority over cleanup,
+  then paste. A failed transcription or clipboard write reports that
+  failure. Keeping `reason` separate lets the UI show the server or
+  system message without searching it as part of the transcript.
+- **Delivery and saving can fail independently.** If SQLite cannot save
+  new text, Rust holds it in memory and hides the old row from History.
+  Retrying the save checks the existing row against every field read on
+  the first attempt. If the row changed, or Rust never managed to read
+  an existing row, the retry refuses to overwrite it. Discarding releases
+  the pending result without deleting the saved recording.
+- **Manual Transcribe uses the settings at the click.** It can copy the
+  result but never automatically pastes. A retry that produces no new
+  text updates the outcome while preserving both transcript columns.
 - **Settings that cannot be read transcribe nothing.** A recording started
   while `settings.json` is unreadable is still recorded, from the default
   microphone, and is marked `failed`, with the
@@ -706,8 +686,7 @@ another opportunity to release the wrong build.
 - **`settings.json` changes through `settings_update`, one Rust command
   that reads the file, merges the change, and writes; the last write
   wins.** The bytes go to a temporary file of the write's own, are
-  flushed to the disk, and are renamed over the old file, as a note's
-  are (`files::replace`), so the file is always one write whole. Nothing
+  flushed to disk and renamed over the old file (`files::replace`). Nothing
   makes updates take turns, in Rust or in the page: two in the same
   instant both read the file before either writes, and one change is
   lost. That setting flips back on screen, since every write reads the
@@ -723,7 +702,7 @@ another opportunity to release the wrong build.
   for every write, which two writes at once would both write into,
   renaming a mix of the two over the file.
 - **A write never drops what `settings.json` holds.** A key this version
-  does not know stays in the file, as a note keeps its extra lines. So
+  does not know stays in the file. So
   does a known key's value this version cannot hold, such as a provider a
   later version adds or `"30"` typed by hand: it reads as the default and
   is written back as it was. Only an update that changes that key replaces
@@ -744,23 +723,18 @@ another opportunity to release the wrong build.
   its group and "not set up" was a missing key; and a union in the file,
   which would forget the server's address on a switch to the on-device
   model, though cleanup still needs it.
-- **Recordings are kept forever unless a number of days is chosen, and
-  old ones are deleted at launch and when the number is chosen.**
-  `recordings.keepDays` is null or a count of days; an older recording is
-  deleted, note and audio, by the worker when the app opens, with the
-  settings read then (audio the last session was recording, moved into
-  `recordings/` just before, included), and by Storage when a number is chosen
-  (`recordings_delete_older`). Choosing fewer days asks first and says
-  how many recordings go: Rust counts them (`recordings_count_older`) by
-  the rule that deletes them, so what is old is decided in one place. A
-  recording that grows old while the app runs stays until the next
-  launch, which loses nothing. A recording whose audio is in `working/` is
-  passed over, so nothing the worker has is ever deleted. Only file names
-  are read. A recording's age
-  is read from its id. Refused: a sweep after each recording the worker
-  finishes, a second time to read the settings for a deletion nobody
-  waits for; and a limit by count ("the last 100") beside the limit by
-  days, a second mode for the same wish.
+- **Count and delete by the same desktop retention rule.** A null
+  `recordings.keepDays` disables automatic deletion. Otherwise Storage
+  counts candidates before applying a limit and the worker checks on
+  startup. Both use the union of database IDs and WebM filenames, without
+  loading transcripts. Only IDs with a timestamp strictly older than the
+  cutoff qualify. Rust skips active and unsaved IDs and checks again
+  before deletion because a retry can start after the count.
+- **Keep a failed deletion retryable.** Rust stages the SQL deletes,
+  removes any imported Markdown original and the audio, then commits.
+  A file error rolls back the SQL changes. A rollback cannot bring back
+  files already removed, so a missing file counts as already deleted.
+  A batch can stop after earlier deletions have succeeded.
 - **The desktop API key lives in the Keychain and only Rust reads it.** The
   page sends a request and never holds the key. Refused: `localStorage` on
   the desktop, which is a plain file on disk and puts the key in the page.
@@ -768,8 +742,9 @@ another opportunity to release the wrong build.
 ### Engine and desktop
 
 - **The root layout checks `isTauri` before mounting either window.**
-  The plugin calls that need channels live in `src/lib/recorder.ts` and
-  `src/lib/local.ts`.
+  Outside Tauri it loads `BrowserHistory.svelte`. Only the browser library
+  loads the Turso worker. The desktop plugin calls that need channels
+  live in `src/lib/recorder.ts` and `src/lib/local.ts`.
 - **The page calls Rust only through the generated commands.** `commands`
   in `bindings.gen.ts` is generated from the one list in
   `main.rs`, so a call's name, its arguments, its answer and its error are
@@ -801,7 +776,7 @@ another opportunity to release the wrong build.
   the GPU at launch. It adds a command and a trigger and spends CPU time
   compiling shaders for people who never transcribe on this computer.
 - **The CLI takes live speech only.** The worker reads each
-  recording from `working/<id>.webm`, including retries and crash recovery.
+  recording from `recordings/<id>.webm` after Stop or manual Transcribe.
   Accepting paths from other programs let long file jobs delay dictation
   and applied personal settings to unrelated audio. Programs with their
   own audio choose their own transcriber.
@@ -818,15 +793,14 @@ another opportunity to release the wrong build.
   access. The socket uses the same five verbs as the CLI and lists them
   when an action is unknown. Quitting turns the command off. A caller
   leaving lets an ordinary microphone press finish.
-  Copy stays in the palette because other callers can read the note.
+  Copy stays in the palette. Other callers can query the `history` view.
   Settings stay editable as a file.
 - **`dictate` can receive only a recording it started.** The microphone
   accepts the request only when idle. The reply travels with the job.
-  Reading the latest note could return another recording. A caller must
+  Reading the latest transcript could return another recording. A caller must
   keep both sides of the socket open. Disconnecting before stop cancels
-  that caller's microphone. A failed folder scan releases the waiting
-  caller with an error and leaves the audio recoverable. The caller
-  chooses what runs next. Whispering needs no command runner or executable settings.
+  that caller's microphone. The caller chooses what runs next. Whispering
+  needs no command runner or executable settings.
 - **Recording commands never start Whispering.** The CLI connects once
   and exits 2 if the socket is missing or refuses the connection. A hidden
   start from the terminal could make macOS attribute microphone and paste
@@ -871,7 +845,7 @@ another opportunity to release the wrong build.
 - **What the last press came to rides on the two events there already
   were, and Rust keeps nothing to say it with.** The pill shows, in this
   order: a recording under way; a press that left no recording handed over
-  (a microphone that would not open, a rename that failed), which is why
+  (a microphone that would not open, a queue that closed), which is why
   the microphone is idle; and the newest recording's last step. Each rule
   has one place:
   - *A press that left no recording handed over* rides on the microphone's return to idle
@@ -883,18 +857,10 @@ another opportunity to release the wrong build.
     and dismissing it is that window's own.
   - *A step of a recording or a retry* rides on `recordings-changed`: the
     event carries the recording's id and what it is doing (`transcribing`,
-    `cleaning`, never written) or how it ended, the note the worker files
-    (`note`); any other change sends the event with nothing (null).
-    `transcribing` is said at the hand-over, once the rename has
-    succeeded and before the worker is nudged, so it comes before the
-    microphone says idle and the pill goes from Saving to Transcribing
-    with nothing to wait for, and before anything the worker says of that
-    recording; a rename that fails says nothing is under way. A retry says
-    it once its audio has moved, so the list read then shows it
-    transcribing, and a recording a session left has it said as the worker
-    takes it. After that one worker task says each step, so they arrive in
-    order. Every other change (a delete, a sweep) is no step. The
-    pill reads no file and no list.
+    `cleaning`, never written) or how it ended (`note`). The `unsaved`
+    flag tells the window when a save failed. A general refresh sends null.
+    Rust emits `transcribing` before sending the job. A retry uses the
+    same path. Startup emits no progress for interrupted recordings.
   - *The pill's whole rule* (`watchPill` in `dictation.svelte.ts`): take a
     step when its recording is the one showing or a later one, since an id
     starts with its time. So an earlier recording that finishes later says
@@ -914,10 +880,10 @@ another opportunity to release the wrong build.
   needed the folder to hold the latest recording's id and what was last
   said of it under a second lock, a rule for which recording was the
   latest, and a null to clear it; the pill reading the list at each
-  change to find the newest note, which needed a baseline read, a queue
+  change to find the newest result, which needed a baseline read, a queue
   of reads and a count of them, and lost a recording whose first step was
   read by an earlier recording's event; a file or a third event for the
-  failure with no note; a `gone` flag on each change so the pill could
+  failure with no recording; a `gone` flag on each change so the pill could
   drop a deleted recording's result a few seconds early; the main window working out the newest from the
   list and sending it to the pill, which left the pill blank while that
   window reloaded; and a command that reads the last result, which would
@@ -974,71 +940,36 @@ another opportunity to release the wrong build.
   it.** That one reading chooses the microphone, whether media pauses and
   the sounds play, and everything the worker does with the recording
   after: the transcriber, cleanup and whether to paste. Changing a setting
-  while recording changes the next recording. They ride as the
-  recording's job, which the hand-over sends to the worker on its channel
-  before the rename, and which the worker keeps, by id, until it takes the
-  recording. Once the worker finds a file it reads its channel before it
-  looks up the job, so the job sent before the rename is there. Transcribe
-  sends one too, read at the click, with paste off. Only a recording a
-  session that ended left in `working/` has none, and it is read with the
-  settings then and copied, never pasted. Refused:
-  reading the settings when the worker takes a recording, which would
-  paste or clean up a recording made under other settings with no sign;
-  and the jobs in a map under a lock beside the folder, which the
-  worker's own task holds alone.
-- **A stopped recording is always handed over.** The microphone renames
-  it itself (`Worker::hand_over`) before the press answers; no note is
-  written then. A file the recorder could not finish is handed over all
-  the same, with a length of 0: the decoder reads the whole seconds that
-  reached the disk. Why the microphone ended the recording rides with it,
-  even when that landed while the microphone was closing: it is handed
-  over after the recorder has stopped. Only a rename that fails leaves the
-  press's failure, with that reason; the audio stays under its recording
-  name, and the next launch lists it, to transcribe. Cancel deletes the
-  audio and hands nothing over; a delete that fails is logged, and the
-  next launch lists the audio for Delete, never transcribing it.
-- **One worker finishes recordings one at a time, oldest first.** It lists
-  `working/` and takes the oldest `<id>.webm`, and an id starts with its
-  time, so a long sentence lands before the short one said after it with
-  no ordering code. A nudge carries nothing: the folder is the queue, and
-  the jobs on the channel only say how to finish what it holds. A
-  recording whose audio cannot be moved into `recordings/` is not taken
-  again that session (a set of ids the worker's task holds), so it is
-  never transcribed over and over; it is listed as transcribing until the
-  next launch finishes it, as it finishes anything a session left. A move
-  that fails every time fails again at each launch, in sight. A server
-  request gives up after two minutes, its own timeout
-  (`servers::TIMEOUT`), so a server that never answers holds the
-  recordings after it no longer than that. A model on this computer has no
-  timeout: it cannot be stopped part way, and must never run beside the
-  next recording. Refused: a channel of jobs as the queue, which held in
-  memory what the folder already says; transcribing side by side with a
-  thirty-second wait for the recording before, which needed turns, results
-  and promises in the page; and delivering each recording as its
-  transcript arrives, which left the clipboard holding whichever finished
-  last.
+  while recording changes the next recording. Each job carries the
+  captured settings through the queue.
+- **Stop keeps what reached disk.** Even a partial recording can be
+  transcribed when the device stops unexpectedly. Cancel removes the
+  audio without enqueuing work. If deletion fails, History shows the
+  remaining file for manual review.
+- **One worker handles one request at a time.** This preserves request
+  order, including a short recording that follows a long one. Server
+  requests have a timeout. Local inference runs to completion.
 - **One test follows a recording from the press to the paste through the
   real pieces.** In `outside.rs` it sends `toggle` twice over
   the socket, to the microphone (`Engine`), the worker (`worker::run`) and
-  the folder as the app runs them, and reads the note and when Escape is
+  the folder as the app runs them, and checks the saved result and when Escape is
   held. Only the two `Hands` are stood in for:
   the hardware and the clock, and the network, clipboard and keyboard. It
   runs again for settings that cannot be read, and for a recording made
   while the one before is still transcribed. Refused: testing the
   microphone only up to the queue and the worker only from a hand-made
   job, which both pass while the handover between them is wrong.
-- **The text always reaches the clipboard; paste at the cursor presses
-  the paste keys as well.** The clipboard is never put back as it was, so
-  a paste that cannot land costs one ⌘V. On a Mac the press needs the
-  Accessibility permission, and Whispering asks macOS before each paste
-  and says "Copied, not pasted" when the text is copied but the paste
-  fails. The recording's result gives the reason and says when cleanup
-  failed. Nothing is pasted while Whispering's own window is in front. The
-  first time, "Allow in System Settings" has macOS ask and list Whispering
-  under Accessibility, where it is otherwise not shown at all. Refused:
-  borrowing the clipboard and restoring it after the paste, which needs a
-  native copy of every clipboard format and a guess at when the other app
-  has read it.
+- **Automatic paste checks the destination twice.** On macOS, Whispering
+  remembers the foreground app instance when it accepts Stop. On Windows
+  it remembers the foreground window and its process. Only the recording
+  holds that information, in memory. If the destination is missing or
+  different at delivery, the text is copied for manual paste. If another
+  automatic dictation stopped or the clipboard changed during processing,
+  Whispering leaves it alone and keeps the words in History or recovery.
+  A tab, field or cursor can change within the same app. Focus or clipboard
+  contents can also change after the final check. “Paste sent” only means
+  the keyboard events were sent. Whispering never refocuses an app or retries
+  a paste. Other platforms keep the existing Whispering window focus check.
 - **Media pause lasts for the recording and resumes only when something
   was playing.** Whispering uses the system's media controls. On a Mac it
   cannot ask which app is playing, so it resumes the system's current
@@ -1069,10 +1000,9 @@ another opportunity to release the wrong build.
   then the window is shown. Elsewhere, closing the window quits.
   Refused: letting the window be destroyed, which left the app running on
   the pill's hidden window with no page to hear a shortcut.
-- **What Whispering can only log goes to stderr and to `whispering.log`
-  in the app's data directory.** A socket that would not bind, a
-  cancelled recording that could not be deleted, a note that could not be
-  written: `logs.rs` writes each as one line with its time, level and
+- **Rust logs failures to stderr and `whispering.log` in the app's data
+  directory.** These include socket errors, failed deletions and database
+  write failures. `logs.rs` writes each as one line with its time, level and
   module. Native `transcribe_cpp` messages can quote private dictionary
   terms, so the logger drops them before writing to either destination.
   The file is appended to, and a launch that finds it over a
@@ -1116,7 +1046,7 @@ another opportunity to release the wrong build.
   one settings row; a stored "set up" flag, which can disagree with the
   disk; asking for the microphone at launch to find out; and a need for
   a missing API key, since a server on this computer takes none, a
-  recording that lacks one fails with a note that says so, and reading the
+  server can report a missing key during transcription, and reading the
   Keychain each time the window comes to the front can make the system
   prompt.
 - **Whether Whispering opens at login is the system's to remember.** The
@@ -1167,7 +1097,7 @@ another opportunity to release the wrong build.
   anything. So a shortcut works with the main window closed, reloading,
   or never opened. A settings file that cannot be read at startup holds
   the default shortcut, as a recording then uses the default microphone:
-  the keys still record, and that recording's note says the settings
+  the keys still record, and that recording's result says the settings
   could not be read. What could not be held is in the list of what
   dictation needs (`needs_list`). Keys the system would not let go of are
   asked for again at every call until it does, so Escape is not left held
@@ -1205,8 +1135,8 @@ another opportunity to release the wrong build.
   Edits during inference take effect on the next transcription.
 - **Rust owns the recording from capture to delivery.** The worker sends
   bytes to the selected model or server, announces cleanup when needed,
-  delivers the result and writes the note. The page never has to read
-  audio or repeat the dictionary rules.
+  delivers the result and saves the outcome to SQLite. The desktop page
+  leaves transcription and dictionary replacements to Rust.
 
 - **Cleanup fixes the text and never reshapes it, unless the person's
   instruction says otherwise.** The built-in instruction only fixes. One
@@ -1254,13 +1184,11 @@ another opportunity to release the wrong build.
   its answer is empty, padded, chatty, or repeats a line the app added to its
   instructions. Refused: waiting on a slow model, which stands between the person
   and their clipboard.
-- **The note's body is the transcribed text; the status says whether and
-  how the person got it. `original` is the transcriber's own words.** Search
-  finds what was pasted; a new
-  transcript removes an `original` that no longer applies. The body is
-  empty when there is no text, holds text the clipboard refused (`failed`,
-  `NotCopied`), and never holds a reason or a status. Refused: a second file beside the
-  note.
+- **Keep the words separate from delivery status.** Search uses
+  `transcript`, even when a clipboard failure left the words in History.
+  When the worker produces replacement text, it also replaces or clears
+  `original_transcript` so an earlier attempt's original cannot appear
+  alongside a new transcript.
 - **The dictionary is `dictionary.txt`, one entry per line.** The extension
   says what the parser reads. As `.md`, a bullet or a heading would invite
   `- Epicenter` and `# Names`, which become hints spelled with the marker,
@@ -1274,17 +1202,13 @@ another opportunity to release the wrong build.
   fallback removes the local override. Both files are edited in Settings.
   The cleanup controls replace only the editor’s draft.
   Refused: a module and form per file.
-- **Only Rust reads and writes the app's folder, and the page has no file
-  system permission.** The page reads, saves and deletes the two text
-  files through `text_file_read`, `text_file_write` and
-  `text_file_delete`, which take one of the two names and no path. No
-  command takes a path in the folder, so there is none to check: the size
-  on the Storage page is `recordings_size`, which takes nothing.
-  `recording_reveal` takes an ID and whether the row has words. Rust
-  chooses the matching file in `recordings/`, falling back to the other
-  file if one has gone. The worker keeps `working/` private. A save
-  goes to a temporary file, is flushed to the disk and renamed over the
-  old one, as a note's and the settings' are (`files::replace`). The file
+- **Rust owns desktop library writes.** The desktop page reads, saves
+  and deletes the dictionary and prompt by name through `text_file_read`,
+  `text_file_write` and `text_file_delete`. Both use `files::replace`,
+  as settings do. `recordings_size` counts files directly in `recordings/`
+  plus the database and its journal, WAL and shared memory files.
+  `recording_reveal` rejects active and unsaved IDs. It selects the audio
+  first, then the shared database if a row exists. The file
   system plugin is not installed. Refused: the page writing files through
   that plugin beside Rust, a second writer of one folder, which needed
   five permissions, a scope set at startup, and a path check written once
@@ -1318,20 +1242,20 @@ another opportunity to release the wrong build.
   the native commands. The page now calls those commands directly.
 - **Results show with the recording, where they can be read again.**
   Home's Latest card and rows, and the rows with no text and the opened recording in History, show the result
-  from `recordings_list`. Every change to the folders emits
-  `recordings-changed`, and the screens fetch the list again; the step the
-  event may carry is the pill's alone. Refused: an id on every change,
-  which no window read. A row with
-  no text leads with the result's words and icon. Results survive a
-  restart in the note. Audio with no note says "No transcript". "Copy
-  original" is offered where cleanup changed the text. The pill shows the
-  newest recording's last step. A failure with no note shows on the pill
+  from `recordings_list`. The worker emits `recordings-changed`
+  so screens can fetch the list again. An unsaved
+  event immediately removes the old row for that ID while the new
+  snapshot loads. A row with
+  no text leads with the result's words and icon. Saved results survive a
+  restart in SQLite. Audio without an outcome says "No transcript".
+  "Copy original" is available when an original is stored. The pill shows the
+  newest recording's last step. A failure with no recording shows on the pill
   and in a banner until dismissed or the next press. That failure carries
   a name, the cause's message and any microphone ending. A press that
   found no microphone at all links to the microphone's settings. A clean
-  delivery leaves the pill in under a second, one that went out another
-  way than asked or a recording with nothing to transcribe in six seconds,
-  and a failed step stays until clicked or the next press. The pill is at
+  delivery leaves the pill in under a second. A deliberate fallback shows
+  a check and the next action for four seconds. Warnings last six seconds.
+  A failed step stays until clicked or the next press. The pill is at
   most 256 pixels wide. Whispering's own reasons fit there. A server's
   error can be cut. Clicking opens the recording or fix, where the full
   reason can be read. `showResult` in `result.ts` gives each result its
@@ -1350,9 +1274,8 @@ another opportunity to release the wrong build.
   recording has one problem and so one reason. When the microphone ended a
   recording and saving it then failed, the reason is the
   microphone's cause alone. "Audio kept" is true there too: the recorder never
-  deletes what reached the disk, so the recording stays as audio with no
-  note. Text Whispering does not word
-  (a server's or the system's error) can run longer: the banner cuts it
+  deletes what reached the disk, so audio can survive a failed save.
+  Server and system errors can run longer. The banner cuts the message
   to its one line, whole on hover, and Home's row and an opened recording
   in History wrap it.
   Refused: joining every reason into a paragraph, which made a three-line
@@ -1360,8 +1283,8 @@ another opportunity to release the wrong build.
 - **Whispering's words are the microphone, the press and the recording**
   (2026-12-07). The microphone is what is happening now: idle, opening,
   listening or closing. A press is what starts and stops it, and may come
-  to nothing. A recording is what a press makes and keeps, the audio and
-  its note, including one still under way. Refused: "take", a third word
+  to nothing. A recording includes the audio and any saved result, even
+  while processing is under way. Refused: "take", a third word
   that slid between the live microphone and the saved recording.
 - **Every state dictation can show is one development page, drawn from
   plain data.** `States.svelte` gives the real `Pill`, `ResultAlert` and
@@ -1477,19 +1400,26 @@ another opportunity to release the wrong build.
 - **Home says what is wrong once, in words.** A missing setup is one line
   under the recorder, and the sidebar only marks Settings. Refused: a card,
   a status count and a summary line saying the same thing three times.
-- **The first run is Home while the chosen model is not downloaded.** One
-  button downloads it, with its progress, and the recorder returns when
-  the file is there. A failed download offers a retry for that model.
-  Other setup issues stay visible during the download. A denied microphone
-  disables Start, an incomplete server still allows audio recording, and
-  denied paste access leaves clipboard copying available. Home reads this from what Rust says dictation needs,
-  worked out from the settings and the disk each time, so removing the
-  model brings the panel back. The default in Rust settings also marks
-  the recommended model in the picker. In Settings, only Use changes
-  the selection. Switching on download completion could override a newer
-  choice and show live text unexpectedly. Refused: a
-  wizard of steps, and a "set up" flag in `settings.json`, which can
-  disagree with what is on disk.
+- **Practice is optional.** When local transcription is selected and no
+  saved words, unsaved words or interrupted audio exist, the main window offers the introduction
+  at launch. Skip goes to Home, where the introduction can be replayed.
+  A person who deleted their recordings can skip too. There is no completion
+  flag. Get started downloads the chosen model after showing its size.
+  While it downloads, the microphone page explains the prompt. Continue
+  asks for access without recording. On return from System Settings,
+  Whispering checks permissions again. Start recording begins
+  a real dictation with a private reply like `whispering dictate`. Practice
+  can show partial words for review, while a script still receives an error.
+  Only Copy puts the edited words on the clipboard. The original recording
+  follows normal History and recovery rules. Automatic paste is optional
+  for future dictations. Only Use in Settings changes the chosen model.
+- **Shortcut practice uses the registered global shortcut.** While its page
+  is visible and in front, the next shortcut that starts a recording gets
+  a private reply. A fresh token connects only this attempt to its words.
+  The result proves transcription. It does not test insertion in another
+  app. Leaving the page clears the request. While another app has focus,
+  the shortcut starts normal dictation. A press during recording still
+  goes to the recorder, so the shortcut can always stop a take.
 - **Every window can call every app command, and one list names them.**
   `commands()` in `main.rs` is the one list: it is what the app registers
   and what the page's bindings (`bindings.gen.ts`) are generated
@@ -1528,7 +1458,7 @@ another opportunity to release the wrong build.
 
 ### Cache
 
-- **`queries.ts` is the only cache, and every write refreshes every query.**
+- **`queries.ts` is the desktop query cache, and every write refreshes every query.**
   Only screens that use the recording list subscribe to it. That keeps
   dictionary edits from rereading History while Storage is off screen.
   Refused: a list of queries to refresh on each mutation, which goes stale as

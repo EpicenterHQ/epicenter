@@ -5,20 +5,30 @@
 	import { toast } from 'svelte-sonner';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
-	import type { PrefKey } from '#lib/bindings.gen.ts';
+	import type { HomeSnapshot, PrefKey } from '#lib/bindings.gen.ts';
 	import { toastOnError } from '#lib/feedback.ts';
+	import { afterSave, parseDraft } from '#lib/home-draft.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
 	import SettingsSection from './SettingsSection.svelte';
 
-	let { accountId }: { accountId: string } = $props();
+	let {
+		accountId,
+		personal,
+	}:
+		| { accountId: string; personal?: never }
+		| { personal: HomeSnapshot; accountId?: never } = $props();
+	const source = $derived(personal ? 'Your Epicenter' : 'Epicenter Cloud');
 
-	const snapshot = createQuery(() => query(app.cloudPrefs.snapshot));
+	const snapshot = createQuery(() => ({
+		...query(app.cloudPrefs.snapshot),
+		enabled: !personal,
+	}));
 	let pending = $state<PrefKey | 'refresh' | null>(null);
 
 	// Never show a cached snapshot belonging to a different account.
 	const confirmed = $derived(
-		snapshot.data?.accountId === accountId ? snapshot.data : null,
+		personal ?? (snapshot.data?.accountId === accountId ? snapshot.data : null),
 	);
 
 	type FieldSpec = {
@@ -28,7 +38,6 @@
 		saveLabel: string;
 		clearLabel: string;
 		clearedNotice: string;
-		deleteWhenBlank: boolean;
 	};
 
 	const FIELDS: readonly FieldSpec[] = [
@@ -39,7 +48,6 @@
 			saveLabel: 'Save dictionary',
 			clearLabel: 'Clear shared dictionary',
 			clearedNotice: 'Cleared on another device.',
-			deleteWhenBlank: false,
 		},
 		{
 			key: 'cleanupPrompt',
@@ -49,7 +57,6 @@
 			saveLabel: 'Save prompt',
 			clearLabel: 'Use built-in default',
 			clearedNotice: 'Cleared (using built-in default) on another device.',
-			deleteWhenBlank: true,
 		},
 	];
 
@@ -67,6 +74,10 @@
 	let mounted = false;
 
 	function storageKey(key: PrefKey) {
+		if (personal)
+			return key === 'dictionary'
+				? 'dictionary-draft:' + personal.home
+				: 'prompt-draft:' + personal.home;
 		return `whispering:preferences:${accountId}:${key}`;
 	}
 
@@ -76,13 +87,7 @@
 			try {
 				const raw = localStorage.getItem(storageKey(key));
 				if (raw === null) continue;
-				const draft = JSON.parse(raw);
-				if (
-					!(draft?.text === null || typeof draft?.text === 'string') ||
-					!(draft.base === null || typeof draft.base === 'string')
-				)
-					throw new Error('Invalid draft');
-				drafts[key] = draft;
+				drafts[key] = parseDraft(raw, personal?.home);
 			} catch {
 				warnings[key] =
 					'Could not read the local draft. Editing replaces the stored copy.';
@@ -115,21 +120,32 @@
 		if (pending) return;
 		pending = 'refresh';
 		try {
-			const { data: fresh, error } = await runMutation(
-				queryClient,
-				mutation(app.cloudPrefs.refresh),
-				undefined,
-			);
+			const { data: fresh, error } = personal
+				? await runMutation(queryClient, mutation(app.homePreferences.update), {
+						address: personal.home,
+						save: null,
+					})
+				: await runMutation(
+						queryClient,
+						mutation(app.cloudPrefs.refresh),
+						undefined,
+					);
 			if (!mounted) return;
 			if (error !== null)
 				return toastOnError(error, 'Could not refresh shared preferences');
-			if (fresh.accountId !== accountId) return;
+			if (
+				!fresh ||
+				('home' in fresh
+					? fresh.home !== personal?.home
+					: fresh.accountId !== accountId)
+			)
+				return;
 			for (const { key } of FIELDS) {
 				// Recover a lost save reply only on an exact match. An empty
 				// dictionary and a deleted dictionary are different records.
 				if (drafts[key]?.text === fresh[key]) keep(key);
 			}
-			toast.success('Updated from Epicenter Cloud');
+			toast.success('Updated from ' + source);
 		} finally {
 			pending = null;
 		}
@@ -137,45 +153,52 @@
 
 	async function save(
 		field: FieldSpec,
-		text: string | null,
+		next: string | null,
 		base: string | null,
 	) {
 		const { key } = field;
 		if (pending || !confirmed) return;
 		pending = key;
-		const next = field.deleteWhenBlank && !text?.trim() ? null : text;
 		// A pending deletion must survive conflicts and lost replies too.
 		if (next === null) keep(key, { base, text: null });
 		try {
-			const { data, error } = await runMutation(
-				queryClient,
-				mutation(app.cloudPrefs.save),
-				{
-					expectedAccountId: accountId,
-					key,
-					base,
-					next,
-				},
-			);
-			if (!mounted) return;
-			if (error !== null)
-				return toastOnError(error, 'Could not save to Epicenter Cloud');
-			if (data.prefs.accountId !== accountId) return;
-			if (data.outcome === 'conflict') {
+			let conflict: boolean;
+			if (personal) {
+				const { data, error } = await runMutation(
+					queryClient,
+					mutation(app.homePreferences.update),
+					{
+						address: personal.home,
+						save: { key, base, next },
+					},
+				);
+				if (!mounted) return;
+				if (error) return toastOnError(error, 'Could not save to ' + source);
+				if (!data || data.home !== personal.home) return;
+				conflict = data[key] !== next;
+			} else {
+				if (!accountId) return;
+				const { data, error } = await runMutation(
+					queryClient,
+					mutation(app.cloudPrefs.save),
+					{
+						expectedAccountId: accountId,
+						key,
+						base,
+						next,
+					},
+				);
+				if (!mounted) return;
+				if (error) return toastOnError(error, 'Could not save to ' + source);
+				if (data.prefs.accountId !== accountId) return;
+				conflict = data.outcome === 'conflict';
+			}
+			if (conflict) {
 				toast.warning('Changed on another device. Review before replacing.');
 				return;
 			}
-			const latest = drafts[key];
-			if (latest)
-				keep(
-					key,
-					latest.text === next ? undefined : { base: next, text: latest.text },
-				);
-			toast.success(
-				next === null
-					? 'Cleared in Epicenter Cloud'
-					: 'Saved to Epicenter Cloud',
-			);
+			keep(key, afterSave(drafts[key], next));
+			toast.success((next === null ? 'Cleared in ' : 'Saved to ') + source);
 		} finally {
 			pending = null;
 		}
@@ -183,13 +206,13 @@
 </script>
 
 <SettingsSection
-	title="Epicenter Cloud preferences"
+	title={source + ' preferences'}
 	description="Save to share edits. Refresh to get changes from other devices. Local dictionary rules and cleanup.md take priority."
 >
 	<div class="flex flex-col gap-5 px-4 py-3.5">
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<div class="text-muted-foreground text-sm">
-				{#if snapshot.error}
+				{#if !personal && snapshot.error}
 					<span class="text-destructive">{snapshot.error.message}</span>
 				{:else if !confirmed}
 					Refresh to load your shared preferences before saving.
@@ -244,7 +267,7 @@
 						{#if serverVal !== null}
 							<label class="flex flex-col gap-1">
 								<span class="text-muted-foreground text-xs"
-									>Latest version in Epicenter Cloud</span
+									>Latest version in {source}</span
 								>
 								<Textarea readonly rows={4} value={serverVal} />
 							</label>

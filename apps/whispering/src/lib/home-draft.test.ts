@@ -1,23 +1,16 @@
 import { expect, test } from 'bun:test';
+import { afterSave, parseDraft } from './home-draft.ts';
 
-import { afterConfirmation } from './home-draft.ts';
-
-const original = { home: 'https://home.example', revision: '1', text: 'A' };
-const draft = { original, text: 'B' };
-const current = { ...original, revision: '2', text: 'B' };
-
-test('refresh after a lost reply clears only matching text from the same home', () => {
-	expect(afterConfirmation(draft, current)).toBeUndefined();
-	expect(
-		afterConfirmation(draft, { ...current, home: 'https://other.example' }),
-	).toBe(draft);
-	expect(afterConfirmation(draft, { ...current, text: 'C' })).toBe(draft);
+test('pre-Records personal drafts retain their original text only for the right host', () => {
+	const home = 'https://home.example';
+	const raw = JSON.stringify({ original: { home, revision: '1', text: 'A' }, text: 'B' });
+	expect(parseDraft(raw, home)).toEqual({ base: 'A', text: 'B' });
+	expect(() => parseDraft(raw, 'https://other.example')).toThrow();
+	expect(() => parseDraft(raw)).toThrow();
 });
 
-test('later edits inherit a confirmed revision only for the submitted draft', () => {
-	const later = { original, text: 'C' };
-	expect(afterConfirmation(later, current)).toBe(later);
-	expect(afterConfirmation(later, current, { ...original, text: 'B' })).toEqual(
-		{ original: current, text: 'C' },
-	);
+test('a confirmed save preserves later edits, including empty and deleted values', () => {
+	expect(afterSave({ base: 'A', text: 'B' }, 'B')).toBeUndefined();
+	expect(afterSave({ base: 'A', text: 'C' }, 'B')).toEqual({ base: 'B', text: 'C' });
+	expect(afterSave(parseDraft('{"base":"A","text":null}'), '')).toEqual({ base: '', text: null });
 });

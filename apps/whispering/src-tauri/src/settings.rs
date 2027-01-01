@@ -87,7 +87,7 @@ pub struct Settings {
     /// The chat model that cleans up transcripts.
     #[serde(rename = "cleanup.model")]
     pub cleanup_model: String,
-    /// Where shared dictionary and cleanup prompt come from: off, Epicenter Cloud, or Personal Home.
+    /// Where shared dictionary and cleanup prompt come from: None, Epicenter Cloud, or Your Epicenter.
     #[serde(rename = "preferences.source")]
     pub preferences_source: PreferencesSource,
 }
@@ -124,7 +124,7 @@ pub enum PreferencesSource {
     Off,
     /// Epicenter Cloud shared preferences (`cloud-prefs.json` + local overrides).
     Epicenter,
-    /// Personal Home dictionary (`home-dictionary.json` + local overrides).
+    /// Dictionary from your Epicenter (`home-dictionary.json` + local overrides).
     Home,
 }
 

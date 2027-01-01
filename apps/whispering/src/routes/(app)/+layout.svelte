@@ -9,7 +9,7 @@
 	clicked here; what became of a recording is never a toast.
 -->
 <script lang="ts">
-	import { goto, onNavigate } from '$app/navigation';
+	import { beforeNavigate, goto, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ConfirmDialog, Sidebar, Toaster } from '@epicenter/ui';
 	import { createQuery, QueryClientProvider } from '@tanstack/svelte-query';
@@ -20,6 +20,7 @@
 	import {
 		CLOUD_PREFS_CHANGED,
 		EPICENTER_AUTH_CHANGED,
+		type History_Serialize,
 		MAIN_NAVIGATE,
 		type RecordingChanged,
 		RECORDINGS_CHANGED,
@@ -28,11 +29,13 @@
 	import { dictation } from '#lib/dictation.svelte.ts';
 	import { toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
-	import { showFailure } from '#lib/result.ts';
+	import { hasTranscript, showFailure } from '#lib/result.ts';
 	import { isMac, shortcutKeys, shortcutLabel } from '#lib/shortcut.ts';
 
 	import AppSidebar from './AppSidebar.svelte';
+	import Introduction from './Introduction.svelte';
 	import RecordingBar from './RecordingBar.svelte';
+	import Recovery from './Recovery.svelte';
 	import ResultAlert from './ResultAlert.svelte';
 
 	let { children } = $props();
@@ -48,9 +51,32 @@
 	 * read leaves nothing set, and says so. Rust deletes the recordings older
 	 * than they keep at launch, and Storage when fewer days are chosen.
 	 */
+	// Decide once on launch. Deleting a recording or revisiting Home must
+	// never interrupt this session. A returning user can always skip.
+	let automatic = $state(page.url.pathname === '/' && !page.url.search);
+	beforeNavigate(() => {
+		automatic = false;
+	});
 	const settingsRead = runQuery(queryClient, query(app.settings.read)).then(
-		({ error: readError }) =>
-			toastOnError(readError, 'Could not read your settings'),
+		async ({ data, error }) => {
+			toastOnError(error, 'Could not read your settings');
+			if (!automatic || data?.['transcription.provider'] !== 'local')
+				return false;
+			const { data: history } = await runQuery(
+				queryClient,
+				query(app.recordings.list),
+			);
+			return (
+				!!history &&
+				!history.error &&
+				!history.unsaved.length &&
+				// Interrupted first dictation belongs on Home, ready for manual recovery.
+				!history.rows.some(
+					(row) => hasTranscript(row) || (row.audio && !row.note),
+				) &&
+				dictation.microphone().kind === 'idle'
+			);
+		},
 	);
 
 	// Rust says every change to the folders; the list and the folder's size
@@ -61,7 +87,20 @@
 			queryClient.invalidateQueries({ queryKey: ['recordings'] });
 		const listening = listen<RecordingChanged | null>(
 			RECORDINGS_CHANGED,
-			reread,
+			({ payload }) => {
+				// Retire the superseded row before waiting for disk I/O.
+				if (payload?.unsaved) {
+					queryClient.setQueriesData<History_Serialize>(
+						{ queryKey: app.recordings.list.key },
+						(old) =>
+							old && {
+								...old,
+								rows: old.rows.filter((row) => row.id !== payload.id),
+							},
+					);
+				}
+				void reread();
+			},
 		);
 		void listening.then(reread);
 		return () => void listening.then((stop) => stop());
@@ -167,17 +206,17 @@
 </script>
 
 <QueryClientProvider client={queryClient}>
-	{#await settingsRead then}
+	{#await settingsRead then offerPractice}
 		<!--
 			The frame is pinned to the window's edges, so it is exactly the
 			window whatever a viewport unit says, and the document under it
 			has nothing to scroll. Each page scrolls inside the window's one `<main>`.
 		-->
+		{@const introducing =
+			page.url.pathname === '/' &&
+			(page.url.searchParams.has('intro') || (automatic && offerPractice))}
 		<div class="fixed inset-0 min-h-0">
-			<Sidebar label="Whispering" columnFrom={48}>
-				{#snippet nav(close)}
-					<AppSidebar {close} />
-				{/snippet}
+			{#snippet content()}
 				<main
 					class="bg-background flex min-h-0 flex-1 flex-col overflow-hidden"
 				>
@@ -192,13 +231,32 @@
 							banner
 						/>
 					{/if}
-					{#if loadStates && page.url.searchParams.has('states')}
+					<Recovery />
+					{#if introducing}
+						<Introduction
+							onfinish={() => {
+								automatic = false;
+								if (page.url.searchParams.has('intro'))
+									void goto('/', { replace: true });
+							}}
+						/>
+					{:else if loadStates && page.url.searchParams.has('states')}
 						{#await loadStates() then states}<states.default />{/await}
 					{:else}
 						{@render children()}
 					{/if}
 				</main>
-			</Sidebar>
+			{/snippet}
+			{#if introducing}
+				<div class="flex h-full">{@render content()}</div>
+			{:else}
+				<Sidebar label="Whispering" columnFrom={48}>
+					{#snippet nav(close)}
+						<AppSidebar {close} />
+					{/snippet}
+					{@render content()}
+				</Sidebar>
+			{/if}
 		</div>
 	{/await}
 </QueryClientProvider>

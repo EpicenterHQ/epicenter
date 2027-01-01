@@ -23,13 +23,12 @@ import { Ok, type Result } from 'wellcrafted/result';
 import {
 	type Capability,
 	commands,
-	type HomeSnapshot,
+	type HomeEdit,
 	type PrefKey,
 	type Settings,
 	type TextFile,
 } from './bindings.gen.ts';
 import { local } from './local.ts';
-import type { Listed } from './result.ts';
 
 const CommandError = defineErrors({
 	/** Rust refused, or failed; the message is its own sentence. */
@@ -64,14 +63,23 @@ export const queryClient = new QueryClient({
 });
 
 export const app = {
+	files: keyed(['files'], {
+		legacy: () => said(commands.filesLegacy()),
+	}),
+
 	recordings: keyed(['recordings'], {
+		unsaved: () => said(commands.unsavedList()),
+		resolve: ({ id, discard }: { id: string; discard: boolean }) =>
+			said(commands.unsavedResolve(id, discard)),
 		/** Every recording, oldest first (ids sort by time). One call reads every note. */
-		list: () => said<Listed[]>(commands.recordingsList()),
+		list: () => said(commands.recordingsList()),
 		/** How many bytes the recordings hold, notes and audio together. */
 		size: () => said(commands.recordingsSize()),
 		/** Transcribe a saved recording again; its note says what the try comes to. Refused for one with no audio. */
 		transcribe: ({ id }: { id: string }) =>
 			said(commands.recordingTranscribe(id)),
+		correct: ({ id, base, text }: { id: string; base: string; text: string }) =>
+			said(commands.recordingCorrect(id, base, text)),
 		/** Delete the recording's note and audio. Refused while it is being transcribed. */
 		delete: ({ id }: { id: string }) => said(commands.recordingDelete(id)),
 		/** Delete every recording older than `keepDays` days, but one being transcribed. Answers how many went. */
@@ -138,19 +146,21 @@ export const app = {
 
 	/** The microphones connected now. Asked again each time a screen opens it, and when the window comes to the front. */
 	microphones: keyed(['microphones'], {
+		pending: async () => Ok(await commands.microphonePending()),
+		request: () => said(commands.microphoneRequest()),
 		list: () => recorder.inputs(),
 	}),
 
 	// Query the local snapshot only. Automatic invalidation after unrelated writes
-	// must never contact the home or send an unfinished draft.
-	homeDictionary: keyed(['homeDictionary'], {
+	// must never contact your Epicenter or send an unfinished draft.
+	homePreferences: keyed(['homePreferences'], {
 		snapshot: () => said(commands.homeSnapshot()),
 		update: ({
 			address,
 			save,
 		}: {
 			address: string | null;
-			save: HomeSnapshot | null;
+			save: HomeEdit | null;
 		}) => said(commands.homeUpdate(address, save)),
 	}),
 
@@ -185,7 +195,7 @@ export const app = {
 
 queryClient.setQueryDefaults(app.autostart.enabled.key, { staleTime: 0 });
 queryClient.setQueryDefaults(app.needs.list.key, { staleTime: 0 });
-queryClient.setQueryDefaults(app.microphones.list.key, { staleTime: 0 });
+queryClient.setQueryDefaults(['microphones'], { staleTime: 0 });
 queryClient.setQueryDefaults(['epicenter'], { staleTime: 0 });
 queryClient.setQueryDefaults(['cloudPrefs'], { staleTime: 0 });
 
@@ -197,6 +207,7 @@ queryClient.setQueryDefaults(['cloudPrefs'], { staleTime: 0 });
 if (typeof window !== 'undefined') {
 	window.addEventListener('focus', () => {
 		void queryClient.refetchQueries({ type: 'active', stale: true });
+		void queryClient.refetchQueries({ type: 'active', queryKey: app.recordings.list.key });
 	});
 }
 
@@ -204,6 +215,9 @@ if (typeof window !== 'undefined') {
 // recording, when a screen opens and when the window comes back, so an edit
 // needs no restart.
 queryClient.setQueryDefaults(['settings'], { staleTime: 0 });
+
+// A hidden window may have missed the worker's notification.
+queryClient.setQueryDefaults(app.recordings.unsaved.key, { staleTime: 0 });
 
 queryClient.setMutationDefaults(['recordings'], {
 	scope: { id: 'recordings' },

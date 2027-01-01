@@ -40,7 +40,8 @@
 	const PANEL_FROM = 768;
 
 	const list = createQuery(() => query(app.recordings.list));
-	const recordings = $derived(list.data ?? []);
+	const historyError = $derived(list.error?.message ?? list.data?.error);
+	const recordings = $derived(historyError ? [] : (list.data?.rows ?? []));
 	const newestFirst = $derived(recordings.slice().reverse());
 	let search = $state('');
 	const searching = $derived(!!search.trim());
@@ -54,6 +55,14 @@
 	let limit = $state(STEP);
 	let width = $state(0);
 	let scroller = $state<HTMLElement>();
+	let historyPane = $state<HTMLDivElement>();
+	let activeElement = $state<Element | null>();
+	// Other panes own their keys. WebKit can leave focus on the body after a click.
+	const inHistory = $derived(
+		!activeElement ||
+			activeElement === document.body ||
+			historyPane?.contains(activeElement),
+	);
 
 	const found = $derived(
 		searching
@@ -103,7 +112,8 @@
 		openId === undefined ? undefined : recordings.find((r) => r.id === openId),
 	);
 	const focused = $derived(found.find((r) => r.id === focus.current));
-	const target = $derived(opened ?? focused);
+	// A disappearing reader must never retarget Copy to the next row.
+	const target = $derived(openId === undefined ? focused : opened);
 	const copy = $derived(selecting ? batch.copy : target && copies.text(target));
 	let reader = $state<HistoryDetail>();
 	// Palette search takes focus. Keep the selected words with their source.
@@ -204,7 +214,7 @@
 	// `?id=` from the pill or Home opens that recording once the list is here, then leaves the address.
 	$effect(() => {
 		const id = page.url.searchParams.get('id');
-		if (!id || !list.data) return;
+		if (!id || !list.data || historyError || list.isFetching) return;
 		untrack(() => reveal(id));
 		void goto('/recordings', { replace: true, reset: false });
 	});
@@ -364,6 +374,7 @@
 	});
 	const shortcuts = $derived.by(() => {
 		const keys: Command[] = [];
+		if (!inHistory) return keys;
 		if (opened)
 			keys.push({ label: 'Close recording', shortcut: 'Esc', run: close });
 		else if (selecting) keys.push(done);
@@ -398,6 +409,7 @@
 	// A global mod+c binding would swallow native Copy in editors and selections.
 	function copyShortcut(event: KeyboardEvent) {
 		if (
+			!inHistory ||
 			event.defaultPrevented ||
 			event.isComposing ||
 			event.repeat ||
@@ -418,13 +430,14 @@
 	}
 
 	async function openFolder() {
-		const { error } = await commands.filesReveal();
+		const { error } = await commands.filesReveal('current');
 		if (error !== null)
 			toast.error('Could not open the folder', { description: error });
 	}
 </script>
 
 <svelte:head><title>History · Whispering</title></svelte:head>
+<svelte:document bind:activeElement />
 <svelte:window onkeydown={copyShortcut} />
 <CommandPalette
 	{local}
@@ -437,6 +450,7 @@
 <!-- The page's width places an opened recording: beside the list, or over the whole page. -->
 <div
 	class="@container/page relative flex min-h-0 flex-1 flex-col"
+	bind:this={historyPane}
 	bind:clientWidth={width}
 >
 	<div class="border-b px-6 pt-8 pb-5" inert={covered}>
@@ -446,10 +460,19 @@
 		/>
 	</div>
 
-	{#if list.isError}
-		<p class="text-destructive px-6 pt-3 text-sm">{list.error.message}</p>
-	{/if}
-	{#if list.isPending}
+	{#if historyError}
+		<div class="px-6 py-3 text-sm" role="alert">
+			{historyError}
+			<Button
+				variant="link"
+				command={{
+					label: 'Try again',
+					pending: list.isFetching,
+					run: () => list.refetch(),
+				}}
+			/>
+		</div>
+	{:else if list.isPending}
 		<div class="flex flex-1 items-center justify-center"><Spinner /></div>
 	{:else}
 		<!-- While selecting, what to do with the ticked rows; otherwise search. -->
@@ -570,14 +593,14 @@
 				{#if found.length > limit}
 					{#key limit}<div class="h-px" {@attach more}></div>{/key}
 				{/if}
-				{#if !searching && !recordings.length && !selecting && !list.isError}
+				{#if !searching && !recordings.length && !selecting}
 					<State kind="empty" pane title="No recordings yet">
 						Record from <a
 							class="hover:text-foreground underline underline-offset-4"
 							href="/">Home</a
 						>, or press ⌘⇧; in any app.
 					</State>
-				{:else if searching && !found.length && !list.isError}
+				{:else if searching && !found.length}
 					<p class="text-muted-foreground py-8 text-center text-sm">
 						No matching recordings.
 					</p>

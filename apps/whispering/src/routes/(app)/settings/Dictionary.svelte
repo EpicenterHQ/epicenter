@@ -5,8 +5,8 @@
 	import { app } from '#lib/queries.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
 
-	import CloudPreferences from './CloudPreferences.svelte';
-	import HomeDictionary from './HomeDictionary.svelte';
+	import HomePreferences from './HomePreferences.svelte';
+	import SharedPreferences from './SharedPreferences.svelte';
 	import TextFileEditor from './TextFileEditor.svelte';
 
 	const settings = createQuery(() => query(app.settings.read));
@@ -28,12 +28,12 @@
 
 {#if preferencesSource === 'epicenter' && dataGrant?.state === 'active' && metadata}
 	{#key JSON.stringify([metadata.accountId, dataGrant?.grantId])}
-		<CloudPreferences accountId={metadata.accountId} />
+		<SharedPreferences accountId={metadata.accountId} />
 	{/key}
 {:else if preferencesSource === 'epicenter'}
 	<a class="text-sm underline" href={sectionHref('account')}
 		>Connect shared preferences in Epicenter account</a
 	>
 {:else if preferencesSource === 'home'}
-	<HomeDictionary />
+	<HomePreferences />
 {/if}

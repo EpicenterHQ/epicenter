@@ -33,6 +33,17 @@ test('the tone comes from the status and whether there is a problem', () => {
 		expect(showResult(recording).tone).toBe(tone);
 });
 
+test('switching apps explains how to paste the copied transcript', () => {
+	const result = showResult({
+		status: 'copied',
+		durationMs: 1,
+		problem: 'NotPasted',
+		reason: 'You switched apps. Press ⌘V to paste.',
+	});
+	expect(result.label).toBe('Copied to clipboard');
+	expect(result.detail).toBe('You switched apps. Press ⌘V to paste.');
+});
+
 test("a recording's reason is its own as a sentence, else ours for its problem, with a fix where Settings can repair it", () => {
 	const rows: [Recording, Pick<Shown, 'detail' | 'fix'>][] = [
 		[
@@ -129,7 +140,7 @@ test("a problem's own name replaces or extends its status's, and a pair the work
 	const rows: [Recording, string][] = [
 		[
 			{ status: 'copied', durationMs: 1, problem: 'NotPasted' },
-			'Copied, not pasted',
+			'Copied to clipboard',
 		],
 		[
 			{ status: 'copied', durationMs: 1, problem: 'NotCleaned' },
@@ -178,4 +189,16 @@ test('a recording with no text says what its note says, else that there is no tr
 		tone: 'bad',
 		label: 'No transcript and no audio',
 	});
+});
+
+test('deliberate fallback tells you where the words are without a warning', () => {
+	for (const [status, label] of [
+		['copied', 'Copied to clipboard'],
+		['transcribed', 'Saved to History'],
+	] as const) {
+		const reason = 'Next action.';
+		expect(showResult({ status, durationMs: 1, reason })).toEqual({
+			tone: 'good', label, detail: reason,
+		});
+	}
 });
