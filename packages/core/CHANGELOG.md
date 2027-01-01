@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0 (2027-01-01)
+
+Breaking: import `query` and `mutation` from `wellcrafted/query`, not `@epicenter/core/browser`. `connect` still returns keyed actions. Core no longer requires TanStack Query as a peer.
+
+Use the same argument for observing and preloading: `query(tasks.list)` and `query(tasks.list, {})` now have distinct keys. Keep `{}` for existing persisted keys. Send uploads through a mutation or a direct call; JSON cache keys cannot distinguish different files.
+
 ## 0.18.0 (2027-01-01)
 
 Breaking: register plain action namespaces with `actions: { notes }`. Remove the namespace's `{ description, actions }` wrapper and each action's `readOnly` hint. Use `home.actions.notes.list` and `listing.actions.notes.list` instead of `home.registrations` and `listing.apps`. Upgrade the CLI and discovery consumers together. Action URLs and UI mounts are unchanged.
