@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { SimpleSelect } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { mutation, query, runMutation } from 'wellcrafted/query';
+	import { query } from 'wellcrafted/query';
 
-	import type { Settings } from '#lib/bindings.gen.ts';
-	import { toastOnError } from '#lib/feedback.ts';
-	import { app, queryClient } from '#lib/queries.ts';
+	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
+	import { saveSettings } from '#lib/feedback.ts';
+	import { app } from '#lib/queries.ts';
 
 	import CleanupPrompt from './CleanupPrompt.svelte';
 	import CleanupServer from './CleanupServer.svelte';
@@ -17,10 +17,16 @@
 	const settings = createQuery(() => query(app.settings.read));
 	const status = createQuery(() => query(app.epicenter.status));
 	const transcription = $derived(
-		settings.data?.['transcription.provider'] ?? 'local',
+		settings.data?.['transcription.provider'] ??
+			DEFAULT_SETTINGS['transcription.provider'],
 	);
-	const cleanup = $derived(settings.data?.['cleanup.provider'] ?? 'off');
-	const source = $derived(settings.data?.['preferences.source'] ?? 'off');
+	const cleanup = $derived(
+		settings.data?.['cleanup.provider'] ?? DEFAULT_SETTINGS['cleanup.provider'],
+	);
+	const source = $derived(
+		settings.data?.['preferences.source'] ??
+			DEFAULT_SETTINGS['preferences.source'],
+	);
 	const intelligence = $derived(
 		status.data?.metadata?.intelligence?.state === 'active',
 	);
@@ -28,15 +34,6 @@
 
 	const needsCleanup = $derived(cleanup === 'epicenter' && !intelligence);
 	const needsSync = $derived(source === 'epicenter' && !data);
-
-	async function choose(change: Partial<Settings>) {
-		const { error } = await runMutation(
-			queryClient,
-			mutation(app.settings.update),
-			change,
-		);
-		toastOnError(error, 'Could not save the setting');
-	}
 </script>
 
 <SettingsSection>
@@ -59,7 +56,7 @@
 				() => transcription,
 				(value) => {
 					if (value === 'local' || value === 'server')
-						void choose({ 'transcription.provider': value });
+						void saveSettings({ 'transcription.provider': value });
 				}
 			}
 		/>
@@ -88,7 +85,7 @@
 				() => cleanup,
 				(value) => {
 					if (value === 'off' || value === 'server' || value === 'epicenter')
-						void choose({ 'cleanup.provider': value });
+						void saveSettings({ 'cleanup.provider': value });
 				}
 			}
 		/>

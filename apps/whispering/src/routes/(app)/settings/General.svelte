@@ -9,6 +9,7 @@
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
 	import { commands } from '#lib/bindings.gen.ts';
+	import { toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
 	import SettingsRow from './SettingsRow.svelte';
@@ -20,12 +21,9 @@
 		const { error: autostartError } = await runMutation(
 			queryClient,
 			mutation(app.autostart.set),
-			{ on },
+			on,
 		);
-		if (autostartError !== null)
-			toast.error('Could not change it', {
-				description: autostartError.message,
-			});
+		toastOnError(autostartError, 'Could not change it');
 	}
 
 	let progress = $state('');

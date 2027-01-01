@@ -2,12 +2,12 @@
  * Dictation, as Rust says it is. Rust holds the microphone
  * (`microphone.rs`): it opens on a press, records, and hands each recording
  * to the worker (`worker.rs`), which transcribes, cleans up, delivers and
- * writes the note. This module only repeats the last thing Rust said on the
+ * saves the result. This module only repeats the last thing Rust said on the
  * event `microphone`. The main window and the pill each load it, and
  * neither tells the other anything. The main window's screens read it
  * through `DictationView` (`dictation-view.ts`).
  *
- * What became of a recording is its note, which a screen reads through the
+ * A screen reads the outcome through the
  * recordings query, and the pill from each step Rust sends (`watchPill`).
  * A press that left no recording handed over is why the microphone is idle
  * (its `failure`), until the next press.
@@ -21,45 +21,37 @@ import {
 	type LivePreview,
 	MICROPHONE,
 	type Microphone,
-	type NotRecorded,
-	type RecordingChanged,
+	type RecordingChanged_Serialize as RecordingChanged,
 	RECORDINGS_CHANGED,
 	UNSAVED_RESOLVED,
 } from './bindings.gen.ts';
-import { isBusy, type Recording } from './result';
+import { isBusy } from './result';
 
-function createDictation() {
-	let mic = $state.raw<Microphone>({ kind: 'idle' });
+let mic = $state.raw<Microphone>({ kind: 'idle' });
 
-	// Listen first, then read once: an event that arrives meanwhile is newer
-	// than what the read answers.
-	let heard = false;
-	if (typeof window === 'undefined' || isTauri())
-		void listen<Microphone>(MICROPHONE, ({ payload }) => {
-			heard = true;
-			mic = payload;
-		})
-			.then(() => commands.microphoneRead())
-			.then((now) => {
-				// A failure from before this window loaded is not said again.
-				if (!heard) mic = now.kind === 'idle' ? { kind: 'idle' } : now;
-			});
+// Listen first, then read once: an event that arrives meanwhile is newer
+// than what the read answers.
+let heard = false;
+if (typeof window === 'undefined' || isTauri())
+	void listen<Microphone>(MICROPHONE, ({ payload }) => {
+		heard = true;
+		mic = payload;
+	})
+		.then(() => commands.microphoneRead())
+		.then((now) => {
+			// A failure from before this window loaded is not said again.
+			if (!heard) mic = now.kind === 'idle' ? { kind: 'idle' } : now;
+		});
 
-	return {
-		/** The microphone now; idle, it says why the last press made no recording, when it made none. */
-		microphone: () => mic,
+export const dictation = {
+	/** The microphone now; idle, it says why the last press made no recording, when it made none. */
+	microphone: () => mic,
 
-		/** Clear the failure of a press that made no recording, in this window. */
-		dismiss() {
-			if (mic.kind === 'idle') mic = { kind: 'idle' };
-		},
-	};
-}
-
-export const dictation = createDictation();
-
-/** A step of a recording or a retry: the recording, and what it was doing or how it ended. */
-export type Step = { unsaved: boolean; id: string; note: Recording };
+	/** Clear the failure of a press that made no recording, in this window. */
+	dismiss() {
+		if (mic.kind === 'idle') mic = { kind: 'idle' };
+	},
+};
 
 /**
  * What the pill says while the microphone is idle: why the last press made
@@ -83,17 +75,12 @@ export function watchPill() {
 		preview = payload.committed || payload.tentative ? payload : undefined;
 	});
 
-	let step = $state.raw<Step>();
+	let step = $state.raw<RecordingChanged>();
 	/** The result that had its moment or was clicked: a step, or a failure, by identity. */
 	let retired = $state.raw<object>();
 
 	void listen<RecordingChanged | null>(RECORDINGS_CHANGED, ({ payload }) => {
-		if (payload && (!step || payload.id >= step.id))
-			step = {
-				unsaved: payload.unsaved,
-				id: payload.id,
-				note: payload.note as Recording,
-			};
+		if (payload && (!step || payload.id >= step.id)) step = payload;
 	});
 	void listen<string>(UNSAVED_RESOLVED, ({ payload }) => {
 		if (step?.unsaved && step.id === payload) retired = step;
@@ -108,7 +95,7 @@ export function watchPill() {
 	});
 
 	/** What there is to say now, shown already or not. */
-	const now = (): Step | NotRecorded | undefined => {
+	const now = () => {
 		const microphone = dictation.microphone();
 		if (microphone.kind !== 'idle') return undefined;
 		return microphone.failure ?? step;

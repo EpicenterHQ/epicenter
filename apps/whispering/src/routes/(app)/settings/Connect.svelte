@@ -12,11 +12,9 @@
 	let {
 		capability,
 		inline = false,
-		disabled = false,
 	}: {
 		capability: Capability | null;
 		inline?: boolean;
-		disabled?: boolean;
 	} = $props();
 	const status = createQuery(() => query(app.epicenter.status));
 	const busy = useIsMutating({ mutationKey: ['epicenter'] });
@@ -56,7 +54,7 @@
 				: inline
 					? `${action} ${permission}`
 					: action,
-			disabled: disabled || pending || busy.current > 0,
+			disabled: pending || busy.current > 0,
 			run: connect,
 		}}
 	/>

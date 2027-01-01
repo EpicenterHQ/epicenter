@@ -2,12 +2,11 @@
 <script lang="ts">
 	import { Switch } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { mutation, query, runMutation } from 'wellcrafted/query';
+	import { query } from 'wellcrafted/query';
 
-	import { type Settings } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { toastOnError } from '#lib/feedback.ts';
-	import { app, queryClient } from '#lib/queries.ts';
+	import { saveSettings } from '#lib/feedback.ts';
+	import { app } from '#lib/queries.ts';
 
 	import Permission from '../Permission.svelte';
 	import SettingsRow from './SettingsRow.svelte';
@@ -20,15 +19,6 @@
 	const blocked = $derived(
 		dictation.needs().some((need) => need.need === 'accessibility'),
 	);
-
-	async function save(change: Partial<Settings>) {
-		const { error: saveError } = await runMutation(
-			queryClient,
-			mutation(app.settings.update),
-			change,
-		);
-		toastOnError(saveError, 'Could not save the setting');
-	}
 </script>
 
 <SettingsSection
@@ -44,7 +34,7 @@
 		<Switch
 			id="to-cursor"
 			checked={pasting}
-			onCheckedChange={(on) => save({ 'output.paste': on })}
+			onCheckedChange={(on) => saveSettings({ 'output.paste': on })}
 		/>
 	</SettingsRow>
 	{#if pasting && blocked}
@@ -61,7 +51,7 @@
 		<Switch
 			id="pause-media"
 			checked={settings.data?.['output.pauseMedia'] === true}
-			onCheckedChange={(on) => save({ 'output.pauseMedia': on })}
+			onCheckedChange={(on) => saveSettings({ 'output.pauseMedia': on })}
 		/>
 	</SettingsRow>
 	<SettingsRow
@@ -72,7 +62,7 @@
 		<Switch
 			id="sounds"
 			checked={settings.data?.['output.sounds'] === true}
-			onCheckedChange={(on) => save({ 'output.sounds': on })}
+			onCheckedChange={(on) => saveSettings({ 'output.sounds': on })}
 		/>
 	</SettingsRow>
 </SettingsSection>

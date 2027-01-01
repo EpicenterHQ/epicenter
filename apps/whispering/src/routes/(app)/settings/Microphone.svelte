@@ -13,14 +13,18 @@
 	place to allow it: the system asks only once.
 -->
 <script lang="ts">
+	import {
+		commands as recorder,
+		type RecordingSignal,
+	} from '@epicenter/recorder/native';
 	import { Button } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
+	import { Channel } from '@tauri-apps/api/core';
 	import { query } from 'wellcrafted/query';
 
 	import { HEARD } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { app } from '#lib/queries.ts';
-	import { recorder } from '#lib/recorder.ts';
 
 	import LevelMeter from '../../LevelMeter.svelte';
 	import MicrophoneSelect from '../MicrophoneSelect.svelte';
@@ -75,18 +79,22 @@
 		meterError = undefined;
 		let close: (() => void) | undefined;
 		let gone = false;
-		void recorder
-			.meter(device, (next) => {
-				level = next;
-				if (next > HEARD) heard = true;
-			})
-			.then(({ data, error }) => {
-				if (gone) return data?.();
-				if (error) {
-					meterError = error.message;
-					testing = false;
-				} else close = data;
-			});
+		const levels = new Channel<RecordingSignal>((signal) => {
+			if (gone || signal.kind !== 'level') return;
+			const next = signal.level ?? 0;
+			level = next;
+			if (next > HEARD) heard = true;
+		});
+		void recorder.openMeter(device, levels).then(({ data: id, error }) => {
+			if (error !== null) {
+				if (gone) return;
+				meterError = error.message;
+				testing = false;
+				return;
+			}
+			close = () => void recorder.closeMeter(id).catch(() => {});
+			if (gone) close();
+		});
 		return () => {
 			gone = true;
 			close?.();

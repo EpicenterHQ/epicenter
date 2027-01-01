@@ -19,7 +19,7 @@
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
 	import { commands } from '#lib/bindings.gen.ts';
-	import { toastOnError } from '#lib/feedback.ts';
+	import { openFolder, saveSettings, toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
 	import SettingsRow from './SettingsRow.svelte';
@@ -34,7 +34,7 @@
 		{ value: '365', label: 'A year' },
 	];
 
-	// Editing a dictionary invalidates queries. Only scan history when visible.
+	// Editing a dictionary invalidates queries. Only measure storage when visible.
 	let summary: HTMLDivElement;
 	let visible = $state(false);
 	onMount(() => {
@@ -44,8 +44,8 @@
 		observer.observe(summary);
 		return () => observer.disconnect();
 	});
-	const list = createQuery(() => ({
-		...query(app.recordings.list),
+	const count = createQuery(() => ({
+		...query(app.recordings.count),
 		enabled: visible,
 	}));
 	const size = createQuery(() => ({
@@ -53,7 +53,6 @@
 		enabled: visible,
 	}));
 	const settings = createQuery(() => query(app.settings.read));
-	const count = $derived(list.data?.rows.length ?? 0);
 	const keepDays = $derived(settings.data?.['recordings.keepDays'] ?? null);
 	const keepValue = $derived(keepDays === null ? '' : String(keepDays));
 	const keepOptions = $derived(
@@ -75,18 +74,12 @@
 	}
 
 	async function keep(days: number | null) {
-		const { error: saveError } = await runMutation(
-			queryClient,
-			mutation(app.settings.update),
-			{ 'recordings.keepDays': days },
-		);
-		if (saveError !== null)
-			return toastOnError(saveError, 'Could not save the setting');
+		if (!(await saveSettings({ 'recordings.keepDays': days }))) return;
 		if (days === null) return;
 		const { data: deletedCount, error: deleteError } = await runMutation(
 			queryClient,
 			mutation(app.recordings.deleteOlderThan),
-			{ keepDays: days },
+			days,
 		);
 		if (deleteError !== null)
 			return toastOnError(deleteError, 'Could not delete old recordings');
@@ -116,11 +109,7 @@
 
 	const reveal = {
 		label: 'Open the folder',
-		run: async () => {
-			const { error } = await commands.filesReveal('current');
-			if (error !== null)
-				toast.error('Could not open the folder', { description: error });
-		},
+		run: () => openFolder('current'),
 	};
 </script>
 
@@ -130,7 +119,7 @@
 	<div bind:this={summary} class="divide-border divide-y">
 		<SettingsRow label="Recordings">
 			<span class="text-sm tabular-nums"
-				>{list.data && !list.data.error ? count.toLocaleString() : '—'}</span
+				>{count.data?.toLocaleString() ?? '—'}</span
 			>
 		</SettingsRow>
 		<SettingsRow label="Size on disk">

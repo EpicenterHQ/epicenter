@@ -8,17 +8,18 @@
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 
+	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
 	import { excerpt, formatDuration } from '#lib/feed.ts';
 	import { copies } from '#lib/feedback.ts';
 	import { recordings } from '#lib/recordings.ts';
-	import { isBusy, type Listed, showUntranscribed } from '#lib/result.ts';
+	import { isBusy, showUntranscribed } from '#lib/result.ts';
 
 	import ToneIcon from '../../ToneIcon.svelte';
 	import { travelName } from '../RecordingRow.svelte';
 
 	let {
 		item,
-		search,
+		words,
 		opened,
 		checked,
 		travel,
@@ -26,7 +27,7 @@
 		ontranscribe,
 	}: {
 		item: Listed;
-		search: string;
+		words: string[];
 		opened: boolean;
 		checked?: boolean;
 		travel: boolean;
@@ -34,11 +35,9 @@
 		ontranscribe: () => void;
 	} = $props();
 
-	const busy = $derived(item.note && isBusy(item.note));
 	/** What stands in for the words: while it is transcribed, or when it has none. */
-	const instead = $derived(
-		busy || !item.text ? showUntranscribed(item) : undefined,
-	);
+	const instead = $derived(showUntranscribed(item));
+	const busy = $derived(isBusy(item.note));
 	const time = $derived(
 		item.at === null
 			? 'Unknown'
@@ -88,7 +87,7 @@
 				class="text-foreground block truncate @max-lg:line-clamp-2 @max-lg:whitespace-normal"
 				style:view-transition-name={name}
 			>
-				{#each excerpt(item.text, search, 160) as part}
+				{#each excerpt(item.text, words, 160) as part}
 					{#if part.hit}<mark class="rounded-sm bg-yellow-500/30 text-inherit"
 							>{part.text}</mark
 						>{:else}{part.text}{/if}

@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 
-import {
-	readDictionary,
-	saveDictionary,
-	transcribe,
-} from './browser-preferences';
+import '../../checks/runes.ts';
+import { readDictionary, saveDictionary } from './dictionary.browser.ts';
+
+const { transcribe } = await import('./transcription.browser.svelte.ts');
 
 const audio = new File(['synthetic audio'], 'private-id.webm', {
 	type: 'audio/webm',
@@ -59,7 +58,10 @@ test('only a requested transcription sends audio and unique spelling hints to th
 	expect(await files.get('dictionary.txt')?.text()).toBe(dictionary);
 	expect(send).not.toHaveBeenCalled();
 
-	expect(await transcribe(audio, endpoint)).toBe('1 Main St in 東京.');
+	expect(await transcribe(audio, endpoint)).toEqual({
+		data: '1 Main St in 東京.',
+		error: null,
+	});
 	expect(send).toHaveBeenCalledTimes(1);
 	const [url, options] = send.mock.calls[0]!;
 	expect(url).toBe(endpoint);
@@ -99,7 +101,7 @@ test('corrections stay local, match whole phrases once and preserve unrelated sp
 			'um ->',
 		].join('\n'),
 	);
-	const result = await transcribe(
+	const { data: result } = await transcribe(
 		audio,
 		'http://[::1]:8000/v1/audio/transcriptions',
 	);
@@ -123,8 +125,29 @@ test('rejects unsafe or incomplete destinations before sending', async () => {
 		'https://name:password@speech.example',
 		'https://speech.example/#fragment',
 	]) {
-		await expect(transcribe(audio, url)).rejects.toThrow('HTTPS');
+		expect(await transcribe(audio, url)).toMatchObject({
+			data: null,
+			error: { name: 'InvalidDestination' },
+		});
 	}
+	expect(send).not.toHaveBeenCalled();
+});
+
+test('empty audio and a missing dictionary store never reach the server', async () => {
+	using send = spyOn(globalThis, 'fetch').mockRejectedValue(
+		new Error('Unexpected upload'),
+	);
+	expect(await transcribe(new Blob(), endpoint)).toMatchObject({
+		data: null,
+		error: { name: 'EmptyAudio' },
+	});
+	using directory = spyOn(navigator.storage, 'getDirectory').mockRejectedValue(
+		new Error('Storage unavailable'),
+	);
+	expect(await transcribe(audio, endpoint)).toMatchObject({
+		data: null,
+		error: { name: 'DictionaryUnavailable' },
+	});
 	expect(send).not.toHaveBeenCalled();
 });
 
@@ -134,9 +157,20 @@ test('reports server failures and invalid answers without returning them as tran
 		.mockResolvedValueOnce(new Response('private error', { status: 403 }))
 		.mockResolvedValueOnce(new Response('<html>'))
 		.mockResolvedValueOnce(Response.json({ text: '  ' }));
-	await expect(transcribe(audio, endpoint)).rejects.toThrow('No response');
-	await expect(transcribe(audio, endpoint)).rejects.toThrow('HTTP 403');
-	await expect(transcribe(audio, endpoint)).rejects.toThrow('no text');
-	await expect(transcribe(audio, endpoint)).rejects.toThrow('no text');
+	for (const failure of [
+		{ name: 'NoResponse' },
+		{
+			name: 'Http',
+			status: 403,
+			message: 'The transcription server returned HTTP 403.',
+		},
+		{ name: 'NoText' },
+		{ name: 'NoText' },
+	]) {
+		expect(await transcribe(audio, endpoint)).toMatchObject({
+			data: null,
+			error: failure,
+		});
+	}
 	expect(send).toHaveBeenCalledTimes(4);
 });

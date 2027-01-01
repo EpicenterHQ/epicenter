@@ -2,12 +2,12 @@ import { timeId } from '@epicenter/core/browser';
 import { messageOf } from 'wellcrafted/error';
 
 import type { Microphone, WindowPress } from './bindings.gen.ts';
-import type { Entry } from './recordings.browser.ts';
+import type { NewRecording } from './library.browser.ts';
 
-type Take = { entry: Entry; audio: Blob; warning: string };
+type Take = { entry: NewRecording; audio: Blob; warning: string };
 
 export function createCapture(
-	save: (entry: Entry, audio: Blob) => Promise<void>,
+	save: (entry: NewRecording, audio: Blob) => Promise<void>,
 ) {
 	let mic = $state.raw<Microphone>({ kind: 'idle' });
 	let pending = $state.raw<Take>();
@@ -107,8 +107,6 @@ export function createCapture(
 						id,
 						recordedAt: started.toISOString(),
 						durationMs,
-						transcript: null,
-						originalTranscript: null,
 					},
 					audio: new Blob(chunks, { type: 'audio/webm' }),
 					warning,

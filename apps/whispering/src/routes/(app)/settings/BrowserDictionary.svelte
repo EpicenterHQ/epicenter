@@ -2,7 +2,7 @@
 	import { Button, Field, Textarea } from '@epicenter/ui';
 	import { messageOf } from 'wellcrafted/error';
 
-	import { readDictionary, saveDictionary } from '#lib/browser-preferences.ts';
+	import { readDictionary, saveDictionary } from '#lib/dictionary.browser.ts';
 
 	import SettingsSection from './SettingsSection.svelte';
 

@@ -37,6 +37,7 @@ try {
 		}));
 		const answers = {
 			'plugin:epicenter-transcription|list_models': models,
+			recordings_count: 42,
 			recordings_list: [
 				{ id: 'c', at: 500, audio: true, note, text: '' },
 				{ id: 'b', at: 1000, audio: true, note, text: 'Checked transcript' },
@@ -65,6 +66,16 @@ try {
 				reason:
 					'Clipboard changed or unavailable. Copy this text from History.',
 			};
+		}
+		if (location.search === '?long-day') {
+			answers.recordings_list = Array.from({ length: 105 }, (_, index) => ({
+				id: String(index),
+				at: 1000 + index,
+				audio: true,
+				note,
+				text: 'Take ' + index,
+			}));
+			window.deleted = [];
 		}
 		const setup = location.pathname === '/' && !location.search;
 		if (setup) {
@@ -126,7 +137,29 @@ try {
 				window.calls.push(name);
 				if (name === 'files_legacy') return sessionStorage.legacy ?? null;
 				if (name === 'files_reveal') window.revealed = args.folder;
+				if (name === 'recordings_transcribe') {
+					window.queued = args.ids;
+					for (const id of args.ids) {
+						emit('recordings-changed', {
+							id,
+							unsaved: false,
+							note: { status: 'transcribing', durationMs: 1000 },
+						});
+					}
+					return args.ids.length > 1 ? ['No audio for this take.'] : [];
+				}
+				if (name === 'recordings_delete') {
+					window.deleted.push(...args.ids);
+					// One refused item must survive the refresh, with its error visible.
+					answers.recordings_list = answers.recordings_list.filter(
+						(row) => row.id === '0',
+					);
+					emit('recordings-changed', null);
+					return ['The last recording is busy.'];
+				}
 				if (name === 'recording_correct') {
+					if (window.refuseEdit)
+						throw 'The recording changed. Copy your draft.';
 					const row = answers.recordings_list.find(
 						(item) => item.id === args.id,
 					);
@@ -156,6 +189,12 @@ try {
 					answers.needs_list = [];
 					window.dispatchEvent(new Event('focus'));
 				}
+				if (name === 'plugin:epicenter-recorder|open_meter')
+					return new Promise((resolve) => {
+						window.openMeter = resolve;
+					});
+				if (name === 'plugin:epicenter-recorder|close_meter')
+					window.closedMeter = args.id;
 				if (name === 'microphone_request') answers.microphone_pending = false;
 				if (name === 'microphone_practice') {
 					listen(String(++take));
@@ -205,6 +244,8 @@ try {
 					answers.settings_read = { ...answers.settings_read, ...args.change };
 					return answers.settings_read;
 				}
+				if (name === 'plugin:epicenter-transcription|reveal_model')
+					throw { name: 'RevealFailed', message: 'Model folder is missing.' };
 				if (name === 'plugin:epicenter-transcription|download_model') {
 					if (setup && !window.retried) {
 						window.retried = true;
@@ -456,11 +497,18 @@ try {
 	await reveal.waitFor({ state: 'hidden' });
 	assert.deepEqual(await page.evaluate(() => window.revealed), {
 		id: 'a',
-		hasTranscript: true,
 	});
 	await reader.getByRole('button', { name: 'Edit transcript' }).click();
 	const editor = page.getByRole('dialog', { name: 'Edit transcript' });
 	await editor.getByRole('textbox').fill('Corrected transcript');
+	await page.evaluate(() => (window.refuseEdit = true));
+	await editor.getByRole('button', { name: 'Save transcript' }).click();
+	await editor.getByText('The recording changed. Copy your draft.').waitFor();
+	assert.equal(
+		await editor.getByRole('textbox').inputValue(),
+		'Corrected transcript',
+	);
+	await page.evaluate(() => (window.refuseEdit = false));
 	await editor.getByRole('button', { name: 'Save transcript' }).click();
 	await reader.getByText('Corrected transcript').waitFor();
 	assert.deepEqual(await page.evaluate(() => window.writes), []);
@@ -557,7 +605,7 @@ try {
 	await page.getByText('Transcribe again…', { exact: true }).click();
 	await page.getByText('Transcribe this recording again?').waitFor();
 	assert.ok(
-		await page.evaluate(() => !window.calls.includes('recording_transcribe')),
+		await page.evaluate(() => !window.calls.includes('recordings_transcribe')),
 	);
 
 	await page.goto('https://app.test/recordings?kept');
@@ -582,10 +630,74 @@ try {
 	assert.equal(await page.evaluate(() => window.revealed), 'current');
 	assert.deepEqual(await legacyCalls(), []);
 
+	// Only the first page is rendered, but the action belongs to the whole day.
+	await page.goto('https://app.test/recordings?long-day');
+	await page.getByText('Take 104', { exact: true }).waitFor();
+	assert.equal(await page.getByText('Take 0', { exact: true }).count(), 0);
+	await page.getByRole('button', { name: /select recordings/i }).click();
+	await page.getByText('Take 103', { exact: true }).click();
+	await page.getByText('Take 102', { exact: true }).click();
+	await page.getByText('Take 104', { exact: true }).click();
+	await page
+		.getByRole('button', { name: 'Transcribe again', exact: true })
+		.click();
+	await page
+		.getByRole('alertdialog')
+		.getByRole('button', { name: 'Transcribe again' })
+		.click();
+	await page.getByText('No audio for this take.').waitFor();
+	assert.deepEqual(await page.evaluate(() => window.queued), [
+		'104',
+		'103',
+		'102',
+	]);
+	const queueCalls = await page.evaluate(() =>
+		window.calls.slice(window.calls.indexOf('recordings_transcribe')),
+	);
+	assert.equal(
+		queueCalls.filter((call) => call === 'recordings_transcribe').length,
+		1,
+	);
+	assert.ok(
+		queueCalls.filter((call) => call === 'recordings_list').length <= 2,
+	);
+	await page.getByRole('button', { name: 'Done', exact: true }).click();
+	await page.getByRole('button', { name: /^Actions for / }).click();
+	await page.getByRole('menuitem', { name: /Delete 105 recordings/ }).click();
+	await page
+		.getByRole('alertdialog')
+		.getByRole('button', { name: 'Delete' })
+		.click();
+	await page.getByText('The last recording is busy.').waitFor();
+	await page.getByText('Take 0', { exact: true }).waitFor();
+	const calls = await page.evaluate(() =>
+		window.calls.slice(window.calls.indexOf('recordings_delete')),
+	);
+	assert.equal(calls.filter((name) => name === 'recordings_delete').length, 1);
+	// At most one refresh for the worker event and one for settlement.
+	for (const name of ['recordings_list', 'settings_read', 'needs_list']) {
+		assert.ok(calls.filter((call) => call === name).length <= 2, name);
+	}
+	assert.deepEqual(
+		await page.evaluate(() => window.deleted),
+		Array.from({ length: 105 }, (_, index) => String(104 - index)),
+	);
+
+	// Stop before the native open answers: close the late meter, not a newer one.
+	await page.goto('https://app.test/settings#microphone');
+	await page.getByRole('button', { name: 'Test', exact: true }).click();
+	await page.waitForFunction(() => !!window.openMeter);
+	await page.getByRole('button', { name: 'Stop', exact: true }).click();
+	await page.evaluate(() => window.openMeter('late'));
+	await page.waitForFunction(() => window.closedMeter === 'late');
+
 	await page.goto('https://app.test/settings#storage');
 	const jump = page.getByRole('combobox', { name: 'Jump to section' });
 	await jump.waitFor();
-	await page.waitForFunction(() => window.calls.includes('recordings_list'));
+	await page.getByText('42', { exact: true }).waitFor();
+	assert.ok(
+		await page.evaluate(() => !window.calls.includes('recordings_list')),
+	);
 	assert.deepEqual(await legacyCalls(), []);
 	await page
 		.getByText('Whispering keeps audio and transcripts until you delete them.')
@@ -608,6 +720,11 @@ try {
 	await page.waitForFunction(() => window.calls.includes('settings_update'));
 	await page.evaluate(() => window.finishDownload());
 	await use.nth(1).waitFor();
+	await page
+		.getByRole('button', { name: 'Show in Finder', exact: true })
+		.first()
+		.click();
+	await page.getByText('Model folder is missing.').waitFor();
 	assert.equal(
 		await page.evaluate(
 			() => window.calls.filter((n) => n === 'settings_update').length,
@@ -745,16 +862,16 @@ try {
 	await transcribe.waitFor();
 	assert.deepEqual(await page.evaluate(() => window.writes), []);
 	assert.ok(
-		await page.evaluate(() => !window.calls.includes('recording_transcribe')),
+		await page.evaluate(() => !window.calls.includes('recordings_transcribe')),
 	);
 	await transcribe.click();
 	await page.waitForFunction(() =>
-		window.calls.includes('recording_transcribe'),
+		window.calls.includes('recordings_transcribe'),
 	);
 	assert.equal(
 		await page.evaluate(
 			() =>
-				window.calls.filter((name) => name === 'recording_transcribe').length,
+				window.calls.filter((name) => name === 'recordings_transcribe').length,
 		),
 		1,
 	);

@@ -9,16 +9,15 @@
 
 import type {
 	Ended,
-	Microphone,
-	NotRecorded,
+	Microphone_Serialize as Microphone,
 	NotRecordedName,
 	Problem,
+	Step_Serialize as Recording,
 } from './bindings.gen.ts';
-import type { Recording, Status } from './result';
 
 const TEXT = 'Remind me to send the invoice before Friday.';
 
-/** What a sample adds to its status and problem; `text` is the note's body. */
+/** What a sample adds to its status and problem; `text` is the transcript. */
 type Rest = { reason?: string; original?: string; text?: string };
 
 /** A recording the microphone ended, with or without text. */
@@ -30,7 +29,10 @@ const ended = (rest: Rest): Record<Ended, Rest> => ({
 });
 
 /** Every status, with each problem dictation makes it with. */
-const RECORDINGS: Record<Status, Partial<Record<Problem | 'none', Rest>>> = {
+const RECORDINGS: Record<
+	Recording['status'],
+	Partial<Record<Problem | 'none', Rest>>
+> = {
 	transcribing: { none: {} },
 	cleaning: { none: { text: TEXT } },
 	pasted: {
@@ -67,33 +69,23 @@ const RECORDINGS: Record<Status, Partial<Record<Problem | 'none', Rest>>> = {
 	},
 };
 
-/** A note's front matter and text, and what to call it on the page. */
-export type RecordingSample = {
-	label: string;
-	recording: Recording;
-	text: string;
-};
-
-const DURATION_MS = 17_000;
-
 /** Every recording: each status with each problem. */
-export const RECORDING_SAMPLES: RecordingSample[] = Object.entries(
-	RECORDINGS,
-).flatMap(([status, samples]) =>
-	Object.entries(samples).map(([problem, { text = '', ...rest }]) => {
-		// The table's keys are the union's own statuses and problems.
-		const recording = {
-			status,
-			durationMs: DURATION_MS,
-			...(problem === 'none' ? {} : { problem }),
-			...rest,
-		} as Recording;
-		return {
-			label: problem === 'none' ? status : `${status}, ${problem}`,
-			recording,
-			text,
-		};
-	}),
+export const RECORDING_SAMPLES = Object.entries(RECORDINGS).flatMap(
+	([status, samples]) =>
+		Object.entries(samples).map(([problem, { text = '', ...rest }]) => {
+			// The table's keys are the union's own statuses and problems.
+			const recording = {
+				status,
+				durationMs: 17_000,
+				...(problem === 'none' ? {} : { problem }),
+				...rest,
+			} as Recording;
+			return {
+				label: problem === 'none' ? status : `${status}, ${problem}`,
+				recording,
+				text,
+			};
+		}),
 );
 
 /** Every failure that makes no recording, each as it arrives, some more than one way. */
@@ -111,48 +103,35 @@ const FAILURES: {
 	],
 };
 
-/** A press that made no recording, and what to call it on the page. */
-type FailureSample = { label: string; failure: NotRecorded };
-
 /** Every failure that makes no recording. */
-export const FAILURE_SAMPLES: FailureSample[] = Object.entries(
-	FAILURES,
-).flatMap(([name, failures]) =>
-	failures.map(({ message, ended = null }, index) => ({
-		label: failures.length > 1 ? `${name} (${index + 1})` : name,
-		// The table's keys are the failure's own names.
-		failure: { name: name as NotRecordedName, message, ended },
-	})),
+export const FAILURE_SAMPLES = Object.entries(FAILURES).flatMap(
+	([name, failures]) =>
+		failures.map(({ message, ended = null }, index) => ({
+			label: failures.length > 1 ? `${name} (${index + 1})` : name,
+			// The table's keys are the failure's own names.
+			failure: { name: name as NotRecordedName, message, ended },
+		})),
 );
 
-/** The microphone as the pill hears of it. */
-type MicrophoneSample = { label: string; microphone: Microphone };
-
-/** Every step of a recording under way; `startedAt` and the level are filled in when shown. */
-const MICROPHONE_SAMPLES: {
-	[K in Exclude<Microphone['kind'], 'idle'>]: Record<
-		string,
-		Omit<
-			Extract<Microphone, { kind: K }>,
-			'kind' | 'startedAt' | 'level' | 'silent'
-		> & {
-			silent?: boolean;
-		}
+/** Keep every active microphone state on the development page. */
+export function microphoneSamples(startedAt: number) {
+	const listening = { kind: 'listening', startedAt, level: 0 } as const;
+	const samples = {
+		opening: [{ label: 'starting', microphone: { kind: 'opening' } }],
+		listening: [
+			{
+				label: 'recording',
+				microphone: { ...listening, id: 'sample', silent: false },
+			},
+			{
+				label: 'recording, no sound',
+				microphone: { ...listening, id: 'silent', silent: true },
+			},
+		],
+		closing: [{ label: 'saving', microphone: { kind: 'closing' } }],
+	} satisfies Record<
+		Exclude<Microphone['kind'], 'idle'>,
+		{ label: string; microphone: Microphone }[]
 	>;
-} = {
-	opening: { starting: {} },
-	listening: {
-		recording: { id: 'sample' },
-		'recording, no sound': { id: 'silent', silent: true },
-	},
-	closing: { saving: {} },
-};
-
-/** Every step of a recording under way, for one that began `startedAt`. */
-export const microphoneSamples = (startedAt: number): MicrophoneSample[] =>
-	Object.entries(MICROPHONE_SAMPLES).flatMap(([kind, samples]) =>
-		Object.entries(samples).map(([label, { silent = false, ...rest }]) => ({
-			label,
-			microphone: { kind, startedAt, level: 0, silent, ...rest } as Microphone,
-		})),
-	);
+	return Object.values(samples).flat();
+}

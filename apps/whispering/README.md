@@ -473,20 +473,20 @@ src/
     recordings.browser.ts    browser history operations, downloads and transcription
     library.browser.ts       browser database and WebM files in OPFS
     capture.browser.svelte.ts microphone lifecycle and retry after a failed save
-    browser-preferences.ts   browser dictionary and requests to a transcription endpoint
+    dictionary.browser.ts    browser dictionary file, spelling hints and local corrections
+    transcription.browser.svelte.ts  session-only URL and consented HTTP transcription
     actions.ts               recording commands and the words each Copy action targets
     selection.ts             clips a selection to the transcript and original paragraphs
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
     dictation.svelte.ts      the microphone as Rust last said it, for both windows, and what the pill says once a recording stops
-    result.ts                pure rules: the words for what became of a recording (`Recording`), or of a press that made none (`NotRecorded`)
+    result.ts                words for progress and outcomes (`Step`), or a press that made no recording (`NotRecorded`)
     needs.ts                 pure rules: the words and the fix link for each thing dictation still needs (`Need`)
     settings-sections.ts     the sections of Settings and the address of each (`/settings#microphone`)
     result-samples.ts        one of every status, problem and failure, keyed by the types, for the states page
     bindings.gen.ts          generated from `main.rs`: every command, and the types and constants Rust shares; the page's one way to call Rust
     queries.ts               the cache: TanStack Query over the commands, models, and microphones
-    model-downloads.svelte.ts  how far each model download is, for any screen
-    recorder.ts              the recorder plugin's microphone meter
-    local.ts                 the transcription plugin's models
+    model-downloads.ts       how far each model download is, for any screen
+    models.tauri.ts          the transcription plugin's models
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
     languages.ts             the languages a person can say they dictate in
     loudness.ts              a microphone's level as how loud it sounds, for every meter
@@ -536,7 +536,7 @@ The layers answer different questions:
 ## Check the browser library
 
 From `apps/whispering`, run `bun --install=fallback checks/recordings.browser.mjs`
-to exercise storage, interrupted writes and recovery. To test the shared
+to exercise ordering, single-row reads and recovery. To test the shared
 screens, start the [browser preview](#use-whispering-in-a-browser), then run
 `bun --install=fallback checks/browser-history.mjs <preview-url>`. It uses
 a synthetic microphone and intercepts transcription requests in fresh
@@ -545,8 +545,9 @@ Chromium contexts at desktop and phone widths.
 ## Check the desktop interface
 
 From `apps/whispering`, run `bun run build` and then
-`bun --install=force checks/history-copy.mjs`. The check uses Chromium,
-sample recordings and a simulated native bridge. Set `CHROME_EXECUTABLE`
+`bun --install=fallback checks/history-copy.mjs` and
+`bun --install=fallback checks/dictionary.mjs`. Both use Chromium,
+fixtures and a simulated native bridge. Set `CHROME_EXECUTABLE`
 to your browser executable if Playwright has no Chromium installed.
 
 ## Releases
@@ -643,6 +644,11 @@ another opportunity to release the wrong build.
   `rusqlite`. The browser runs the same schema through Turso Wasm in its
   own storage. Sharing the schema gives both libraries the same columns
   without sharing any recordings.
+- **List oldest first on both platforms.** Home takes the last three rows.
+  History displays them newest first. Browser SQL orders by recording time,
+  then ID. Copy latest reads the newest row, even when it has no text.
+  Transcribe reads just the requested row before asking permission and uses
+  that transcript as the base for the eventual edit.
 - **Save browser audio before inserting its row.** If the tab closes
   between writes, `library.browser.ts` can pick up a nonempty WebM
   on the next open. Deleting reverses the risk. Mark the row `deleting`
@@ -674,7 +680,8 @@ another opportunity to release the wrong build.
   Each row's `note` is the saved outcome, the current processing step or
   null. History hides captures until Stop. A queued or running retry can
   show the previous text while playback, retry and deletion are disabled.
-  A listing error leaves unsaved results available separately.
+  A listing error leaves unsaved results available separately. Settings
+  uses `unsaved_list` to show recovery without reading saved transcripts.
 - **A recording has at most one reported problem.** `Problem` in
   `recordings.rs` gives every outcome the same vocabulary. For delivered
   text the worker gives a microphone interruption priority over cleanup,
@@ -755,7 +762,11 @@ another opportunity to release the wrong build.
   removes any imported Markdown original and the audio, then commits.
   A file error rolls back the SQL changes. A rollback cannot bring back
   files already removed, so a missing file counts as already deleted.
-  A batch can stop after earlier deletions have succeeded.
+  A retention sweep can stop after earlier deletions have succeeded.
+  In History, one confirmation runs one mutation for all selected IDs.
+  Check each recording again before deleting it, continue past failures
+  and report each refusal. Rust notifies windows once for the batch, not
+  once per file. Otherwise deleting a day rereads History for every row.
 - **The desktop API key lives in the Keychain and only Rust reads it.** The
   page sends a request and never holds the key. Refused: `localStorage` on
   the desktop, which is a plain file on disk and puts the key in the page.
@@ -763,17 +774,23 @@ another opportunity to release the wrong build.
 ### Engine and desktop
 
 - **Home, History and Settings share one route tree.** `recordings.ts`
-  checks `isTauri()` once. Only the browser library
-  loads the Turso worker. The desktop plugin calls that need channels
-  live in `src/lib/recorder.ts` and `src/lib/local.ts`.
+  checks `isTauri()` once. Importing the browser modules opens no storage.
+  The first read or write starts Turso. Concurrent callers share that
+  opening promise until close; a failed open can be retried.
+  History supplies the confirmation dialogs. The upload keeps the exact
+  approved URL and checks the original transcript before saving a reply.
+  Browser recording and transcription failures use Wellcrafted's
+  `defineErrors`; native Results keep the errors Rust already supplied.
+  Microphone settings open and close the test meter. Model downloads use
+  a progress channel in `src/lib/models.tauri.ts`.
 - **The page calls Rust only through the generated commands.** `commands`
   in `bindings.gen.ts` is generated from the one list in
   `main.rs`, so a call's name, its arguments, its answer and its error are
   Rust's own, and a command renamed in Rust stops the page compiling. A
-  screen reads and writes through `queries.ts`, where `said` turns a
-  command's error, a sentence Rust wrote and shown as it is, into the
-  `message` a screen reads; a call no screen watches (a press) uses
-  `commands` as it is. Refused: a module per group of commands that typed
+  screen reads and writes through `queries.ts`. Wellcrafted's `query` and
+  `mutation` accept the generated Results directly. Keep Rust's error
+  sentence intact until the screen shows it. A call no screen watches
+  (a press) uses `commands` as it is. Refused: a module per group of commands that typed
   `invoke('name')` by hand and copied Rust's types beside it, a second
   definition that still compiled when it was wrong.
 - **The desktop app transcribes on this computer unless a server is
@@ -1231,10 +1248,11 @@ another opportunity to release the wrong build.
 ### Screens
 
 - **A main-window screen reads dictation and changes a recording through
-  one `DictationView` from context.** The recording detail asks Rust to
-  transcribe a saved recording again (`recording_transcribe`); deleting
-  one while it is transcribed is refused in Rust, and the toast
-  says why. The view's `microphone()` is the microphone as
+  one `DictationView` from context.** History queues a desktop selection
+  in one `recordings_transcribe` call. Rust uses the settings of that click,
+  queues the IDs in display order and reports each refusal. The browser
+  still asks before each upload. Rust refuses to delete a recording while
+  it is being transcribed. The view's `microphone()` is the microphone as
   Rust last said it is, with its level and whether it hears only silence
   while it listens; the shortcuts never pass through the page.
 - **A window acts on what it shows.** Start is safe to repeat. Stop and
@@ -1242,8 +1260,10 @@ another opportunity to release the wrong build.
   queue that handles shortcut and CLI presses, so a late click cannot
   affect the next recording. Only the CLI and shortcut can toggle.
   The shared `Palette` lists pages and available commands. Type `>` for
-  commands alone. Rust owns the recording shortcut and copying the
-  latest transcript. The palette asks Rust when pressed. Subscribing to
+  commands alone. Rust owns the recording shortcut. Copy latest asks the
+  current library when pressed, not when the palette opens. It picks the
+  newest ID across audio and saved rows before reading that one outcome.
+  A newer unsaved result or retry still blocks copying. Subscribing to
   the whole list made each dictionary save reread every recording.
   The Copy button and keyboard shortcut copy only the selected words,
   skipping the player time and headings. History takes a snapshot of
@@ -1257,7 +1277,8 @@ another opportunity to release the wrong build.
 - **Results show with the recording, where they can be read again.**
   Home's Latest card and rows, and the rows with no text and the opened recording in History, show the result
   from `recordings_list`. The worker emits `recordings-changed`
-  so screens can fetch the list again. An unsaved
+  so screens can fetch the list again. History combines bursts of transcription
+  starts; the pill still receives every step. An unsaved
   event immediately removes the old row for that ID while the new
   snapshot loads. A row with
   no text leads with the result's words and icon. Saved results survive a
@@ -1321,7 +1342,7 @@ another opportunity to release the wrong build.
   and section links share `settings-sections.ts`. Narrow windows use a
   section picker. The model list loads before navigation. Opening a direct
   link on launch waits for the settings to mount. Only a visible Storage
-  summary requests the recording list and disk usage.
+  summary requests the recording count and disk usage. It counts History IDs without reading transcripts.
 - **The microphone is tested by a button, never by opening Settings.**
   The Level row's Test opens the microphone a recording would use and
   shows its level; Stop closes it. The test also ends when a recording
@@ -1474,13 +1495,14 @@ another opportunity to release the wrong build.
 
 - **`queries.ts` is the desktop query cache, and every write refreshes every query.**
   Only screens that use the recording list subscribe to it. That keeps
-  dictionary edits from rereading History while Storage is off screen.
+  dictionary edits from rereading History in Settings.
   Refused: a list of queries to refresh on each mutation, which goes stale as
   screens are added.
 - **`app` in `queries.ts` keys each read and write once, and a screen says
   which it is where it uses one.** `query(app.settings.read)` watches and
-  `mutation(app.settings.update)` writes, the same two helpers a home's
-  page uses on its actions. A write goes through `mutation`: a plain call
+  `saveSettings(change)` runs `mutation(app.settings.update)` and reports
+  errors. It returns whether the write succeeded so the caller can decide
+  whether to continue with retention or a refresh. A plain call
   such as `app.settings.update(change)` skips the client, so the refresh
   above never runs. Refused: a `...Queries` and a `...Mutations` object for
   each resource, which declared read or write where the commands were

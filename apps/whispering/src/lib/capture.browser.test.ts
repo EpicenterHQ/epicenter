@@ -1,28 +1,9 @@
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 
-import { plugin } from 'bun';
-import { compileModule } from 'svelte/compiler';
+import '../../checks/runes.ts';
 
-import type { Entry } from './recordings.browser.ts';
+import type { NewRecording } from './library.browser.ts';
 
-// Exercise the compiled runes just as dictation.test.ts does.
-plugin({
-	name: 'browser-capture',
-	setup(build) {
-		build.onLoad(
-			{ filter: /capture\.browser\.svelte\.ts$/ },
-			async ({ path }) => {
-				const js = new Bun.Transpiler({ loader: 'ts' }).transformSync(
-					await Bun.file(path).text(),
-				);
-				return {
-					contents: compileModule(js, { filename: path }).js.code,
-					loader: 'js',
-				};
-			},
-		);
-	},
-});
 const { createCapture } = await import('./capture.browser.svelte.ts');
 
 // A stop delivers its last chunk asynchronously, even after cancellation.
@@ -53,7 +34,7 @@ function setup() {
 	}
 	Object.assign(navigator, { mediaDevices: { getUserMedia } });
 	Object.assign(globalThis, { MediaRecorder: Recorder });
-	const save = mock(async (_entry: Entry, _audio: Blob) => {});
+	const save = mock(async (_entry: NewRecording, _audio: Blob) => {});
 	const capture = createCapture(save);
 	async function listen() {
 		capture.press({ kind: 'start' });

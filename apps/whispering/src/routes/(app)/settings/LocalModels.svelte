@@ -10,9 +10,9 @@
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
 	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
-	import { toastOnError } from '#lib/feedback.ts';
-	import { local } from '#lib/local.ts';
-	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
+	import { saveSettings, toastOnError } from '#lib/feedback.ts';
+	import { downloadShare, startDownload } from '#lib/model-downloads.ts';
+	import { modelSize, reveal } from '#lib/models.tauri.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
 	import SettingsSection from './SettingsSection.svelte';
@@ -30,21 +30,8 @@
 		),
 	);
 
-	const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
-
-	async function use(id: string) {
-		const { error: saveError } = await runMutation(
-			queryClient,
-			mutation(app.settings.update),
-			{
-				'transcription.local.model': id,
-			},
-		);
-		toastOnError(saveError, 'Could not choose the model');
-	}
-
 	async function download(id: string) {
-		const { error: downloadError } = await modelDownloads.start(id);
+		const { error: downloadError } = await startDownload(id);
 		toastOnError(downloadError, 'Could not download the model');
 	}
 
@@ -52,7 +39,7 @@
 		const { error: removeError } = await runMutation(
 			queryClient,
 			mutation(app.models.remove),
-			{ id },
+			id,
 		);
 		toastOnError(removeError, 'Could not remove the model');
 	}
@@ -65,11 +52,11 @@
 >
 	{#if models.error}
 		<p class="text-destructive px-4 py-3.5 text-sm" role="alert">
-			{models.error.message}
+			{models.error}
 		</p>
 	{/if}
 	{#each listed as model (model.id)}
-		{@const share = modelDownloads.share(model.id)}
+		{@const share = downloadShare(model.id)}
 		<div
 			class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5"
 		>
@@ -85,8 +72,8 @@
 					{/if}
 				</p>
 				<p class="text-muted-foreground text-sm">
-					{model.description}{model.streaming ? ' · Live transcription' : ''} · {megabytes(
-						model.sizeBytes,
+					{model.description}{model.streaming ? ' · Live transcription' : ''} · {modelSize(
+						model,
 					)}
 				</p>
 				{#if share !== undefined}
@@ -107,7 +94,7 @@
 					<Button
 						variant="outline"
 						command={{
-							label: `Download · ${megabytes(model.sizeBytes)}`,
+							label: `Download · ${modelSize(model)}`,
 							run: () => download(model.id),
 						}}
 					/>
@@ -115,14 +102,25 @@
 					{#if model.id !== inUse}
 						<Button
 							variant="outline"
-							command={{ label: 'Use', run: () => use(model.id) }}
+							command={{
+								label: 'Use',
+								run: async () => {
+									await saveSettings(
+										{ 'transcription.local.model': model.id },
+										'Could not choose the model',
+									);
+								},
+							}}
 						/>
 					{/if}
 					<Button
 						variant="ghost"
 						command={{
 							label: 'Show in Finder',
-							run: () => local.reveal(model.id),
+							run: async () => {
+								const { error } = await reveal(model.id);
+								toastOnError(error, 'Could not show the model');
+							},
 						}}
 					/>
 					<Button

@@ -1,29 +1,12 @@
-/**
- * What became of a recording, in words. A recording's note says it as a
- * `Recording` (its status, and the one problem it met; defined in Rust,
- * `recordings.rs`); while the worker has it, Rust says what it is doing on
- * `recordings-changed` in the same shape (`Progress`, never written). And
- * `showResult` is the one place that puts either into words: the pill and
- * the main window both draw from it, so neither can say something the
- * other does not.
- *
- * A press that left no recording handed over (the microphone would not
- * open, or the recording could not be handed to the worker) has no note to
- * say it: Rust says
- * it as a `NotRecorded`, on the microphone once it is idle again
- * (`microphone.rs`), worded by `showFailure`.
- *
- * Nothing here reads live state: a result is worded from plain data.
- */
-
+/** The pill and main window use the same words for progress, outcomes and failed presses. */
 import type {
 	Ended,
-	Listed_Serialize,
+	Listed_Serialize as Listed,
 	NotRecorded,
 	NotRecordedName,
 	Problem,
 	Progress,
-	Recording_Serialize,
+	Step_Serialize,
 } from './bindings.gen.ts';
 import { sectionHref } from './settings-sections.ts';
 
@@ -36,33 +19,13 @@ export const SERVER_SETTINGS: Fix = {
 	href: sectionHref('dictation'),
 };
 
-/** Each status of `R`, with a field it omits read as undefined. */
-type Readable<R> = R extends unknown
-	? R & { [F in Exclude<'original' | 'problem' | 'reason', keyof R>]?: never }
-	: never;
-
-/**
- * A note's front matter as Rust writes it, by `status`, or what a recording
- * is doing while the worker has it (`transcribing`, `cleaning`), which no
- * note says. A screen reads `original`, `problem` or `reason` without
- * asking the status first.
- */
-export type Recording = Readable<Recording_Serialize | Progress>;
-
-/**
- * A recording as Rust lists it, its note read as a `Recording`: an
- * outcome, or `transcribing` while the worker has it.
- */
-export type Listed = Omit<Listed_Serialize, 'note'> & {
-	note: Recording | null;
-};
-
 /** A retry replaces both the edited text and any words saved before cleanup. */
 export function hasTranscript(item: Listed) {
-	return !!(item.text || item.note?.original);
+	return !!(
+		item.text ||
+		(item.note && !isBusy(item.note) && item.note.original)
+	);
 }
-
-export type Status = Recording['status'];
 
 /**
  * How a result reads: `busy` is still under way, `good` needs no one's
@@ -97,7 +60,7 @@ const ENDED: Record<Ended, string> = {
 };
 
 /** What each status is called, when its problem does not name it better. */
-const STATUS: Record<Status, string> = {
+const STATUS: Record<Step_Serialize['status'], string> = {
 	transcribing: 'Transcribing',
 	cleaning: 'Cleaning up',
 	pasted: 'Paste sent',
@@ -158,8 +121,8 @@ const sentence = (text: string | undefined) =>
 	text && (/[.!?]$/.test(text) ? text : `${text}.`);
 
 /** Whether the worker still has the recording: its result is yet to come. */
-export const isBusy = ({ status }: Recording) =>
-	status === 'transcribing' || status === 'cleaning';
+export const isBusy = (step: Step_Serialize | null): step is Progress =>
+	step?.status === 'transcribing' || step?.status === 'cleaning';
 
 /**
  * The words for `recording`, the same on the pill and in the main window.
@@ -168,12 +131,13 @@ export const isBusy = ({ status }: Recording) =>
  * that went out with no problem is good. The reason is the recording's own
  * `reason`, the cause's message, else ours for its problem.
  */
-export function showResult(recording: Recording): Shown {
+export function showResult(recording: Step_Serialize): Shown {
+	if (isBusy(recording))
+		return { tone: 'busy', label: STATUS[recording.status] };
 	const { status, problem, reason } = recording;
 	const words = problem ? PROBLEM[problem] : {};
-	const tone: Tone = isBusy(recording)
-		? 'busy'
-		: status === 'failed'
+	const tone: Tone =
+		status === 'failed'
 			? 'bad'
 			: status === 'kept' || problem
 				? 'warn'
@@ -192,13 +156,14 @@ export function showResult(recording: Recording): Shown {
 	};
 }
 
-/**
- * What a recording with no text says where its words would be: what its
- * note says became of it, or, for audio whose note was never written (or
- * a note that went fine and holds no words), only that there is no
- * transcript.
- */
-export function showUntranscribed({ note, audio }: Listed): Shown {
+/** Without text, explain the failure or show what remains available. */
+export function showUntranscribed({
+	note,
+	audio,
+	text,
+}: Listed): Shown | undefined {
+	// A retry keeps the previous words in History but shows progress in their place.
+	if (text && !isBusy(note)) return;
 	const shown = note && showResult(note);
 	if (shown && shown.tone !== 'good') return shown;
 	return {

@@ -37,7 +37,7 @@ export const commands = {
 	textFileWrite: (file: TextFile, text: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("text_file_write", { file, text }, options)),
 	/**  Delete `file`, so its reader falls back to the built-in text. */
 	textFileDelete: (file: TextFile, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("text_file_delete", { file }, options)),
-	/**  How many bytes the recordings hold, notes and audio together. */
+	/**  Total bytes in the recordings directory and SQLite library. */
 	recordingsSize: (options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("recordings_size", undefined, options)),
 	filesLegacy: (options?: InvokeOptions) => typedError<Folder | null, string>(__TAURI_INVOKE("files_legacy", undefined, options)),
 	/**  Show a known folder in the system's file manager. The page supplies no path. */
@@ -48,27 +48,22 @@ export const commands = {
 	 *  transcribing.
 	 */
 	recordingsList: (options?: InvokeOptions) => typedError<History_Serialize, string>(__TAURI_INVOKE("recordings_list", undefined, options)),
+	/**  Storage needs a count, not the contents of every transcript. */
+	recordingsCount: (options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("recordings_count", undefined, options)),
 	/**  Recovery is independent of disk enumeration and never sent over the event bus. */
 	unsavedList: (options?: InvokeOptions) => typedError<Unsaved_Serialize[], string>(__TAURI_INVOKE("unsaved_list", undefined, options)),
 	unsavedResolve: (id: string, discard: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("unsaved_resolve", { id, discard }, options)),
 	/**  Copy the newest recording's text, or say why there is none to copy. */
 	recordingCopyLatest: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_copy_latest", undefined, options)),
-	/**
-	 *  Transcribe the saved recording `id` again (`Worker::again`). What the
-	 *  try comes to is its note; an error is a refusal, which left it as it
-	 *  was.
-	 */
-	recordingTranscribe: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_transcribe", { id }, options)),
-	/**  Select the recording's transcript or audio in the system file manager. */
-	recordingReveal: (id: string, hasTranscript: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_reveal", { id, hasTranscript }, options)),
+	/**  Queue the selection in order with the settings of this click. Return each refusal. */
+	recordingsTranscribe: (ids: string[], options?: InvokeOptions) => typedError<string[], string>(__TAURI_INVOKE("recordings_transcribe", { ids }, options)),
+	/**  Select the audio or, for a text-only recording, the database in the system file manager. */
+	recordingReveal: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_reveal", { id }, options)),
 	/**  Correct a saved transcript without running a model or changing the clipboard. */
 	recordingCorrect: (id: string, base: string, text: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_correct", { id, base, text }, options)),
-	/**  Delete the recording `id`, note and audio. */
-	recordingDelete: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_delete", { id }, options)),
-	/**
-	 *  Delete every recording made more than `keep_days` days ago, note and
-	 *  audio, but one the worker has. Answers how many went.
-	 */
+	/**  Delete the selected recordings and audio. Return failures in request order. */
+	recordingsDelete: (ids: string[], options?: InvokeOptions) => typedError<string[], string>(__TAURI_INVOKE("recordings_delete", { ids }, options)),
+	/**  Delete old recordings except active and unsaved ones. Return the count. */
 	recordingsDeleteOlder: (keepDays: number, options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("recordings_delete_older", { keepDays }, options)),
 	/**
 	 *  How many recordings `recordings_delete_older` would delete now, for the
@@ -161,6 +156,8 @@ export const MICROPHONE = "microphone" as const;
 
 export const RECORDINGS_CHANGED = "recordings-changed" as const;
 
+export const SHORTCUT_REVIEW = "shortcut-review" as const;
+
 export const UNSAVED_RESOLVED = "unsaved-resolved" as const;
 
 /* Types */
@@ -232,9 +229,8 @@ export type DisconnectResult = {
 };
 
 /**
- *  Why the microphone ended a recording on its own, as the recorder said
- *  it. It outranks every problem after it, so the note says it whatever
- *  came next.
+ *  Why the microphone stopped on its own. For delivered text this takes
+ *  precedence over cleanup and paste problems.
  */
 export type Ended = "MicrophoneDisconnected" | "MicrophoneAccessOff" | "MicrophoneStopped" | "DiskFull";
 
@@ -368,7 +364,7 @@ export type Microphone_Deserialize =
 { kind: "idle";
 /**
  *  Why the last press left no recording handed over, when it did.
- *  No note can say it, so this does, until the next recording opens.
+ *  Cleared when the next recording opens.
  */
 failure?: NotRecorded_Deserialize | null } |
 /**
@@ -399,7 +395,7 @@ export type Microphone_Serialize =
 { kind: "idle";
 /**
  *  Why the last press left no recording handed over, when it did.
- *  No note can say it, so this does, until the next recording opens.
+ *  Cleared when the next recording opens.
  */
 failure: NotRecorded_Serialize | null } |
 /**
@@ -446,7 +442,7 @@ export type Need =
 /**  Paste at the cursor is on, and macOS has not allowed it. */
 { need: "accessibility" };
 
-/**  A failure no note says: a press that left no recording handed over. */
+/**  A failed press that handed no recording to the worker. */
 export type NotRecorded = NotRecorded_Serialize | NotRecorded_Deserialize;
 
 export type NotRecordedName =
@@ -460,7 +456,7 @@ export type NotRecordedName =
 /**  The worker could not accept the recording. Any remaining audio stays in History. */
 "NotSaved";
 
-/**  A failure no note says: a press that left no recording handed over. */
+/**  A failed press that handed no recording to the worker. */
 export type NotRecorded_Deserialize = {
 	name: NotRecordedName,
 	/**  The cause's own message. */
@@ -469,7 +465,7 @@ export type NotRecorded_Deserialize = {
 	ended?: Ended | null,
 };
 
-/**  A failure no note says: a press that left no recording handed over. */
+/**  A failed press that handed no recording to the worker. */
 export type NotRecorded_Serialize = {
 	name: NotRecordedName,
 	/**  The cause's own message. */
@@ -519,11 +515,7 @@ export type Pressed_Serialize = {
 	id: string | null,
 };
 
-/**
- *  The first thing that went wrong with a recording: one list for every
- *  status. Which of them a status carries is what the worker writes
- *  (`worker.rs`), not something this type holds a note to.
- */
+/**  The worker chooses at most one problem to report with each outcome. */
 export type Problem =
 /**  The microphone went away while recording. */
 "MicrophoneDisconnected" |
@@ -547,13 +539,10 @@ export type Problem =
 "NoKey" |
 /**  The chosen model is not on this computer. */
 "NoModel" |
-/**  The clipboard refused the text, which the body holds. */
+/**  The clipboard refused the transcript. */
 "NotCopied";
 
-/**
- *  What a recording is doing while the worker has it. It is said to the
- *  windows and never written: a note says only how a recording ended.
- */
+/**  Live progress is sent to the windows but never written to SQLite. */
 export type Progress =
 /**  With the model or the server, or waiting its turn for them. */
 { status: "transcribing"; durationMs: number } |
@@ -647,6 +636,8 @@ original?: string; problem?: Problem; reason?: string } |
 { status: "kept"; durationMs: number; original?: string; problem: Problem; reason?: string } |
 /**  A step failed, and the text did not reach the person. */
 { status: "failed"; durationMs: number; original?: string; problem: Problem; reason: string };
+
+export type Result<T, E> = ({ Ok: T }) & { Err?: never } | ({ Err: E }) & { Ok?: never };
 
 /**
  *  One caller owns these words. Practice can show partial text for review,
@@ -757,22 +748,25 @@ export type Settings_Serialize = {
 	"preferences.source": PreferencesSource,
 };
 
-/**
- *  A step of a recording as the pill shows it: under way, or how it ended,
- *  in the shape a note's front matter has.
- */
+export type ShortcutReview = ShortcutReview_Serialize | ShortcutReview_Deserialize;
+
+export type ShortcutReview_Deserialize = {
+	token: string,
+	result?: Result<Review_Deserialize, string> | null,
+};
+
+export type ShortcutReview_Serialize = {
+	token: string,
+	result: Result<Review_Serialize, string> | null,
+};
+
+/**  History and the pill show either live progress or a completed outcome. */
 export type Step = Step_Serialize | Step_Deserialize;
 
-/**
- *  A step of a recording as the pill shows it: under way, or how it ended,
- *  in the shape a note's front matter has.
- */
+/**  History and the pill show either live progress or a completed outcome. */
 export type Step_Deserialize = Progress | Recording_Deserialize;
 
-/**
- *  A step of a recording as the pill shows it: under way, or how it ended,
- *  in the shape a note's front matter has.
- */
+/**  History and the pill show either live progress or a completed outcome. */
 export type Step_Serialize = Progress | Recording_Serialize;
 
 /**

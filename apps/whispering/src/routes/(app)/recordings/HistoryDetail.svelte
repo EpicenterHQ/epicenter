@@ -11,16 +11,18 @@
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { mutation, runMutation } from 'wellcrafted/query';
+	import { createMutation } from '@tanstack/svelte-query';
+	import { messageOf } from 'wellcrafted/error';
+	import { mutation } from 'wellcrafted/query';
 
+	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
 	import { dayLabel, formatDuration } from '#lib/feed.ts';
 	import { copies, revealRecording } from '#lib/feedback.ts';
-	import { app, queryClient } from '#lib/queries.ts';
+	import { app } from '#lib/queries.ts';
 	import { recordings } from '#lib/recordings.ts';
 	import {
 		hasTranscript,
 		isBusy,
-		type Listed,
 		showResult,
 		showUntranscribed,
 	} from '#lib/result.ts';
@@ -55,11 +57,10 @@
 		class?: string;
 	} = $props();
 
-	const busy = $derived(item.note ? isBusy(item.note) : false);
-	const instead = $derived(
-		busy || !item.text ? showUntranscribed(item) : undefined,
-	);
+	const instead = $derived(showUntranscribed(item));
+	const busy = $derived(isBusy(item.note));
 	const durationMs = $derived(item.note?.durationMs ?? 0);
+	const outcome = $derived(isBusy(item.note) ? null : item.note);
 	const original = $derived(copies.original(item));
 	const editLabel = $derived(
 		item.text ? 'Edit transcript' : 'Write transcript',
@@ -76,29 +77,13 @@
 	let editing = $state(false);
 	let draft = $state('');
 	let target = $state({ id: '', base: '' });
-	let saving = $state(false);
-	let error = $state('');
+	const correction = createMutation(() => mutation(app.recordings.correct));
 
 	function edit() {
 		target = { id: item.id, base: item.text };
 		draft = item.text;
-		error = '';
+		correction.reset();
 		editing = true;
-	}
-
-	async function save() {
-		saving = true;
-		try {
-			const { error: failure } = await runMutation(
-				queryClient,
-				mutation(app.recordings.correct),
-				{ ...target, text: draft },
-			);
-			if (failure) error = failure.message;
-			else editing = false;
-		} finally {
-			saving = false;
-		}
 	}
 
 	export function readSelection() {
@@ -146,16 +131,20 @@
 				autofocus
 				rows={8}
 				bind:value={draft}
-				disabled={saving}
+				disabled={correction.isPending}
 			/>
-			{#if error}<p role="alert" class="text-destructive">{error}</p>{/if}
+			{#if correction.isError}
+				<p role="alert" class="text-destructive">
+					{messageOf(correction.error)}
+				</p>
+			{/if}
 		</Dialog.Body>
 		<Dialog.Footer>
 			<Button
 				variant="outline"
 				command={{
 					label: 'Cancel',
-					disabled: saving,
+					disabled: correction.isPending,
 					run: () => {
 						editing = false;
 					},
@@ -165,8 +154,12 @@
 				command={{
 					label: 'Save transcript',
 					disabled: !draft.trim() || draft === target.base,
-					pending: saving,
-					run: save,
+					pending: correction.isPending,
+					run: () =>
+						correction.mutate(
+							{ ...target, text: draft },
+							{ onSuccess: () => (editing = false) },
+						),
 				}}
 			/>
 		</Dialog.Footer>
@@ -233,10 +226,10 @@
 				<ToneIcon tone={instead.tone} outline class="mt-0.5 size-4" />
 				<div class="flex min-w-0 flex-col gap-0.5">
 					<p class="font-medium">{instead.label}</p>
-					<!-- A result with no reason of its own (no speech, no note) still says what to do. -->
+					<!-- A result with no reason of its own (silence or interrupted audio) still says what to do. -->
 					{#if instead.detail}
 						<p class="text-muted-foreground">{instead.detail}</p>
-					{:else if item.audio && !item.note?.original && instead.tone !== 'busy'}
+					{:else if item.audio && !outcome?.original && !busy}
 						<p class="text-muted-foreground">
 							Nothing was transcribed. Play it to check.
 						</p>
@@ -252,8 +245,8 @@
 				</div>
 			</div>
 		{:else}
-			{#if item.note?.problem === 'NotCopied'}
-				<ResultAlert shown={showResult(item.note)} />
+			{#if outcome?.problem === 'NotCopied'}
+				<ResultAlert shown={showResult(outcome)} />
 			{/if}
 			<p
 				bind:this={transcript}
@@ -265,7 +258,7 @@
 
 		{#if recordings.desktop && item.audio}{@render player()}{/if}
 
-		{#if original && item.note?.original}
+		{#if original && outcome?.original}
 			<div
 				class="text-muted-foreground flex flex-col gap-1 border-s-2 ps-3 text-sm"
 			>
@@ -276,7 +269,7 @@
 					bind:this={originalText}
 					class="wrap-anywhere whitespace-pre-wrap select-text"
 				>
-					{item.note.original}
+					{outcome.original}
 				</p>
 				<Button variant="ghost" class="-ms-2.5 w-fit" command={original} />
 			</div>

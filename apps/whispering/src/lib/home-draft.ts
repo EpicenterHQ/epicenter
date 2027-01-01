@@ -1,4 +1,4 @@
-type Draft = { base: string | null; text: string | null };
+export type Draft = { base: string | null; text: string | null };
 
 export function parseDraft(raw: string, home?: string): Draft {
 	const value = JSON.parse(raw);

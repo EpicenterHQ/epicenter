@@ -15,13 +15,15 @@
 	import Lock from '@lucide/svelte/icons/lock-keyhole';
 	import TextCursor from '@lucide/svelte/icons/text-cursor';
 	import { createQuery } from '@tanstack/svelte-query';
+	import { messageOf } from 'wellcrafted/error';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
 	import microphone from '#lib/assets/studio-microphone.png';
 	import { commands } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { toastOnError } from '#lib/feedback.ts';
-	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
+	import { openFolder, saveSettings, toastOnError } from '#lib/feedback.ts';
+	import { downloadShare, startDownload } from '#lib/model-downloads.ts';
+	import { modelSize } from '#lib/models.tauri.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
 
@@ -39,7 +41,9 @@
 	const models = createQuery(() => query(app.models.list));
 	const chosen = $derived(settings.data?.['transcription.local.model']);
 	const missing = $derived(needs.data?.some((n) => n.need === 'model'));
-	const model = $derived(missing && models.data?.find((m) => m.id === chosen));
+	const model = $derived(
+		missing ? models.data?.find((m) => m.id === chosen) : undefined,
+	);
 	const denied = $derived(
 		dictation.needs().some((n) => n.need === 'microphone'),
 	);
@@ -85,7 +89,7 @@
 				warning = data.warning ?? undefined;
 			}
 		} catch (error) {
-			warning = String(error);
+			warning = messageOf(error);
 		} finally {
 			waiting = false;
 		}
@@ -109,7 +113,7 @@
 		enabled: step === 'welcome',
 	}));
 	const needsMic = $derived(denied || permission.data !== false || asking);
-	const share = $derived(chosen ? modelDownloads.share(chosen) : undefined);
+	const share = $derived(chosen ? downloadShare(chosen) : undefined);
 	const unavailable = $derived(
 		needs.isError ||
 			permission.isError ||
@@ -162,21 +166,20 @@
 	async function download() {
 		if (!model || share !== undefined) return;
 		downloadError = undefined;
-		const { error } = await modelDownloads.start(model.id);
-		downloadError = error?.message;
+		const { error } = await startDownload(model.id);
+		if (error !== null) downloadError = messageOf(error);
 	}
 
 	async function paste() {
 		if (!pasting) {
 			saving = true;
-			const { error } = await runMutation(
-				queryClient,
-				mutation(app.settings.update),
+			const saved = await saveSettings(
 				{ 'output.paste': true },
+				'Could not enable automatic paste',
 			);
-			if (error) {
+			if (!saved) {
 				saving = false;
-				return toastOnError(error, 'Could not enable automatic paste');
+				return;
 			}
 		}
 		saving = true;
@@ -256,7 +259,7 @@
 					>
 				{:else if step === 'welcome'}
 					<FirstRun
-						model={model || undefined}
+						{model}
 						onstart={() => {
 							void download();
 							go(needsMic ? 'mic' : 'record');
@@ -295,11 +298,7 @@
 								folder === 'legacyRecordings'
 									? 'Open previous recordings folder'
 									: 'Open Whispering 7 folder',
-							run: async () => {
-								const { error } = await commands.filesReveal(folder);
-								if (error !== null)
-									toastOnError({ message: error }, 'Could not open the folder');
-							},
+							run: () => openFolder(folder),
 						}}
 						<CommandTrigger
 							class={buttonStyles({ variant: 'outline' })}
@@ -529,9 +528,7 @@
 						<Button
 							variant="outline"
 							command={{
-								label: `${downloadError ? 'Try again' : 'Download model'} · ${Math.round(
-									model.sizeBytes / 1_000_000,
-								)} MB`,
+								label: `${downloadError ? 'Try again' : 'Download model'} · ${modelSize(model)}`,
 								run: download,
 							}}
 						/>

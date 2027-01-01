@@ -6,13 +6,18 @@ import {
 	formatDuration,
 	groupByDay,
 	matches,
+	searchWords,
 	usage,
 } from './feed';
 
 test('matches needs every word, in any order and case', () => {
-	expect(matches('Tell Sam I will be late', 'sam LATE')).toBe(true);
-	expect(matches('Tell Sam I will be late', 'sam early')).toBe(false);
-	expect(matches('anything', '  ')).toBe(true);
+	expect(matches('Tell Sam I will be late', searchWords('sam LATE'))).toBe(
+		true,
+	);
+	expect(matches('Tell Sam I will be late', searchWords('sam early'))).toBe(
+		false,
+	);
+	expect(matches('anything', searchWords('  '))).toBe(true);
 });
 
 describe('dayLabel', () => {
@@ -53,13 +58,13 @@ describe('excerpt', () => {
 		'The quarterly numbers look fine, but we should move the launch to the week after the holidays.';
 
 	test('starts at the beginning with no query', () => {
-		expect(excerpt(text, '', 20)).toEqual([
+		expect(excerpt(text, searchWords(''), 20)).toEqual([
 			{ text: 'The quarterly…', hit: false },
 		]);
 	});
 
 	test('centres on the first searched word and marks every one', () => {
-		const parts = excerpt(text, 'launch week', 40);
+		const parts = excerpt(text, searchWords('launch week'), 40);
 		expect(parts.map((part) => part.text).join('')).toBe(
 			'…move the launch to the week after the…',
 		);
@@ -71,14 +76,14 @@ describe('excerpt', () => {
 
 	test('shows a text that fits from its start, whatever it matched', () => {
 		expect(
-			excerpt(text, 'holidays', 200)
+			excerpt(text, searchWords('holidays'), 200)
 				.map((part) => part.text)
 				.join(''),
 		).toBe(text);
 	});
 
 	test('marks a match whatever its case', () => {
-		expect(excerpt('Call Dana', 'dana').at(-1)).toEqual({
+		expect(excerpt('Call Dana', searchWords('dana')).at(-1)).toEqual({
 			text: 'Dana',
 			hit: true,
 		});
