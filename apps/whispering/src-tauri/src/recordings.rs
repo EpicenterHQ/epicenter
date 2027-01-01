@@ -449,31 +449,42 @@ pub fn correct(dir: &Path, id: &str, base: &str, text: &str) -> Result<(), Strin
     Ok(())
 }
 
-/// Stage SQL deletes first. Keep the row available for retry on a file error.
-pub fn remove(dir: &Path, id: &str, connection: &mut Option<Connection>) -> Result<bool, String> {
-    if !is_id(id) {
-        return Err(format!("{id:?} is not a recording's id"));
+/// One selection or retention sweep, with an independent transaction per ID.
+pub struct Deletions<'a> {
+    dir: &'a Path,
+    db: Option<Connection>,
+}
+
+impl<'a> Deletions<'a> {
+    pub fn new(dir: &'a Path) -> Self {
+        Self { dir, db: None }
     }
-    // Open on the first eligible ID. Reuse the connection, never the transaction.
-    let db = match connection {
-        Some(db) => db,
-        None => connection.insert(open(dir)?),
-    };
-    let tx = db
-        .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(db_error)?;
-    let row = tx
-        .execute("DELETE FROM recordings WHERE id = ?", [id])
-        .map_err(db_error)?;
-    let legacy = tx
-        .execute("DELETE FROM imported_markdown WHERE id = ?", [id])
-        .map_err(db_error)?;
-    if legacy > 0 {
-        unlink(dir, format!("{id}.md"))?;
+
+    /// Stage SQL deletes first. Keep the row available for retry on a file error.
+    pub fn remove(&mut self, id: &str) -> Result<bool, String> {
+        if !is_id(id) {
+            return Err(format!("{id:?} is not a recording's id"));
+        }
+        let db = match &mut self.db {
+            Some(db) => db,
+            None => self.db.insert(open(self.dir)?),
+        };
+        let tx = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        let row = tx
+            .execute("DELETE FROM recordings WHERE id = ?", [id])
+            .map_err(db_error)?;
+        let legacy = tx
+            .execute("DELETE FROM imported_markdown WHERE id = ?", [id])
+            .map_err(db_error)?;
+        if legacy > 0 {
+            unlink(self.dir, format!("{id}.md"))?;
+        }
+        let audio = unlink(self.dir, format!("{id}.webm"))?;
+        tx.commit().map_err(db_error)?;
+        Ok(row > 0 || legacy > 0 || audio)
     }
-    let audio = unlink(dir, format!("{id}.webm"))?;
-    tx.commit().map_err(db_error)?;
-    Ok(row > 0 || legacy > 0 || audio)
 }
 
 /// A recording as it appears in the list.
@@ -946,13 +957,13 @@ mod tests {
         assert_eq!(notes[0].text, "new text");
         assert_eq!(notes[0].note, Some(Step::Ended(copied(5, None))));
 
-        let mut connection = None;
-        assert_eq!(remove(&dir, "a", &mut connection), Ok(true));
+        let mut deletions = Deletions::new(&dir);
+        assert_eq!(deletions.remove("a"), Ok(true));
         assert!(!path.exists());
         assert!(!dir.join("a.webm").exists());
         std::fs::write(&path, original).unwrap();
         assert!(list(&dir, |_| false).unwrap().is_empty());
-        assert_eq!(remove(&dir, "a", &mut connection), Ok(false));
+        assert_eq!(deletions.remove("a"), Ok(false));
         assert!(path.exists());
     }
 
@@ -1014,13 +1025,13 @@ mod tests {
         recover(&dir).unwrap();
         std::fs::remove_file(&source).unwrap();
         std::fs::create_dir(&source).unwrap();
-        let mut connection = None;
-        assert!(remove(&dir, "a", &mut connection).is_err());
+        let mut deletions = Deletions::new(&dir);
+        assert!(deletions.remove("a").is_err());
         assert_eq!(list(&dir, |_| false).unwrap()[0].text, "sensitive");
         assert!(audio.exists());
         std::fs::remove_dir(&source).unwrap();
         std::fs::write(&source, "sensitive").unwrap();
-        assert_eq!(remove(&dir, "a", &mut connection), Ok(true));
+        assert_eq!(deletions.remove("a"), Ok(true));
         assert!(!source.exists() && !audio.exists());
         assert!(list(&dir, |_| false).unwrap().is_empty());
     }
@@ -1209,7 +1220,7 @@ mod tests {
         let row = get(&open(&dir).unwrap(), "a").unwrap().unwrap();
         assert_eq!(row.original.as_deref(), Some("first"));
         assert_eq!(row.transcript.as_deref(), Some("third"));
-        remove(&dir, "a", &mut None).unwrap();
+        Deletions::new(&dir).remove("a").unwrap();
         assert!(correct(&dir, "a", "third", "lost").is_err());
     }
 
@@ -1219,11 +1230,11 @@ mod tests {
         write(&dir, "a", &copied(5, None), "hello").unwrap();
         std::fs::write(dir.join("a.webm"), "audio").unwrap();
         std::fs::write(dir.join("b.webm"), "audio").unwrap();
-        let mut connection = None;
-        assert_eq!(remove(&dir, "a", &mut connection), Ok(true));
-        assert_eq!(remove(&dir, "b", &mut connection), Ok(true));
-        assert_eq!(remove(&dir, "never", &mut connection), Ok(false));
-        assert!(remove(&dir, "../a", &mut connection).is_err());
+        let mut deletions = Deletions::new(&dir);
+        assert_eq!(deletions.remove("a"), Ok(true));
+        assert_eq!(deletions.remove("b"), Ok(true));
+        assert_eq!(deletions.remove("never"), Ok(false));
+        assert!(deletions.remove("../a").is_err());
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
     }
 
