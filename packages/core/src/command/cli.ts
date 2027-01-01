@@ -52,7 +52,7 @@ epicenter <app> <action> [<input>] run an action; the input is one JSON object
 epicenter serve                    run all apps and declared schedules on loopback
 epicenter serve restart            ask the running serve to check its code and restart
 epicenter serve check              validate the program without running jobs
-epicenter build [<app>]            build every app's UI, or one app's, with Vite
+epicenter build [<path>]            build all UIs or one mount (e.g. /pi)
 epicenter login --owner             read all synchronized app data for one hour
 epicenter --account <id> --owner [--json] [apps | collections <app> | records <app> <collection> [cursor] | record <app> <collection> <key> | document <app> <name>]
 epicenter logout --account <id> --owner
@@ -68,7 +68,7 @@ Otherwise run inside a project with epicenter.ts. The local port defaults to 474
 Put --port <number> before the command to override it, including on clients.
 Serve reads no .env. Only serve, serve check and build import your apps.
 epicenter serve restart: serve restarts only if the changed code loads.
-After changing a UI, run epicenter build <app>; serve shows the new build
+After changing a UI, run epicenter build <path>; serve shows the new build
 without a restart. Building needs vite in the home's package.json, and
 uses the home's vite.config.ts for plugins.
 Exit codes: 0 done, 1 failed or may have run, 2 did not run.`;
@@ -164,11 +164,9 @@ function homeText(listing: Listing, label: string, command: string) {
 		'',
 	];
 	if (listing.problem) return [...lines, listing.problem].join('\n');
+	if (listing.ui?.length) lines.push('UI: ' + listing.ui.join('  '), '');
 	if (!listing.apps.length)
-		return [
-			...lines,
-			'No apps yet: epicenter.ts passes none to defineEpicenter.',
-		].join('\n');
+		return [...lines, 'No action groups registered.'].join('\n');
 	return [
 		...lines,
 		...table(listing.apps.map((app) => [app.name, app.description])),
@@ -413,9 +411,9 @@ async function runCommand(words: string[], remote?: string): Promise<Answer> {
 				);
 		} else if (
 			args.length > 1 ||
-			(subcommand !== undefined && !isName(subcommand))
+			(subcommand !== undefined && !subcommand.startsWith('/'))
 		) {
-			return usage('Usage: epicenter build [<app>]');
+			return usage('Usage: epicenter build [<path>]');
 		}
 		const { data: home, error } = findHome(process.cwd(), port);
 		if (error) return Err(error);

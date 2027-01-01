@@ -33,7 +33,7 @@ test('serve refuses an apps object missing, and names that are not names', () =>
 		[],
 	);
 	expect(problemsOf({ counter: app })).toEqual([
-		'epicenter.ts must default-export defineEpicenter({ actions, apps })',
+		'epicenter.ts must default-export defineEpicenter({ actions, ui })',
 	]);
 	expect(
 		problemsOf({
@@ -44,7 +44,7 @@ test('serve refuses an apps object missing, and names that are not names', () =>
 		}),
 	).toEqual([
 		'The app name "Counter" must be lowercase letters, digits and dashes, starting with a letter',
-		'apps.counter has the action "do_it", which must be lowercase letters, digits and dashes, starting with a letter',
+		'actions.counter has the action "do_it", which must be lowercase letters, digits and dashes, starting with a letter',
 	]);
 });
 
@@ -62,11 +62,13 @@ test('serve refuses an app that is not one, an action not made by defineAction, 
 		},
 	});
 	expect(problems).toHaveLength(3);
-	expect(problems[0]).toBe('apps.flights must be a registered action group');
+	expect(problems[0]).toBe('actions.flights must be a registered action group');
 	expect(problems[1]).toStartWith(
-		'apps.counter.odd has an input schema that does not compile: Invalid regular expression',
+		'actions.counter.odd has an input schema that does not compile: Invalid regular expression',
 	);
-	expect(problems[2]).toBe('apps.counter.plain must be made with defineAction');
+	expect(problems[2]).toBe(
+		'actions.counter.plain must be made with defineAction',
+	);
 });
 
 test('serve refuses a ui that is not an imported index.html, or whose folder is the home or holds or sits in its records', () => {
@@ -77,27 +79,26 @@ test('serve refuses a ui that is not an imported index.html, or whose folder is 
 	const withUi = (ui: unknown) =>
 		programOf(
 			{
-				registrations: {
-					notes: { description: 'Notes', actions: { count }, ui },
-				},
+				registrations: {},
+				ui: { '/notes': ui },
 			},
 			home,
 		).problem?.split('\n') ?? [];
 	/** What `import page from` gives for the page in `folder`. */
 	const pageIn = (folder: string) => ({ index: join(folder, 'index.html') });
 	expect(withUi(pageIn(`${home}/apps/notes/ui`))).toEqual([]);
-	expect(withUi(undefined)).toEqual([]);
 	const notPage = [
-		"apps.notes.ui must be a page: import page from './ui/index.html', then apps: { notes: page }",
+		"ui[/notes] must be a page: import page from './ui/index.html', then ui: { '/notes': page }",
 	];
 	// The built-folder path an app used to name, and a page path not made absolute by Bun.
+	expect(withUi(undefined)).toEqual(notPage);
 	expect(withUi(`${home}/apps/notes/ui/dist`)).toEqual(notPage);
 	expect(withUi({ index: 'ui/index.html' })).toEqual(notPage);
 	expect(withUi({ index: `${home}/apps/notes/ui/app.html` })).toEqual([
-		"apps.notes.ui must be a page named index.html, such as import page from './ui/index.html'",
+		"ui[/notes] must be a page named index.html, such as import page from './ui/index.html'",
 	]);
 	const refused = [
-		'apps.notes.ui must be a page outside data/: its folder may not be the home or a folder in or around its data/',
+		'ui[/notes] must be a page outside data/: its folder may not be the home or a folder in or around its data/',
 	];
 	for (const folder of [
 		home,
@@ -117,9 +118,8 @@ test('serve refuses a ui that is not an imported index.html, or whose folder is 
 	expect(
 		programOf(
 			{
-				registrations: {
-					a: { description: 'A', actions: { count }, ui: pageIn('/srv') },
-				},
+				registrations: {},
+				ui: { '/a': pageIn('/srv') },
 			},
 			'/srv/..home',
 		).problem,
@@ -141,13 +141,8 @@ test("serve follows links before deciding a page's folder holds the home or its 
 		const problemOf = (folder: string, at = home) =>
 			programOf(
 				{
-					registrations: {
-						a: {
-							description: 'A',
-							actions: { count },
-							ui: { index: join(folder, 'index.html') },
-						},
-					},
+					registrations: {},
+					ui: { '/a': { index: join(folder, 'index.html') } },
 				},
 				at,
 			).problem;

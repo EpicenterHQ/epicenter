@@ -5,6 +5,12 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
+## 0.12.0 (2027-01-01)
+
+**Changes you must make**
+
+Use lowercase path segments starting with a letter and containing only letters, digits and dashes in cross-screen command links. `isAppHref` now accepts root and nested mounts such as `/#/today` and `/agents/pi/#/c/123` rather than assuming the `/apps/` prefix.
+
 ## 0.11.0 (2027-01-01)
 
 **Changes you must make**

@@ -1,5 +1,9 @@
 # @epicenter/bun
 
+## 0.14.1 (2027-01-01)
+
+Pin Core 0.17.0 for homes with path-mounted screens. No storage changes.
+
 ## 0.14.0 (2027-01-01)
 
 Breaking: remove `sqlite`, SQL types and adapter helpers. Open app databases with `bun:sqlite`. Document storage is unchanged.

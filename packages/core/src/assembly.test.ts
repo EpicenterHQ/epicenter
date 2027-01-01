@@ -37,7 +37,7 @@ test('pages and action groups register independently under the same or different
 	const home = defineEpicenter({
 		origin: 'https://studio.example.com:4747',
 		actions,
-		apps: { tasks: page, dashboard: page },
+		ui: { '/tasks': page, '/dashboard': page },
 		schedules: {
 			morning: { cron, action: 'archive.get', input: { id: 'a' } },
 			evening: { cron, action: 'tasks.list' },
@@ -47,7 +47,9 @@ test('pages and action groups register independently under the same or different
 	expectTypeOf<ActionAddress<typeof home.registrations>>().toEqualTypeOf<
 		'tasks.get' | 'tasks.list' | 'archive.get'
 	>();
-	expectTypeOf<keyof Client<typeof home>['dashboard']>().toEqualTypeOf<never>();
+	expectTypeOf<keyof Client<typeof home>>().toEqualTypeOf<
+		'tasks' | 'archive'
+	>();
 	expectTypeOf(home.registrations.tasks.actions.get).toEqualTypeOf<
 		typeof get
 	>();
@@ -55,14 +57,8 @@ test('pages and action groups register independently under the same or different
 	expect(program.problem).toBeUndefined();
 	expect(program.originHostname).toBe('studio.example.com');
 	expect(program.apps.tasks?.description).toBe('Current tasks');
-	expect(program.apps.tasks?.ui).toBe(page);
-	expect(program.apps.dashboard).toEqual({
-		description: 'dashboard',
-		actions: {},
-		ui: page,
-	});
-	expect(program.apps.archive?.description).toBe('archive');
-	expect(program.apps.archive?.ui).toBeUndefined();
+	expect(program.ui).toEqual({ '/tasks': page, '/dashboard': page });
+	expect(Object.keys(program.apps)).toEqual(['tasks', 'archive']);
 	expect(program.schedules?.[0]?.target.key).toEqual(['archive', 'get']);
 	expect(typeof program.fetch).toBe('function');
 });
@@ -78,12 +74,33 @@ test('actions alone give browser clients their exact calls', () => {
 	expect(programOf(home, import.meta.dir).problem).toBeUndefined();
 });
 
+test('ambiguous mounts and overlaps with reserved routes fail before serving', () => {
+	for (const path of [
+		'tasks',
+		'/tasks/',
+		'//example',
+		'/a/../b',
+		'/x%2fy',
+		'/actions',
+		'/actions/run',
+		'/assets/js',
+	]) {
+		const home = defineEpicenter({
+			actions: {},
+			ui: { '/': page, [path]: page },
+		});
+		expect(programOf(home, import.meta.dir).problem).toContain(
+			'Invalid or reserved UI mount',
+		);
+	}
+});
+
 test('a page can be the only entry in a home', () => {
-	const home = defineEpicenter({ actions: {}, apps: { dashboard: page } });
+	const home = defineEpicenter({ actions: {}, ui: { '/': page } });
 	expectTypeOf<
 		ActionAddress<typeof home.registrations>
 	>().toEqualTypeOf<never>();
-	expect(programOf(home, import.meta.dir).apps.dashboard?.ui).toBe(page);
+	expect(programOf(home, import.meta.dir).ui?.['/']).toBe(page);
 });
 
 test('misspelled options and invalid declarations cannot disappear during registration', () => {
@@ -95,17 +112,16 @@ test('misspelled options and invalid declarations cannot disappear during regist
 	expect(() => defineEpicenter(typo)).toThrow('mcpTools');
 	expect(() =>
 		// @ts-expect-error An invalid group must not become an empty page.
-		defineEpicenter({ actions: { tasks: null }, apps: { tasks: page } }),
+		defineEpicenter({ actions: { tasks: null }, ui: { '/tasks': page } }),
 	).toThrow('actions.tasks');
-	expect(() =>
-		// @ts-expect-error A declared page must not disappear if the import is missing.
-		defineEpicenter({ actions, apps: { tasks: undefined } }),
-	).toThrow('apps.tasks');
+	// @ts-expect-error Undefined pages must fail validation at load.
+	const missing = defineEpicenter({ actions, ui: { '/tasks': undefined } });
+	expect(programOf(missing, import.meta.dir).problem).toContain('ui[/tasks]');
 	const combined = {
 		apps: { tasks: { description: 'Tasks', actions: { list }, ui: page } },
 	};
 	// @ts-expect-error The actions map is required even for screen-only homes.
-	expect(() => defineEpicenter(combined)).toThrow('actions');
+	expect(() => defineEpicenter(combined)).toThrow('apps');
 	expect(programOf(combined, import.meta.dir).problem).toContain(
 		'defineEpicenter',
 	);
@@ -132,8 +148,8 @@ export function typed() {
 	const job = { cron, action: 'tasks.get', input: { id: 2 } } as const;
 	// @ts-expect-error The get action needs a string id.
 	defineEpicenter({ actions, schedules: { job } });
-	// @ts-expect-error The CLI reserves this name for its build command.
-	defineEpicenter({ actions, apps: { build: page } });
+	// @ts-expect-error A mount is an absolute path, not an action name.
+	defineEpicenter({ actions, ui: { build: page } });
 }
 
 test('retired view handlers cannot silently go unused', () => {

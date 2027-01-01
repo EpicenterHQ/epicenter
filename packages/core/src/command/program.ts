@@ -26,6 +26,7 @@ import type { Action } from '../action.js';
 import type { App, FetchHandler } from '../epicenter.js';
 import { isPlainObject } from '../json.js';
 import { isName, NAME_RULE } from '../name.js';
+import { isMount } from '../paths.js';
 import type { Home } from './home.js';
 import { compileSchedules, type Schedule } from './schedules.js';
 
@@ -81,6 +82,7 @@ export type Program = {
 		string,
 		Omit<App, 'actions'> & { actions: Record<string, RegisteredAction> }
 	>;
+	ui?: Readonly<Record<string, { index: string }>>;
 	schedules?: readonly Schedule[];
 	fetch?: FetchHandler;
 	/** Why `epicenter.ts` did not load; then there are no apps. */
@@ -163,17 +165,17 @@ const isPage = (ui: unknown): ui is { index: string } =>
 	ui !== null &&
 	typeof (ui as { index?: unknown }).index === 'string';
 
-/** What serve refuses in an app's `ui`, or undefined. */
-function uiProblem(name: string, ui: unknown, home: string) {
+/** Validate the page before letting its scripts call actions. */
+function checkedPage(name: string, ui: unknown, home: string) {
 	if (!isPage(ui) || !isAbsolute(ui.index))
-		return `apps.${name}.ui must be a page: import page from './ui/index.html', then apps: { ${name}: page }`;
-	// Vite builds the folder's index.html, and serve answers /apps/<app>/ with it.
+		return `ui[${name}] must be a page: import page from './ui/index.html', then ui: { '${name}': page }`;
+	// Vite builds the folder's index.html, and serve answers the mount with it.
 	if (basename(ui.index) !== 'index.html')
-		return `apps.${name}.ui must be a page named index.html, such as import page from './ui/index.html'`;
+		return `ui[${name}] must be a page named index.html, such as import page from './ui/index.html'`;
 	const folder = dirname(ui.index);
 	if (holdsRecords(folder, home, real(folder)))
-		return `apps.${name}.ui must be a page outside data/: its folder may not be the home or a folder in or around its data/`;
-	return undefined;
+		return `ui[${name}] must be a page outside data/: its folder may not be the home or a folder in or around its data/`;
+	return ui;
 }
 
 /**
@@ -215,13 +217,14 @@ function parseOriginHostname(value: unknown): string | undefined {
 function register(exported: unknown, home: string): Program {
 	const {
 		registrations: apps,
+		ui = {},
 		origin,
 		schedules: declared,
 		fetch: customFetch,
 	} = isPlainObject(exported) ? exported : {};
 	if (!isPlainObject(apps))
 		return refused(
-			'epicenter.ts must default-export defineEpicenter({ actions, apps })',
+			'epicenter.ts must default-export defineEpicenter({ actions, ui })',
 		);
 	let originHostname: string | undefined;
 	if (origin !== undefined) {
@@ -234,6 +237,22 @@ function register(exported: unknown, home: string): Program {
 	if (customFetch !== undefined && typeof customFetch !== 'function')
 		return refused('Expected fetch to be a function');
 	const problems: string[] = [];
+	if (!isPlainObject(ui)) return refused('Expected ui to map paths to pages');
+	const mounts: Record<string, { index: string }> = Object.create(null);
+	for (const [path, page] of Object.entries(ui)) {
+		if (
+			!isMount(path) ||
+			path === '/actions' ||
+			path.startsWith('/actions/') ||
+			('/' in ui && (path === '/assets' || path.startsWith('/assets/')))
+		) {
+			problems.push(`Invalid or reserved UI mount: ${JSON.stringify(path)}`);
+			continue;
+		}
+		const checked = checkedPage(path, page, home);
+		if (typeof checked === 'string') problems.push(checked);
+		else mounts[path] = checked;
+	}
 	const registered: Program['apps'] = Object.create(null);
 	for (const [name, app] of Object.entries(apps)) {
 		if (name === 'serve' || name === 'build')
@@ -246,29 +265,27 @@ function register(exported: unknown, home: string): Program {
 			);
 		const actions = isPlainObject(app) ? app.actions : undefined;
 		if (!isPlainObject(actions)) {
-			problems.push(`apps.${name} must be a registered action group`);
+			problems.push(`actions.${name} must be a registered action group`);
 			continue;
 		}
-		const { description, ui } = app as App;
-		if (ui !== undefined) {
-			const problem = uiProblem(name, ui, home);
-			if (problem !== undefined) problems.push(problem);
-		}
+		const { description } = app as App;
 		const entries: Record<string, RegisteredAction> = Object.create(null);
-		registered[name] = Object.freeze({ description, ui, actions: entries });
+		registered[name] = Object.freeze({ description, actions: entries });
 		for (const [action, run] of Object.entries(actions)) {
 			if (action === 'then')
 				problems.push(
-					`apps.${name} uses the reserved browser action name then`,
+					`actions.${name} uses the reserved browser action name then`,
 				);
 			else if (!isName(action))
 				problems.push(
-					`apps.${name} has the action ${JSON.stringify(action)}, which must be ${NAME_RULE}`,
+					`actions.${name} has the action ${JSON.stringify(action)}, which must be ${NAME_RULE}`,
 				);
 			const input: unknown =
 				typeof run === 'function' ? (run as Partial<Action>).input : undefined;
 			if (!isPlainObject(input)) {
-				problems.push(`apps.${name}.${action} must be made with defineAction`);
+				problems.push(
+					`actions.${name}.${action} must be made with defineAction`,
+				);
 				continue;
 			}
 			const { data: entry, error } = trySync({
@@ -287,7 +304,7 @@ function register(exported: unknown, home: string): Program {
 			});
 			if (error !== null)
 				problems.push(
-					`apps.${name}.${action} has an input schema that does not compile: ${error}`,
+					`actions.${name}.${action} has an input schema that does not compile: ${error}`,
 				);
 			else entries[action] = entry;
 		}
@@ -296,6 +313,7 @@ function register(exported: unknown, home: string): Program {
 	if (problems.length) return refused(problems.join('\n'));
 	const program: Program = {
 		apps: Object.freeze(registered),
+		ui: Object.freeze(mounts),
 		...(originHostname === undefined ? {} : { originHostname }),
 		...(customFetch === undefined
 			? {}

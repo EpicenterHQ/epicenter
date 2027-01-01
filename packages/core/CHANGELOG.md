@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.0 (2027-01-01)
+
+Breaking: replace `apps: { pi: page }` with `ui: { '/pi': page }`. Mount paths are independent of action groups. Use `'/apps/pi'` to keep an existing address, or `'/'` for a home screen. Rebuild with `epicenter build` or select a path with `epicenter build /pi`. Discover mounts in the top-level `ui` array from `GET /actions/` instead of checking each group's `ui` flag.
+
 ## 0.16.0 (2027-01-01)
 
 Breaking: remove `/sqlite`, `/database` and SQL adapter exports. Applications import their own database libraries.

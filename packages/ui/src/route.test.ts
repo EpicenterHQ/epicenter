@@ -67,12 +67,13 @@ test('decodeSegment falls back to the raw string on invalid percent-encoding', (
 
 test('command links stay inside an app', () => {
 	expect(isAppHref('#/new')).toBe(true);
-	expect(isAppHref('/apps/notes/#/n/123')).toBe(true);
+	for (const href of ['/#/home', '/notes/#/n/123', '/agents/pi/#/c/123'])
+		expect(isAppHref(href)).toBe(true);
 	for (const href of [
 		'//host/',
 		'https://host/',
 		'/apps/../#/x',
-		'/apps/a/b/#/',
+		'/agents//pi/#/',
 		'/apps/%2e%2e/#/',
 	]) {
 		expect(isAppHref(href)).toBe(false);

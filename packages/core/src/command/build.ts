@@ -1,19 +1,4 @@
-/**
- * `epicenter build [<app>]`: build each app's UI, or one app's, with Vite,
- * into `.epicenter/build/<app>/`, where serve answers it at `/apps/<app>/`.
- *
- * The home registers an imported index.html in `apps`, for example
- * `apps: { tasks: page }`. Vite builds that page's folder. The library names
- * no framework: Vite reads the home's own `vite.config.ts`, so its plugins
- * come from there, and Vite itself is the home's dependency. Every URL is
- * relative (`base: './'`), since serve answers each app under its own
- * address.
- *
- * A build lands in a fresh folder beside the live one and replaces it only
- * when Vite succeeds, so a page that does not build leaves the screen serve
- * answers as it was. Serve reads the build on each request, so a rebuild
- * shows without a restart.
- */
+/** Build mounted pages with relative asset URLs. Replace a live build only after Vite succeeds. */
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, rename, rm } from 'node:fs/promises';
@@ -24,7 +9,6 @@ import { Err, Ok, type Result } from 'wellcrafted/result';
 
 import { ActionError, type Answer } from '../answer.js';
 import { prepareEpicenter } from '../disk.js';
-import { isName } from '../name.js';
 import { builtUi } from '../paths.js';
 import type { Home } from './home.js';
 import { printAnswer, writeErr } from './output.js';
@@ -32,10 +16,10 @@ import { loadProgram, type Program } from './program.js';
 import { exitAlone } from './restart.js';
 
 const BuildError = defineErrors({
-	/** At least one app's UI did not build; each kept the build it had. */
-	BuildFailed: ({ apps, of }: { apps: string[]; of: number }) => ({
-		message: `${apps.length} of ${of} ${of === 1 ? 'app' : 'apps'} did not build: ${apps.join(', ')}`,
-		apps,
+	/** At least one mount's UI did not build; each kept the build it had. */
+	BuildFailed: ({ mounts, of }: { mounts: string[]; of: number }) => ({
+		message: `${mounts.length} of ${of} ${of === 1 ? 'page' : 'pages'} did not build: ${mounts.join(', ')}`,
+		mounts,
 	}),
 });
 
@@ -79,17 +63,17 @@ async function viteOf(home: string): Promise<Result<Vite, string>> {
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
 
 /**
- * Build the page `index` into `app`'s build in `home`, replacing it only when
+ * Build the page `index` into `mount`'s build in `home`, replacing it only when
  * Vite succeeds; or Vite's error, and the build that was there stays.
  */
-async function buildApp(
+async function buildPage(
 	vite: Vite,
 	home: string,
-	app: string,
+	mount: string,
 	index: string,
 ): Promise<Result<void, string>> {
-	const live = builtUi(home, app);
-	// An app name holds no dot, so neither folder can be another app's build.
+	const live = builtUi(home, mount);
+	// A build key holds no dot, so neither folder can be another mount's build.
 	const id = randomUUID().slice(0, 8);
 	const fresh = `${live}.new-${id}`;
 	const old = `${live}.old-${id}`;
@@ -105,7 +89,7 @@ async function buildApp(
 			logLevel: 'error',
 			build: { outDir: fresh, emptyOutDir: true },
 		});
-		// A config that changed Vite's input could leave the app no page.
+		// A config that changed Vite's input could leave the mount no page.
 		if (!existsSync(join(fresh, 'index.html')))
 			throw new Error('Vite wrote no index.html');
 	} catch (cause) {
@@ -130,79 +114,68 @@ async function buildApp(
 	return Ok(undefined);
 }
 
-/** What `buildApps` says as each app ends: built, or failed with Vite's error. */
+/** What `buildPages` says as each mount ends: built, or failed with Vite's error. */
 export type BuildReport = (
-	app: string,
+	mount: string,
 	outcome: { seconds: number; error?: string },
 ) => void;
 
-const printReport: BuildReport = (app, { seconds, error }) => {
+const printReport: BuildReport = (mount, { seconds, error }) => {
 	if (error === undefined)
 		process.stdout.write(
-			`${app}: built in ${seconds < 1 ? `${Math.round(seconds * 1000)} ms` : `${seconds.toFixed(1)} s`}\n`,
+			`${mount}: built in ${seconds < 1 ? `${Math.round(seconds * 1000)} ms` : `${seconds.toFixed(1)} s`}\n`,
 		);
-	else writeErr(`${app}: failed\n${error}`);
+	else writeErr(`${mount}: failed\n${error}`);
 };
 
 /**
- * Build the UI of every app in `apps` that names one, or only of `only`,
+ * Build all mounts or the single path `only`,
  * one after another, into the home `home`'s `.epicenter/build/`. One that fails
  * keeps its last build and does not stop the rest; the answer is an error
  * naming each that failed.
  */
-export async function buildApps(
+export async function buildPages(
 	home: string,
-	apps: Program['apps'],
+	ui: Program['ui'],
 	only?: string,
 	report: BuildReport = printReport,
 ): Promise<Answer> {
-	if (only !== undefined) {
-		if (!isName(only) || !Object.hasOwn(apps, only))
-			return ActionError.NotStarted({
-				message: `There is no app "${only}"`,
-				next: 'epicenter',
-			});
-		if (apps[only]?.ui === undefined)
-			return ActionError.NotStarted({
-				message: `${only} has no UI to build: its app returns no ui`,
-			});
-	}
-	const pages = Object.entries(apps).flatMap(([name, app]) =>
-		app.ui !== undefined && (only === undefined || name === only)
-			? [[name, app.ui.index] as const]
-			: [],
+	const pages = Object.entries(ui ?? {}).filter(
+		([path]) => only === undefined || path === only,
 	);
-	if (!pages.length) return Ok('No app has a UI to build.');
+	if (!pages.length && only !== undefined)
+		return ActionError.NotStarted({ message: `No UI mounted at "${only}"` });
+	if (!pages.length) return Ok('No UI to build.');
 	const { data: vite, error } = await viteOf(home);
 	if (error !== null)
 		return ActionError.NotStarted({ message: error, next: 'bun add -d vite' });
 	const failed: string[] = [];
-	for (const [app, index] of pages) {
+	for (const [mount, { index }] of pages) {
 		const started = performance.now();
-		const { error } = await buildApp(vite, home, app, index);
+		const { error } = await buildPage(vite, home, mount, index);
 		const seconds = (performance.now() - started) / 1000;
-		if (error !== null) failed.push(app);
-		report(app, error === null ? { seconds } : { seconds, error });
+		if (error !== null) failed.push(mount);
+		report(mount, error === null ? { seconds } : { seconds, error });
 	}
 	return failed.length
-		? BuildError.BuildFailed({ apps: failed, of: pages.length })
+		? BuildError.BuildFailed({ mounts: failed, of: pages.length })
 		: Ok(null);
 }
 
 /**
- * `epicenter build [<app>]`: load the home's program, as `serve check` does,
+ * `epicenter build [<path>]`: load the home's program, as `serve check` does,
  * and build its UIs. Exits 0 when every UI built, 2 when nothing could start
- * (the program did not load, no such app, no Vite), and 1 when one failed.
+ * (the program did not load, no such mount, no Vite), and 1 when one failed.
  */
 export async function buildHome(home: Home, only?: string): Promise<never> {
 	process.chdir(home.folder);
-	const { apps, problem } = await loadProgram(home);
+	const { ui, problem } = await loadProgram(home);
 	let answer: Answer;
 	if (problem !== undefined)
 		answer = ActionError.NotStarted({ message: problem });
 	else {
 		prepareEpicenter(home.folder);
-		answer = await buildApps(home.folder, apps, only).catch((cause) =>
+		answer = await buildPages(home.folder, ui, only).catch((cause) =>
 			ActionError.Threw({ message: messageOf(cause) }),
 		);
 	}

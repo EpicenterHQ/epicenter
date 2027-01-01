@@ -5,13 +5,13 @@
  * ```ts
  * export default defineEpicenter({
  *   actions: { flights: flights(data) },
- *   apps: { flights: page },
+ *   ui: { '/trips': page },
  * });
  * ```
  *
  * An action group's key names the command (`epicenter flights daily`),
  * MCP tool prefix (`flights_daily`) and route (`/actions/flights/daily`).
- * Each page has its own key, used in `/apps/flights/`.
+ * Pages mount independently at URL paths.
  */
 import type { HTMLBundle } from 'bun';
 import type { Result } from 'wellcrafted/result';
@@ -25,20 +25,6 @@ import { isPlainObject } from './json.js';
 export type App = {
 	readonly description: string;
 	readonly actions: { readonly [name: string]: Action };
-	/**
-	 * The app's UI: its `index.html`, imported. `epicenter build` builds the
-	 * page's folder with Vite into `.epicenter/build/<app>/`, and serve answers
-	 * that build at `/apps/<app>/`. A page there may call every action in the
-	 * home, so naming one is a grant; serve refuses a page whose folder is
-	 * the home or in or around its `data/`. An app without one has no UI.
-	 *
-	 * ```ts
-	 * import page from './ui/index.html';
-	 *
-	 * defineEpicenter({ actions, apps: { flights: page } });
-	 * ```
-	 */
-	readonly ui?: HTMLBundle;
 };
 
 type Arguments<Input> = keyof Input extends never
@@ -76,19 +62,21 @@ export type Collection = DataDef & {
 	>;
 };
 
-/** Optional Web Fetch escape hatch for routes outside `/actions/` and `/apps/`. */
+/** Optional Web Fetch escape hatch for routes not handled by actions or mounted pages. */
 export type FetchHandler = (
 	request: Request,
 ) => Response | undefined | Promise<Response | undefined>;
 
-/** A home's program: its apps and scheduled calls, by name. */
+/** Action groups, mounted screens, schedules, and custom HTTP handling. */
 export type Epicenter<TApps extends Record<string, App> = Record<string, App>> =
 	{
 		readonly registrations: TApps;
+		/** Trusted pages by mount path. Each may call every action. */
+		readonly ui?: Readonly<Record<`/${string}`, HTMLBundle>>;
 		/** Optional public URL for remote access (e.g. `'https://studio.example.com:4747'`). */
 		readonly origin?: string;
 		readonly schedules?: Schedules;
-		/** Optional Web Fetch handler for routes outside `/actions/` and `/apps/`. */
+		/** Optional Web Fetch handler for routes not handled by actions or mounted pages. */
 		readonly fetch?: FetchHandler;
 	};
 
@@ -106,16 +94,11 @@ function isDescribed(group: Group): group is DescribedGroup {
 	return typeof group.description === 'string';
 }
 
-type Registrations<
-	TActions extends Names<Group>,
-	TPages extends Names<HTMLBundle>,
-> = {
-	readonly [K in (keyof TActions | keyof TPages) & string]: {
+type Registrations<A extends Names<Group>> = {
+	readonly [K in keyof A & string]: {
 		readonly description: string;
-		readonly actions: K extends keyof TActions
-			? Functions<TActions[K]>
-			: Record<never, never>;
-	} & (K extends keyof TPages ? { readonly ui: TPages[K] } : unknown);
+		readonly actions: Functions<A[K]>;
+	};
 };
 
 type Options<TApps extends ActionSources> = {
@@ -125,30 +108,28 @@ type Options<TApps extends ActionSources> = {
 };
 
 /**
- * Register actions by group and pages by name. Pages can call any group.
+ * Register actions by group and pages by URL path. Pages can call any group.
  * An action group may have no page and a page may have no action group.
  */
-type Home<A extends Names<Group>, P extends Names<HTMLBundle>> = {
+type Home<A extends Names<Group>> = {
 	actions: A;
-	apps?: P;
-} & Options<Registrations<A, P>>;
+	ui?: Epicenter['ui'];
+} & Options<Registrations<A>>;
 
-export function defineEpicenter<
-	const A extends Names<Group>,
-	const P extends Names<HTMLBundle> = Record<never, never>,
->(home: Home<A, P>): Epicenter<Registrations<A, P>>;
-export function defineEpicenter(
-	home: Home<Names<Group>, Names<HTMLBundle>>,
-): Epicenter {
+export function defineEpicenter<const A extends Names<Group>>(
+	home: Home<A>,
+): Epicenter<Registrations<A>>;
+export function defineEpicenter(home: Home<Names<Group>>): Epicenter {
 	for (const key of Object.keys(home)) {
-		if (!['origin', 'actions', 'apps', 'schedules', 'fetch'].includes(key))
+		if (!['origin', 'actions', 'ui', 'schedules', 'fetch'].includes(key))
 			throw new TypeError(`Unknown defineEpicenter option: ${key}`);
 	}
-	const { origin, actions, apps: pages = {}, schedules, fetch } = home;
+	const { origin, actions, ui = {}, schedules, fetch } = home;
 	if (!isPlainObject(actions))
 		throw new TypeError('Expected actions to name action groups');
-	if (!isPlainObject(pages)) throw new TypeError('Expected apps to name pages');
-	const apps: Record<string, App> = Object.create(null);
+	if (!isPlainObject(ui))
+		throw new TypeError('Expected ui to map paths to pages');
+	const registrations: Record<string, App> = Object.create(null);
 	for (const [name, group] of Object.entries(actions)) {
 		if (!isPlainObject(group))
 			throw new TypeError(`Expected actions.${name} to be an action group`);
@@ -157,13 +138,11 @@ export function defineEpicenter(
 				throw new TypeError(
 					`Expected actions.${name} to contain a description and actions only`,
 				);
-			apps[name] = { description: group.description, actions: group.actions };
-		} else apps[name] = { description: name, actions: group };
+			registrations[name] = {
+				description: group.description,
+				actions: group.actions,
+			};
+		} else registrations[name] = { description: name, actions: group };
 	}
-	for (const [name, ui] of Object.entries(pages)) {
-		if (ui === undefined)
-			throw new TypeError(`Expected apps.${name} to be a page`);
-		apps[name] = { ...(apps[name] ?? { description: name, actions: {} }), ui };
-	}
-	return { registrations: apps, origin, schedules, fetch };
+	return { registrations, ui, origin, schedules, fetch };
 }

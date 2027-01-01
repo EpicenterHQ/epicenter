@@ -1,5 +1,9 @@
 # @epicenter/browser
 
+## 0.24.1 (2027-01-01)
+
+Pin Core 0.17.0 for homes with path-mounted screens. No browser API changes.
+
 ## 0.24.0 (2027-01-01)
 
 Breaking: remove `/worker` and its SQLite WASM bundle. Export existing OPFS data with the previous release before switching engines.

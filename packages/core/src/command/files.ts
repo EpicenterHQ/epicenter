@@ -2,7 +2,7 @@
  * Shared static file serving for `epicenter serve` and opt-in `staticFiles()`.
  *
  * One safe path-resolution primitive (`resolveStaticFile`) backs both:
- * - `/apps/<app>/` (trusted PWA policy in `apps.ts`)
+ * - mounted UI paths (trusted PWA policy in `ui.ts`)
  * - `staticFiles(root, options)` (sandboxed policy for userland mounts in `fetch`)
  */
 
