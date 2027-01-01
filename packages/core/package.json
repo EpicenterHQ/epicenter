@@ -82,7 +82,6 @@
 		"vite": "catalog:"
 	},
 	"peerDependencies": {
-		"@tanstack/query-core": "^5.102.0",
 		"vite": "^8.0.0"
 	},
 	"peerDependenciesMeta": {
