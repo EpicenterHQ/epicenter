@@ -45,8 +45,6 @@ export type ActionListing = {
 export type AppListing = {
 	name: string;
 	description: string;
-	/** True when the app registers a UI served at `/apps/<name>/`. */
-	ui?: true;
 	actions: ActionListing[];
 };
 
@@ -66,6 +64,8 @@ export type Listing = {
 	/** When this serve started, as ISO-8601. A restart makes it later. */
 	startedAt: string;
 	apps: AppListing[];
+	/** UI mount paths, independent of action groups. */
+	ui: string[];
 	schedules?: ScheduleListing[];
 	/** Why `epicenter.ts` did not load, when it did not; then there are no apps. */
 	problem?: string;

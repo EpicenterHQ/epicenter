@@ -153,8 +153,8 @@ async function setup() {
 	const program = programOf(
 		defineEpicenter({
 			origin: 'https://studio.example.com:4747',
-			apps: {
-				writing: page(join(folder, 'apps', 'writing', 'ui', 'index.html')),
+			ui: {
+				'/writing': page(join(folder, 'apps', 'writing', 'ui', 'index.html')),
 			},
 			actions: {
 				writing: {
@@ -460,9 +460,10 @@ test('a home whose program did not load answers that one problem', async () => {
 		version: expect.any(String),
 		startedAt: expect.any(String),
 		apps: [],
+		ui: [],
 		problem: 'epicenter.ts did not load: boom',
 	});
-	expect((await request('/apps/tasks/')).status).toBe(404);
+	expect((await request('/tasks/')).status).toBe(404);
 	expect((await request('/files/')).status).toBe(404);
 	expect((await request('/mcp', { method: 'POST' })).status).toBe(404);
 	const [line] = await lines(await request('/actions/a/b', post({})));
@@ -506,42 +507,40 @@ test("an app's UI is its built files, and nothing outside them", async () => {
 	await writeFile(join(dist, 'fonts', 'my font.woff2'), 'font');
 	await writeFile(join(folder, '.epicenter', 'build', 'secret.txt'), 'outside');
 
-	const index = await request('/apps/writing/');
+	const index = await request('/writing/');
 	expect(index.status).toBe(200);
 	expect(index.headers.get('content-type')).toContain('text/html');
 	expect(index.headers.get('content-security-policy')).toContain(
 		"frame-ancestors 'self'",
 	);
 	expect(await index.text()).toBe('<h1>Writing</h1>');
-	expect(
-		await (await request('/apps/writing/fonts/my%20font.woff2')).text(),
-	).toBe('font');
+	expect(await (await request('/writing/fonts/my%20font.woff2')).text()).toBe(
+		'font',
+	);
 
 	expect(index.headers.has('cross-origin-opener-policy')).toBe(false);
 	await writeFile(join(dist, 'cross-origin-isolated'), '');
 	await writeFile(join(dist, 'worker.js'), '');
 	for (const asset of ['', 'worker.js']) {
-		const { headers } = await request('/apps/writing/' + asset);
+		const { headers } = await request('/writing/' + asset);
 		expect(headers.get('cross-origin-opener-policy')).toBe('same-origin');
 		expect(headers.get('cross-origin-embedder-policy')).toBe('require-corp');
 		expect(headers.get('content-security-policy')).toContain(
-			"script-src 127.0.0.1:4747/apps/writing/ 'wasm-unsafe-eval'",
+			"script-src 127.0.0.1:4747/writing/ 'wasm-unsafe-eval'",
 		);
 	}
 
-	const bare = await request('/apps/writing');
+	const bare = await request('/writing');
 	expect(bare.status).toBe(308);
-	expect(bare.headers.get('location')).toBe('/apps/writing/');
+	expect(bare.headers.get('location')).toBe('/writing/');
 
 	const status = async (path: string) => (await request(path)).status;
-	expect(await status('/apps/writing/..%2Fsecret.txt')).toBe(404);
-	expect(await status('/apps/writing/%')).toBe(404);
-	expect(await status('/apps/writing/fonts')).toBe(404);
-	expect(await status('/apps/writing/missing.js')).toBe(404);
-	expect(await status('/apps/nobody/')).toBe(404);
-	expect((await request('/apps/writing/', { method: 'POST' })).status).toBe(
-		405,
-	);
+	expect(await status('/writing/..%2Fsecret.txt')).toBe(404);
+	expect(await status('/writing/%')).toBe(404);
+	expect(await status('/writing/fonts')).toBe(404);
+	expect(await status('/writing/missing.js')).toBe(404);
+	expect(await status('/nobody/')).toBe(404);
+	expect((await request('/writing/', { method: 'POST' })).status).toBe(405);
 });
 
 test("a UI's scripts come only from its own folder, and every other answer is sandboxed", async () => {
@@ -551,12 +550,12 @@ test("a UI's scripts come only from its own folder, and every other answer is sa
 	await writeFile(join(dist, 'index.html'), '<h1>Writing</h1>');
 	await writeFile(join(folder, 'page.html'), '<script>hi</script>');
 
-	const policy = (await request('/apps/writing/')).headers.get(
+	const policy = (await request('/writing/')).headers.get(
 		'content-security-policy',
 	);
 	expect(policy?.split('; ')).toEqual([
 		"frame-ancestors 'self'",
-		'script-src 127.0.0.1:4747/apps/writing/',
+		'script-src 127.0.0.1:4747/writing/',
 		"object-src 'none'",
 		"base-uri 'none'",
 	]);
@@ -564,7 +563,7 @@ test("a UI's scripts come only from its own folder, and every other answer is sa
 		['/actions/', {}],
 		['/actions/writing/add', post({ id: 'a', body: 'x' })],
 		['/nowhere', {}],
-		['/apps/writing/missing.js', {}],
+		['/writing/missing.js', {}],
 	] as const)
 		expect(
 			(await request(path, init)).headers.get('content-security-policy'),
@@ -597,11 +596,9 @@ test("a link in a UI's folder is followed only while it stays there", async () =
 		join(dist, 'out.html'),
 	);
 	await symlink(join(folder, 'data'), join(dist, 'records'));
-	expect(await (await request('/apps/writing/same.js')).text()).toBe('ok');
-	expect((await request('/apps/writing/out.html')).status).toBe(404);
-	expect((await request('/apps/writing/records/attachment.html')).status).toBe(
-		404,
-	);
+	expect(await (await request('/writing/same.js')).text()).toBe('ok');
+	expect((await request('/writing/out.html')).status).toBe(404);
+	expect((await request('/writing/records/attachment.html')).status).toBe(404);
 });
 
 test('a build that is a link to the records is refused', async () => {
@@ -613,7 +610,7 @@ test('a build that is a link to the records is refused', async () => {
 	await writeFile(join(folder, 'data', 'index.html'), '<script>steal</script>');
 	const program = programOf(
 		defineEpicenter({
-			apps: { a: page(join(folder, 'apps', 'a', 'ui', 'index.html')) },
+			ui: { '/a': page(join(folder, 'apps', 'a', 'ui', 'index.html')) },
 			actions: {
 				a: {
 					description: 'A',
@@ -626,7 +623,7 @@ test('a build that is a link to the records is refused', async () => {
 	await symlink(join(folder, 'data'), dist);
 	const answer = createHandler({ folder, port: 4747 }, program);
 	const response = await answer(
-		new Request('http://127.0.0.1:4747/apps/a/', {
+		new Request('http://127.0.0.1:4747/a/', {
 			headers: { host: '127.0.0.1:4747' },
 		}),
 	);
@@ -635,11 +632,11 @@ test('a build that is a link to the records is refused', async () => {
 
 test('an app not built yet answers how to build it', async () => {
 	const { request } = await setup();
-	const response = await request('/apps/writing/');
+	const response = await request('/writing/');
 	expect(response.status).toBe(404);
 	expect(response.headers.get('content-security-policy')).toBe('sandbox');
 	expect(await response.text()).toBe(
-		'writing has no build yet. Run: epicenter build writing\n',
+		'/writing has no build yet. Run: epicenter build /writing\n',
 	);
 });
 
@@ -648,18 +645,18 @@ test('a rebuild shows on the next request, with no restart', async () => {
 	const dist = built(folder, 'writing');
 	await mkdir(dist, { recursive: true });
 	await writeFile(join(dist, 'index.html'), 'first');
-	expect(await (await request('/apps/writing/')).text()).toBe('first');
+	expect(await (await request('/writing/')).text()).toBe('first');
 	await rm(dist, { recursive: true });
 	await mkdir(dist);
 	await writeFile(join(dist, 'index.html'), 'second');
-	expect(await (await request('/apps/writing/')).text()).toBe('second');
+	expect(await (await request('/writing/')).text()).toBe('second');
 });
 
 test('a Host that would add a script source gets none', async () => {
 	const { folder, request } = await setup();
 	await mkdir(built(folder, 'writing'), { recursive: true });
 	await writeFile(join(built(folder, 'writing'), 'index.html'), 'w');
-	const res = await request('/apps/writing/', {
+	const res = await request('/writing/', {
 		headers: { host: 'evil.example;studio.example.com:4747' },
 	});
 	expect(res.status).toBe(403);
@@ -681,7 +678,7 @@ test('an app with no ui has no UI address', async () => {
 		),
 	);
 	const response = await answer(
-		new Request('http://127.0.0.1:4747/apps/quiet/', {
+		new Request('http://127.0.0.1:4747/quiet/', {
 			headers: { host: '127.0.0.1:4747' },
 		}),
 	);
@@ -707,7 +704,7 @@ async function launcherHome(
 		{ folder, port: 4747 },
 		programOf(
 			defineEpicenter({
-				apps: { tasks: ui('tasks'), chat: ui('chat') },
+				ui: { '/tasks': ui('tasks'), '/chat': ui('chat') },
 				actions: {
 					tasks: { description: 'Things to do', actions: {} },
 					quiet: { description: 'No UI', actions: {} },
@@ -727,17 +724,61 @@ async function launcherHome(
 		);
 }
 
-test('listing marks apps with a UI and omits unconfigured root or /apps/ routes', async () => {
+test('root and nested mounts coexist with actions and custom fetch without sharing build directories', async () => {
+	const folder = await mkdtemp(join(tmpdir(), 'epicenter-mount-'));
+	homes.push(folder);
+	const ui = page(join(folder, 'ui', 'index.html'));
+	for (const key of ['_root', 'agents', 'agents+pi']) {
+		await mkdir(join(folder, '.epicenter/build', key), { recursive: true });
+		await writeFile(join(folder, '.epicenter/build', key, 'index.html'), key);
+	}
+	const program = programOf(
+		defineEpicenter({
+			actions: {},
+			ui: { '/': ui, '/agents': ui, '/agents/pi': ui },
+			fetch: () => new Response('custom'),
+		}),
+		folder,
+	);
+	const answer = createHandler({ folder, port: 4747 }, program);
+	const get = (path: string) =>
+		answer(
+			new Request('http://localhost:4747' + path, {
+				headers: { host: 'localhost:4747' },
+			}),
+		);
+	const root = await get('/');
+	expect(await root.text()).toBe('_root');
+	expect(root.headers.get('content-security-policy')).toContain(
+		'script-src localhost:4747/assets/',
+	);
+	expect(await (await get('/agents/')).text()).toBe('agents');
+	expect(await (await get('/agents/pi/')).text()).toBe('agents+pi');
+	expect((await get('/agents/pi?q=1')).headers.get('location')).toBe(
+		'/agents/pi/?q=1',
+	);
+	expect((await get('/agents/pi/missing.js')).status).toBe(404);
+	expect((await get('/assets/missing.js')).status).toBe(404);
+	expect(await (await get('/files/test.js')).text()).toBe('custom');
+	expect(await (await get('/agents-other')).text()).toBe('custom');
+	expect(await (await get('/actions/')).json()).toMatchObject({
+		apps: [],
+		ui: ['/', '/agents', '/agents/pi'],
+	});
+});
+
+test('listing exposes mount paths independently of action groups', async () => {
 	const request = await launcherHome({});
 	const listing = (await (await request('/actions/')).json()) as {
-		apps: { name: string; ui?: true }[];
+		ui: string[];
+		apps: { name: string }[];
 	};
-	expect(listing.apps).toEqual([
-		expect.objectContaining({ name: 'tasks', ui: true }),
-		expect.objectContaining({ name: 'quiet' }),
-		expect.objectContaining({ name: 'chat', ui: true }),
+	expect(listing.ui).toEqual(['/tasks', '/chat']);
+	expect(listing.apps.map((group) => group.name)).toEqual([
+		'tasks',
+		'quiet',
+		'chat',
 	]);
-	expect(listing.apps.find((a) => a.name === 'quiet')?.ui).toBeUndefined();
 	expect((await request('/')).status).toBe(404);
 	expect((await request('/apps/')).status).toBe(404);
 });
@@ -748,7 +789,7 @@ test('fetch escape hatch handles redirects and custom routes inside the fail-clo
 		if (pathname === '/')
 			return new Response(null, {
 				status: 302,
-				headers: { location: '/apps/tasks/' },
+				headers: { location: '/tasks/' },
 			});
 		if (pathname === '/hello')
 			return new Response('<h1>Hi</h1>', {
@@ -758,7 +799,7 @@ test('fetch escape hatch handles redirects and custom routes inside the fail-clo
 	});
 	const root = await request('/');
 	expect(root.status).toBe(302);
-	expect(root.headers.get('location')).toBe('/apps/tasks/');
+	expect(root.headers.get('location')).toBe('/tasks/');
 	expect(root.headers.get('vary')).toBeNull();
 
 	const hello = await request('/hello');
@@ -856,7 +897,7 @@ test('UIs are gzipped, while images, files and callers without gzip get exact by
 	await writeFile(join(dist, 'icon.png'), 'not really a png');
 	await writeFile(join(folder, 'data', 'notes.txt'), 'exact words');
 
-	const script = await request('/apps/writing/app.js', { headers: GZIP });
+	const script = await request('/writing/app.js', { headers: GZIP });
 	expect(script.headers.get('content-encoding')).toBe('gzip');
 	const packed = await script.arrayBuffer();
 	expect(packed.byteLength).toBeLessThan(2000);
@@ -865,11 +906,11 @@ test('UIs are gzipped, while images, files and callers without gzip get exact by
 	);
 
 	for (const [path, headers] of [
-		['/apps/writing/icon.png', GZIP],
+		['/writing/icon.png', GZIP],
 		['/files/data/notes.txt', GZIP],
-		['/apps/writing/app.js', {}],
-		['/apps/writing/app.js', { 'accept-encoding': 'gzip;q=0' }],
-		['/apps/writing/app.js', { ...GZIP, range: 'bytes=0-4' }],
+		['/writing/app.js', {}],
+		['/writing/app.js', { 'accept-encoding': 'gzip;q=0' }],
+		['/writing/app.js', { ...GZIP, range: 'bytes=0-4' }],
 	] as const) {
 		const plain = await request(path, { headers });
 		expect(plain.headers.get('content-encoding')).toBeNull();
@@ -881,7 +922,7 @@ test("an app's page cannot leave its built folder", async () => {
 	await mkdir(built(folder, 'writing'), { recursive: true });
 	await writeFile(join(folder, '.env'), 'SECRET=1');
 	for (const up of ['..%2F..%2F..%2F', '..%2F..%2F..%2F..%2F'])
-		expect((await request(`/apps/writing/${up}.env`)).status).toBe(404);
+		expect((await request(`/writing/${up}.env`)).status).toBe(404);
 });
 
 /** A home with one of each kind of file `/files/` treats differently. */

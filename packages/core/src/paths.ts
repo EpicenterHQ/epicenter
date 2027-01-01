@@ -1,14 +1,27 @@
 import { join, resolve } from 'node:path';
 
-import { appName } from './name.js';
+import { isName } from './name.js';
 
 export function privateRoot(home: string) {
 	return resolve(home, '.epicenter');
 }
 
-/** Where build writes an app's compiled interface and serve reads it. */
-export function builtUi(home: string, app: string) {
-	return join(privateRoot(home), 'build', appName(app));
+/** Mounts are canonical URL paths, not filesystem paths. */
+export function isMount(path: string) {
+	return (
+		path === '/' ||
+		(path.startsWith('/') && path.slice(1).split('/').every(isName))
+	);
+}
+
+/** Keep parent and child builds in sibling folders so replacing one never replaces the other. */
+export function builtUi(home: string, mount: string) {
+	if (!isMount(mount)) throw new Error(`Invalid UI mount: ${mount}`);
+	return join(
+		privateRoot(home),
+		'build',
+		mount === '/' ? '_root' : mount.slice(1).replaceAll('/', '+'),
+	);
 }
 
 export function runDirectory(home: string) {

@@ -64,14 +64,25 @@ test('installation paths resolve from the supplied home without creating it', as
 	const parent = await tempFolder();
 	const home = join(parent, 'new home');
 	const relativeHome = relative(process.cwd(), home);
-	expect(builtUi(relativeHome, 'mail-2')).toBe(
+	expect(builtUi(relativeHome, '/mail-2')).toBe(
 		join(home, '.epicenter', 'build', 'mail-2'),
 	);
 	expect(await readdir(parent)).toEqual([]);
 });
 
-test('built UIs accept only valid app names', () => {
-	for (const name of ['', '..', '../mail', 'a/b', 'a\\b', 'Mail', 'then']) {
-		expect(() => builtUi(import.meta.dir, name)).toThrow('Invalid app name');
+test('build paths require canonical mounts', () => {
+	for (const name of [
+		'',
+		'..',
+		'../mail',
+		'a/b',
+		'a\\b',
+		'/Mail',
+		'/a/../b',
+		'/a/',
+		'/a//b',
+		'/a+b',
+	]) {
+		expect(() => builtUi(import.meta.dir, name)).toThrow('Invalid UI mount');
 	}
 });

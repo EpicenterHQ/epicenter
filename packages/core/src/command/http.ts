@@ -12,7 +12,7 @@
  * - A request from the CLI names its home, and serve refuses one for
  *   another home with 409.
  *
- * Built-in routes (`/actions/` and `/apps/`) always match first; anything
+ * Built-in routes (`/actions/` and mounted UIs) always match first; anything
  * else falls through to the optional `fetch` handler in `epicenter.ts`,
  * still wrapped in the same outer guard, compression, and default CSP sandbox.
  */
@@ -21,10 +21,10 @@ import { isIP } from 'node:net';
 
 import { HOME_HEADER } from '../call.js';
 import { listingOf, type ListSchedules, serveActions } from './actions.js';
-import { serveApps } from './apps.js';
 import { gzipped } from './compression.js';
 import type { Home } from './home.js';
 import type { Program } from './program.js';
+import { serveUi } from './ui.js';
 
 const forbidden = () => new Response('Forbidden', { status: 403 });
 const notFound = () => new Response('Not found', { status: 404 });
@@ -78,14 +78,15 @@ function createRoute(
 ) {
 	const listing = listingOf(program, startedAt);
 	const actions = serveActions({ program, listing, listSchedules });
-	const apps = serveApps({ program, folder });
+	const ui = serveUi({ program, folder });
 
 	return async (request: Request, url: URL) => {
 		const { pathname } = url;
 		if (pathname.startsWith('/actions/')) return actions(request, url);
 		// Keep diagnostics available for recovery when epicenter.ts fails to load.
 		if (program.problem !== undefined) return notFound();
-		if (pathname.startsWith('/apps/')) return apps(request, url);
+		const page = ui(request, url);
+		if (page) return page;
 		if (program.fetch) return (await program.fetch(request)) ?? notFound();
 		return notFound();
 	};

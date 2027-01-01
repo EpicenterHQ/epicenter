@@ -4,7 +4,7 @@
  * ```txt
  * GET  /actions/                every app, action, description and input schema
  * POST /actions/<app>/<action>  run one action; the body is JSON or multipart
- * GET  /apps/<app>/<file>       the app's built UI, from .epicenter/build/<app>/
+ * GET  <mount>/<file>           a mounted UI build
  * *    <custom>                 optional `fetch` escape hatch in epicenter.ts
  * ```
  *
