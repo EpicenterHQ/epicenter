@@ -51,6 +51,23 @@ test('only the outermost, exact Result shape is interpreted', async () => {
 	expect((await malformed()).error?.name).toBe('Threw');
 });
 
+test('null is an explicit success; missing returns are not', async () => {
+	const empty = defineAction({ description: 'No payload', run: () => null });
+	expect(await empty()).toEqual(Ok(null));
+	const missing = defineAction({
+		description: 'Missing return',
+		// Simulate an untyped JavaScript handler.
+		run: () => undefined as never,
+	});
+	const wrapped = defineAction({
+		description: 'Missing payload',
+		// @ts-expect-error Ok does not make undefined JSON.
+		run: () => Ok(undefined),
+	});
+	expect((await missing()).error?.name).toBe('Threw');
+	expect((await wrapped()).error?.name).toBe('Threw');
+});
+
 const count = defineAction({
 	description: 'Count to a number, saying each one',
 	input: {

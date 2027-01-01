@@ -45,13 +45,11 @@
 
 import type { Static, TObject, TSchema } from 'typebox';
 import { messageOf } from 'wellcrafted/error';
-import { Ok, type Result } from 'wellcrafted/result';
+import type { Ok, Result } from 'wellcrafted/result';
 
 import {
 	ActionError,
-	hasResultKeys,
-	isResult,
-	PLATFORM_NAMES,
+	answerFromRun,
 	type PublicError,
 	type Threw,
 } from './answer.js';
@@ -210,21 +208,7 @@ export function defineAction(
 				update: (update) => options?.onUpdate?.(update),
 				signal: options?.signal ?? new AbortController().signal,
 			});
-			if (value === undefined)
-				return ActionError.Threw({
-					message: 'Return null for no value, not undefined',
-				});
-			if (!hasResultKeys(value)) return Ok(value);
-			if (!isResult(value))
-				return ActionError.Threw({
-					message:
-						'Expected a valid Result; wrap a data/error record in Ok to return it as data',
-				});
-			if (value.error && PLATFORM_NAMES.includes(value.error.name))
-				return ActionError.Threw({
-					message: `The action returned ${value.error.name}, a name only Epicenter answers`,
-				});
-			return value;
+			return answerFromRun(value);
 		} catch (cause) {
 			return ActionError.Threw({ message: messageOf(cause) });
 		}
