@@ -75,18 +75,13 @@ export type CallOptions<U> = {
 	signal?: AbortSignal;
 };
 
-type ActionOptions = {
-	/** A repeatable lookup that cannot change data or deliver anything. */
-	readonly readOnly?: true;
-};
-
 /**
  * An action: a function of its input that carries its description and its
  * input as one JSON Schema object. `U` is what it reports through `update`,
  * `never` for one that only returns.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a bare Action is any action, whatever it takes and reports.
-export type Action<In = any, Out = unknown, U = any> = ActionOptions & {
+export type Action<In = any, Out = unknown, U = any> = {
 	(
 		...args: [...InputArgs<In>, options?: CallOptions<U>]
 	): Promise<Awaited<Out>>;
@@ -148,7 +143,7 @@ type ActionDef<
 	I extends Input,
 	Out extends RunResult | Promise<RunResult>,
 	U extends Returned,
-> = ActionOptions & {
+> = {
 	/** What the action does, in a sentence a person or an agent reads before calling it. */
 	readonly description: string;
 	/** Each key the action takes, as a field: `{ word: field.text() }`, omit for none. */
@@ -183,9 +178,7 @@ export function defineAction<
 export function defineAction(
 	def: ActionDef<Input, RunResult | Promise<RunResult>, Returned>,
 ): unknown {
-	const { description, run, readOnly } = def;
-	if (readOnly !== undefined && readOnly !== true)
-		throw new TypeError('readOnly must be true or omitted');
+	const { description, run } = def;
 	const action = async (given: unknown = {}, options?: CallOptions<unknown>) =>
 		run(given as never, {
 			update: (value) => {
@@ -194,7 +187,6 @@ export function defineAction(
 			signal: options?.signal ?? new AbortController().signal,
 		});
 	return Object.assign(action, {
-		...(readOnly && { readOnly }),
 		description,
 		input: objectSchema(def.input ?? {}),
 	});

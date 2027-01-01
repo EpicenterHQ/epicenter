@@ -31,7 +31,6 @@ export default defineEpicenter({
 					}),
 			}),
 			list: defineAction({
-				readOnly: true,
 				description: 'List my books or report the first unreadable record',
 				run: async () => {
 					const books = await data.books.entries();

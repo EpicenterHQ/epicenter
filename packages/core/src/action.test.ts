@@ -109,9 +109,7 @@ test('omitted fields define a closed empty input; optional inputs default to an 
 	const lookup = defineAction({
 		description: 'Find a match',
 		run: (input) => Ok(Object.keys(input)),
-		readOnly: true,
 	});
-	expect(lookup.readOnly).toBe(true);
 	expect(lookup.input).toMatchObject({
 		required: [],
 		additionalProperties: false,
@@ -124,8 +122,4 @@ test('omitted fields define a closed empty input; optional inputs default to an 
 	});
 	expect(await page()).toEqual(Ok(10));
 	expect(await page({ limit: 3 })).toEqual(Ok(3));
-	expect(() =>
-		// @ts-expect-error Bun also loads untyped declarations.
-		defineAction({ ...lookup, run: () => Ok(1), readOnly: 'false' }),
-	).toThrow('readOnly');
 });

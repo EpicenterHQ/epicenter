@@ -77,7 +77,6 @@ export const add = defineAction({
 });
 
 export const check = defineAction({
-  readOnly: true,
   description: 'Report unreadable notes',
   run: async () => Ok(await checkNotes()),
 });
@@ -87,7 +86,8 @@ Omit `input` when there are no fields. For progress, type the second argument
 as `{ update, signal }: ActionContext<Progress>` from `@epicenter/core`.
 Callers still use `{ onUpdate, signal }`.
 
-**Migrating from 0.17:** remove namespace descriptions and unwrap each
+**Migrating from 0.17:** drop the `readOnly` action hint. It never enforced
+permissions. Remove namespace descriptions and unwrap each
 `{ description, actions }` to its action map. Replace `run(input, update, signal)`
 with `run(input, { update, signal })`. The definition and discovery response
 both use `actions.writing.add`: discovery returns `{ description, input }`
