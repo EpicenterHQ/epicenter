@@ -62,10 +62,18 @@ export function createBrowserRecordings() {
 				await (await library()).correct(id, base, text);
 				return null;
 			}),
-		remove: (id: string) =>
+		remove: (ids: string[]) =>
 			attempt(async () => {
-				await (await library()).remove(id);
-				return null;
+				const db = await library();
+				const failures: string[] = [];
+				for (const id of ids) {
+					try {
+						await db.remove(id);
+					} catch (cause) {
+						failures.push(messageOf(cause));
+					}
+				}
+				return failures;
 			}),
 		copyLatest: () =>
 			attempt(async () => {

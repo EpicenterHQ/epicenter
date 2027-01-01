@@ -484,16 +484,25 @@ impl Folder {
         recordings::remove(&self.recordings, id).map(Some)
     }
 
-    pub fn delete(&self, id: &str) -> Result<(), String> {
-        let removed = self.remove_idle(id);
-        if !matches!(removed, Ok(None)) {
+    /// One confirmation, one refresh. Recheck each ID under the capture lock,
+    /// releasing it between files. A refusal must not skip the next recording.
+    fn delete(&self, ids: &[String]) -> Vec<String> {
+        let mut failures = Vec::new();
+        let mut attempted = false;
+        for id in ids {
+            let removed = self.remove_idle(id);
+            attempted |= !matches!(removed, Ok(None));
+            match removed {
+                Ok(Some(true)) => (),
+                Ok(Some(false)) => failures.push(GONE.into()),
+                Ok(None) => failures.push(BUSY.into()),
+                Err(message) => failures.push(message),
+            }
+        }
+        if attempted {
             self.changed();
         }
-        match removed? {
-            None => Err(BUSY.into()),
-            Some(false) => Err(GONE.into()),
-            Some(true) => Ok(()),
-        }
+        failures
     }
 
     /// The recordings made more than `keep_days` days before `now`
@@ -1305,11 +1314,14 @@ pub async fn recording_correct(
     .await
 }
 
-/// Delete the saved recording and its audio.
+/// Delete the selected recordings and audio. Return failures in request order.
 #[tauri::command]
 #[specta::specta]
-pub async fn recording_delete(worker: State<'_, Worker>, id: String) -> Result<(), String> {
-    on_folder(&worker, move |folder| folder.delete(&id)).await
+pub async fn recordings_delete(
+    worker: State<'_, Worker>,
+    ids: Vec<String>,
+) -> Result<Vec<String>, String> {
+    on_folder(&worker, move |folder| Ok(folder.delete(&ids))).await
 }
 
 /// Delete old recordings except active and unsaved ones. Return the count.
@@ -1848,7 +1860,7 @@ pub(crate) mod tests {
         world.folder.begin_capture(ANCIENT).unwrap();
         std::fs::write(world.folder.recording_path(ANCIENT), "growing").unwrap();
         assert!(world.worker.again(ANCIENT, Ok(pasting())).is_err());
-        assert_eq!(world.folder.delete(ANCIENT), Err(BUSY.into()));
+        assert_eq!(world.folder.delete(&[ANCIENT.into()]), [BUSY]);
         assert_eq!(world.folder.delete_older(1, 10 * DAY), Ok(0));
         assert!(world.folder.list().unwrap().is_empty());
         world.run();
@@ -2186,7 +2198,7 @@ pub(crate) mod tests {
         );
         // The old text stays on disk, but Copy latest must wait for the retry.
         assert!(world.folder.latest_text().is_err());
-        assert_eq!(world.folder.delete(ANCIENT), Err(BUSY.into()));
+        assert_eq!(world.folder.delete(&[ANCIENT.into()]), [BUSY]);
         assert_eq!(world.folder.delete_older(1, 10 * DAY), Ok(0));
         assert_eq!(world.files(), [format!("recordings/{ANCIENT}.webm")]);
 
@@ -2477,7 +2489,7 @@ pub(crate) mod tests {
                         assert_eq!(matches!(result.note, Recording::Copied { .. }), copied);
                     }
                     assert!(world.folder.resolve("a", false).is_err());
-                    assert!(world.folder.delete("a").is_err());
+                    assert_eq!(world.folder.delete(&["a".into()]), [BUSY]);
                     world.worker.again("a", Ok(Settings::default())).unwrap();
                     assert!(world.sent().is_empty());
                     std::fs::remove_dir(&blocked).unwrap();
@@ -2645,14 +2657,17 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_delete_is_not_a_step() {
+    fn a_partial_delete_continues_and_announces_one_change_not_a_step() {
         let world = world();
         world.finish(world.recorded("a"));
+        world.finish(world.recorded("b"));
+        world.recorded("live");
         world.hands.log.lock().unwrap().clear();
-        world.folder.delete("a").unwrap();
-        // Not a step of a recording: the pill shows nothing of it.
+        let ids = ["a", "missing", "live", "b"].map(String::from);
+        assert_eq!(world.folder.delete(&ids), [GONE, BUSY]);
         assert_eq!(world.hands.log(), ["changed"]);
-        assert!(world.files().is_empty());
+        assert_eq!(world.files(), ["recordings/live.webm"]);
+        assert!(world.note("a").is_none() && world.note("b").is_none());
     }
 
     #[test]

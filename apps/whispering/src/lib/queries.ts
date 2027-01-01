@@ -74,8 +74,8 @@ export const app = {
 		transcribe: ({ id }: { id: string }) => said(recordings.transcribe(id)),
 		correct: ({ id, base, text }: { id: string; base: string; text: string }) =>
 			said(recordings.correct(id, base, text)),
-		/** Delete the recording and its audio. Refused while it is being transcribed. */
-		delete: ({ id }: { id: string }) => said(recordings.remove(id)),
+		/** One mutation for the confirmed selection, including partial failures. */
+		delete: recordings.remove,
 		/** Delete every recording older than `keepDays` days, but one being transcribed. Answers how many went. */
 		deleteOlderThan: ({ keepDays }: { keepDays: number }) =>
 			said(commands.recordingsDeleteOlder(keepDays)),

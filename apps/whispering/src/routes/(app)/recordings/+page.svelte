@@ -361,13 +361,13 @@
 		});
 		if (!yes) return;
 		selected = undefined;
-		for (const r of targets) {
-			const { error: deleteError } = await runMutation(
-				queryClient,
-				mutation(app.recordings.delete),
-				{ id: r.id },
-			);
-			toastOnError(deleteError, 'Could not delete the recording');
+		const { data: failures, error } = await runMutation(
+			queryClient,
+			mutation(app.recordings.delete),
+			targets.map((row) => row.id),
+		);
+		for (const description of error === null ? failures : [error]) {
+			toast.error('Could not delete the recording', { description });
 		}
 	}
 

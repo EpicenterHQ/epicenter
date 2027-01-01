@@ -59,8 +59,8 @@ export const commands = {
 	recordingReveal: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_reveal", { id }, options)),
 	/**  Correct a saved transcript without running a model or changing the clipboard. */
 	recordingCorrect: (id: string, base: string, text: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_correct", { id, base, text }, options)),
-	/**  Delete the saved recording and its audio. */
-	recordingDelete: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_delete", { id }, options)),
+	/**  Delete the selected recordings and audio. Return failures in request order. */
+	recordingsDelete: (ids: string[], options?: InvokeOptions) => typedError<string[], string>(__TAURI_INVOKE("recordings_delete", { ids }, options)),
 	/**  Delete old recordings except active and unsaved ones. Return the count. */
 	recordingsDeleteOlder: (keepDays: number, options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("recordings_delete_older", { keepDays }, options)),
 	/**

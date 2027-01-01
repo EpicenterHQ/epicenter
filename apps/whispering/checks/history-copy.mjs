@@ -136,9 +136,14 @@ try {
 				window.calls.push(name);
 				if (name === 'files_legacy') return sessionStorage.legacy ?? null;
 				if (name === 'files_reveal') window.revealed = args.folder;
-				if (name === 'recording_delete') {
-					window.deleted.push(args.id);
-					return null;
+				if (name === 'recordings_delete') {
+					window.deleted.push(...args.ids);
+					// One refused item must survive the refresh, with its error visible.
+					answers.recordings_list = answers.recordings_list.filter(
+						(row) => row.id === '0',
+					);
+					emit('recordings-changed', null);
+					return ['The last recording is busy.'];
 				}
 				if (name === 'recording_correct') {
 					const row = answers.recordings_list.find(
@@ -605,7 +610,16 @@ try {
 		.getByRole('alertdialog')
 		.getByRole('button', { name: 'Delete' })
 		.click();
-	await page.waitForFunction(() => window.deleted.length === 105);
+	await page.getByText('The last recording is busy.').waitFor();
+	await page.getByText('Take 0', { exact: true }).waitFor();
+	const calls = await page.evaluate(() =>
+		window.calls.slice(window.calls.indexOf('recordings_delete')),
+	);
+	assert.equal(calls.filter((name) => name === 'recordings_delete').length, 1);
+	// At most one refresh for the worker event and one for settlement.
+	for (const name of ['recordings_list', 'settings_read', 'needs_list']) {
+		assert.ok(calls.filter((call) => call === name).length <= 2, name);
+	}
 	assert.deepEqual(
 		await page.evaluate(() => window.deleted),
 		Array.from({ length: 105 }, (_, index) => String(104 - index)),

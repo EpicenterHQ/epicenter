@@ -10,7 +10,7 @@ export const nativeRecordings = {
 	canTranscribe: true,
 	list: commands.recordingsList,
 	correct: commands.recordingCorrect,
-	remove: commands.recordingDelete,
+	remove: commands.recordingsDelete,
 	transcribe: commands.recordingTranscribe,
 	copyLatest: commands.recordingCopyLatest,
 	reveal: commands.recordingReveal,

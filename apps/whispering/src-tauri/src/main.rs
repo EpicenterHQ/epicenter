@@ -269,7 +269,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             worker::recording_transcribe::<tauri::Wry>,
             worker::recording_reveal,
             worker::recording_correct,
-            worker::recording_delete,
+            worker::recordings_delete,
             worker::recordings_delete_older,
             worker::recordings_count_older,
             keys::key_set::<tauri::Wry>,

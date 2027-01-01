@@ -762,7 +762,11 @@ another opportunity to release the wrong build.
   removes any imported Markdown original and the audio, then commits.
   A file error rolls back the SQL changes. A rollback cannot bring back
   files already removed, so a missing file counts as already deleted.
-  A batch can stop after earlier deletions have succeeded.
+  A retention sweep can stop after earlier deletions have succeeded.
+  In History, one confirmation runs one mutation for all selected IDs.
+  Check each recording again before deleting it, continue past failures
+  and report each refusal. Rust notifies windows once for the batch, not
+  once per file. Otherwise deleting a day rereads History for every row.
 - **The desktop API key lives in the Keychain and only Rust reads it.** The
   page sends a request and never holds the key. Refused: `localStorage` on
   the desktop, which is a plain file on disk and puts the key in the page.
