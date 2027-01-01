@@ -1,5 +1,9 @@
 # @epicenter/browser
 
+## 0.24.2 (2027-01-01)
+
+Pin Core 0.18.0 for the new action namespaces and handler contract. No browser storage or sync changes.
+
 ## 0.24.1 (2027-01-01)
 
 Pin Core 0.17.0 for homes with path-mounted screens. No browser API changes.

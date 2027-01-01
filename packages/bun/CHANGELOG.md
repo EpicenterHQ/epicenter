@@ -1,5 +1,9 @@
 # @epicenter/bun
 
+## 0.14.2 (2027-01-01)
+
+Pin Core 0.18.0 for the new action namespaces and handler contract. No Bun storage changes.
+
 ## 0.14.1 (2027-01-01)
 
 Pin Core 0.17.0 for homes with path-mounted screens. No storage changes.
