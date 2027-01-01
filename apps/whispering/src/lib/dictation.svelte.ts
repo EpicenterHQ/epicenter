@@ -27,35 +27,31 @@ import {
 } from './bindings.gen.ts';
 import { isBusy } from './result';
 
-function createDictation() {
-	let mic = $state.raw<Microphone>({ kind: 'idle' });
+let mic = $state.raw<Microphone>({ kind: 'idle' });
 
-	// Listen first, then read once: an event that arrives meanwhile is newer
-	// than what the read answers.
-	let heard = false;
-	if (typeof window === 'undefined' || isTauri())
-		void listen<Microphone>(MICROPHONE, ({ payload }) => {
-			heard = true;
-			mic = payload;
-		})
-			.then(() => commands.microphoneRead())
-			.then((now) => {
-				// A failure from before this window loaded is not said again.
-				if (!heard) mic = now.kind === 'idle' ? { kind: 'idle' } : now;
-			});
+// Listen first, then read once: an event that arrives meanwhile is newer
+// than what the read answers.
+let heard = false;
+if (typeof window === 'undefined' || isTauri())
+	void listen<Microphone>(MICROPHONE, ({ payload }) => {
+		heard = true;
+		mic = payload;
+	})
+		.then(() => commands.microphoneRead())
+		.then((now) => {
+			// A failure from before this window loaded is not said again.
+			if (!heard) mic = now.kind === 'idle' ? { kind: 'idle' } : now;
+		});
 
-	return {
-		/** The microphone now; idle, it says why the last press made no recording, when it made none. */
-		microphone: () => mic,
+export const dictation = {
+	/** The microphone now; idle, it says why the last press made no recording, when it made none. */
+	microphone: () => mic,
 
-		/** Clear the failure of a press that made no recording, in this window. */
-		dismiss() {
-			if (mic.kind === 'idle') mic = { kind: 'idle' };
-		},
-	};
-}
-
-export const dictation = createDictation();
+	/** Clear the failure of a press that made no recording, in this window. */
+	dismiss() {
+		if (mic.kind === 'idle') mic = { kind: 'idle' };
+	},
+};
 
 /**
  * What the pill says while the microphone is idle: why the last press made
