@@ -5,6 +5,17 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
+## Unreleased
+
+**Changes you must make**
+
+- The package no longer exports `route` or intercepts hash links. Read the URL
+  and navigate with your app's router. Use `setCommandLinkHandler(follow)` in
+  your layout for command navigation, or let the browser follow command URLs.
+  Pass `follow` explicitly when calling `runCommand` outside components.
+- Close a bound palette on external navigation in the app if needed. Cancel
+  pending key sequences with `defaultKeyboard.cancelChord()` on navigation.
+
 ## 0.12.0 (2027-01-01)
 
 **Changes you must make**

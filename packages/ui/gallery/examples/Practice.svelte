@@ -6,13 +6,15 @@
 		Input,
 		List,
 		Nav,
-		route,
 		Row,
 	} from '@epicenter/ui';
 	let topic = $state('');
 	const destinations = ['Translate', 'Practice', 'Phrases'];
-	const active = $derived(route.segments[1] ?? 'Practice');
+	const tab = () => location.hash.split(/[/?]/)[2] ?? 'Practice';
+	let active = $state(tab());
 </script>
+
+<svelte:window onhashchange={() => (active = tab())} />
 
 <Head title="Nihongo">
 	{#snippet under()}<Nav
@@ -20,7 +22,7 @@
 			links={destinations.map((label) => ({
 				label,
 				current: label === active,
-				href: route.href('Practice', label),
+				href: '#/Practice/' + label,
 			}))}
 		/>{/snippet}
 </Head>

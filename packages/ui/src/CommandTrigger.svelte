@@ -14,9 +14,8 @@
 </script>
 
 <script lang="ts">
-	import { isCommandAvailable } from './commands.js';
+	import { isCommandAvailable, runCommand } from './commands.js';
 	import { ariaKeyShortcut } from './keyboard.js';
-	import { runCommand } from './route.svelte.js';
 
 	let {
 		command,

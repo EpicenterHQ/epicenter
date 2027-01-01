@@ -4,7 +4,6 @@
 		Card,
 		IconButton,
 		InputGroup,
-		route,
 		SimpleSelect,
 	} from '@epicenter/ui';
 	import {
@@ -18,6 +17,8 @@
 	import type { Component } from 'svelte';
 
 	import Surfaces from './Surfaces.svelte';
+	let hash = $state(location.hash);
+	const [hashPath, hashQuery] = $derived(hash.split('?'));
 	const screens = import.meta.glob<Component>('./examples/*.svelte', {
 		eager: true,
 		import: 'default',
@@ -50,12 +51,12 @@
 	let reset = $state(0);
 	let copied = $state('');
 	const name = $derived(
-		pages.find((n) => n === route.segments[0]) ?? 'Overview',
+		pages.find((n) => n === hashPath?.split('/')[1]) ?? 'Overview',
 	);
 	const doc = $derived(docs[name]);
 	const related = $derived(examples.filter((e) => e.parts.includes(name)));
 	const selected = $derived(
-		related.find((e) => e.name === route.params.get('example')) ??
+		related.find((e) => e.name === new URLSearchParams(hashQuery).get('example')) ??
 			related[0] ??
 			examples.find((e) => e.name === name) ??
 			examples.find((e) => e.name === 'Tasks')!,
@@ -94,6 +95,8 @@
 		}
 	}
 </script>
+
+<svelte:window onhashchange={() => (hash = location.hash)} />
 
 <header class="border-b">
 	<div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-4 sm:px-8">
@@ -135,7 +138,7 @@
 				<h2 class="mt-6 mb-2 text-xs font-semibold">{g.name}</h2>
 				{#each g.items as n}
 					<a
-						href={route.href(n)}
+						href={'#/' + encodeURIComponent(n)}
 						aria-current={name === n ? 'page' : undefined}
 						class="text-muted-foreground hover:bg-muted aria-[current=page]:bg-secondary aria-[current=page]:text-foreground block rounded-md px-3 py-1.5 text-sm aria-[current=page]:font-medium"
 						>{n}</a
@@ -152,7 +155,7 @@
 			class="w-full"
 			label="Documentation"
 			options={pages.map((value) => ({ value, label: value }))}
-			bind:value={() => name, (n) => (location.hash = route.href(n))}
+			bind:value={() => name, (n) => (location.hash = '#/' + encodeURIComponent(n))}
 		/>
 	</div>
 	<main class="min-w-0">
@@ -331,7 +334,7 @@
 			<div class="mt-5 flex flex-wrap gap-2">
 				{#each selected.parts as part}<a
 						class="hover:bg-muted rounded-md border px-2 py-1 font-mono text-xs"
-						href={route.href(part)}>{part}</a
+						href={'#/' + encodeURIComponent(part)}>{part}</a
 					>{/each}
 			</div>
 		{/if}
@@ -341,7 +344,7 @@
 				{#each examples.filter( (e) => ['History', 'Accounts', 'Conversation', 'Editor'].includes(e.name) ) as e}
 					<a
 						class="hover:bg-muted rounded-xl border p-4"
-						href={route.href(e.name)}
+						href={'#/' + encodeURIComponent(e.name)}
 						><strong class="font-medium">{e.name} ↗</strong>
 						<p class="type-meta mt-1">{e.hint}</p></a
 					>

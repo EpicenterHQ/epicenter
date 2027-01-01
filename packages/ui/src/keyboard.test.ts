@@ -1,10 +1,10 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 
 import {
-	activate,
 	type Command,
 	commandBindings,
 	type IdentifiedCommand,
+	runCommand,
 } from './commands.js';
 import {
 	ariaKeyShortcut,
@@ -189,14 +189,14 @@ describe('keyboard', () => {
 		const unregister = kb.register(commandBindings([archive], follow));
 		cleanups.push(unregister);
 		const press = () => dispatch(kb, makeEvent({ key: 'e' }));
-		activate(archive, follow);
+		runCommand(archive, follow);
 		press();
 		archive.disabled = true;
-		activate(archive, follow);
+		runCommand(archive, follow);
 		press();
 		archive.disabled = false;
 		archive.pending = true;
-		activate(archive, follow);
+		runCommand(archive, follow);
 		press();
 		expect(calls).toEqual(['archive', 'archive']);
 		unregister();
@@ -1061,6 +1061,17 @@ describe('keyboard', () => {
 			remove();
 			behind();
 		}
+	});
+
+	test('imperative commands hand the original URL to the app only when available', () => {
+		const opened: string[] = [];
+		const follow = (href: string) => { opened.push(href); };
+		const note = { label: 'Read', href: '#/n/a%2Fb?view=reader' } as const;
+		runCommand({ ...note, pending: true }, follow);
+		runCommand({ ...note, disabled: true }, follow);
+		runCommand(note, follow);
+		runCommand({ ...note, href: '/notes/#/new' }, follow);
+		expect(opened).toEqual([note.href, '/notes/#/new']);
 	});
 
 	test('a command has exactly one target, and links cannot own work', () => {

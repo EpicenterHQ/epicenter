@@ -11,7 +11,7 @@ import {
 	type Keyboard,
 	type KeyboardOptions,
 } from './keyboard.js';
-import { followCommandLink } from './route.svelte.js';
+import { getCommandLinkHandler } from './command-links.js';
 
 const KEYBOARD_SCOPE_CONTEXT = Symbol('epicenter.keyboard.scope');
 
@@ -74,7 +74,8 @@ export function useCommands<T extends Command>(
 	commands: () => readonly T[],
 	options: KeyboardOptions = {},
 ) {
-	const bindings = $derived(commandBindings(commands(), followCommandLink));
+	const follow = getCommandLinkHandler();
+	const bindings = $derived(commandBindings(commands(), follow));
 	useKeyboard(() => bindings, {
 		describe(key) {
 			const item = commands().find((command) => command.shortcut === key);
