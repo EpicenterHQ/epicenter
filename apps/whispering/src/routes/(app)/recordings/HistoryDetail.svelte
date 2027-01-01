@@ -11,12 +11,13 @@
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import XIcon from '@lucide/svelte/icons/x';
+	import { createMutation } from '@tanstack/svelte-query';
 	import { messageOf } from 'wellcrafted/error';
-	import { mutation, runMutation } from 'wellcrafted/query';
+	import { mutation } from 'wellcrafted/query';
 
 	import { dayLabel, formatDuration } from '#lib/feed.ts';
 	import { copies, revealRecording } from '#lib/feedback.ts';
-	import { app, queryClient } from '#lib/queries.ts';
+	import { app } from '#lib/queries.ts';
 	import { recordings } from '#lib/recordings.ts';
 	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
 	import {
@@ -76,29 +77,13 @@
 	let editing = $state(false);
 	let draft = $state('');
 	let target = $state({ id: '', base: '' });
-	let saving = $state(false);
-	let error = $state('');
+	const correction = createMutation(() => mutation(app.recordings.correct));
 
 	function edit() {
 		target = { id: item.id, base: item.text };
 		draft = item.text;
-		error = '';
+		correction.reset();
 		editing = true;
-	}
-
-	async function save() {
-		saving = true;
-		try {
-			const { error: failure } = await runMutation(
-				queryClient,
-				mutation(app.recordings.correct),
-				{ ...target, text: draft },
-			);
-			if (failure !== null) error = messageOf(failure);
-			else editing = false;
-		} finally {
-			saving = false;
-		}
 	}
 
 	export function readSelection() {
@@ -146,16 +131,18 @@
 				autofocus
 				rows={8}
 				bind:value={draft}
-				disabled={saving}
+				disabled={correction.isPending}
 			/>
-			{#if error}<p role="alert" class="text-destructive">{error}</p>{/if}
+			{#if correction.isError}
+				<p role="alert" class="text-destructive">{messageOf(correction.error)}</p>
+			{/if}
 		</Dialog.Body>
 		<Dialog.Footer>
 			<Button
 				variant="outline"
 				command={{
 					label: 'Cancel',
-					disabled: saving,
+					disabled: correction.isPending,
 					run: () => {
 						editing = false;
 					},
@@ -165,8 +152,12 @@
 				command={{
 					label: 'Save transcript',
 					disabled: !draft.trim() || draft === target.base,
-					pending: saving,
-					run: save,
+					pending: correction.isPending,
+					run: () =>
+						correction.mutate(
+							{ ...target, text: draft },
+							{ onSuccess: () => (editing = false) },
+						),
 				}}
 			/>
 		</Dialog.Footer>
