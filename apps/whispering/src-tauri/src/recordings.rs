@@ -486,9 +486,12 @@ pub struct Listed {
     pub audio: bool,
 }
 
-/// Retention includes audio-only captures without loading any transcript.
+/// Include audio-only captures without loading any transcript.
 pub fn ids(dir: &Path) -> Result<BTreeSet<String>, String> {
-    let db = open(dir)?;
+    ids_in(&open(dir)?, dir)
+}
+
+fn ids_in(db: &Connection, dir: &Path) -> Result<BTreeSet<String>, String> {
     let mut found = BTreeSet::new();
     let mut query = db.prepare("SELECT id FROM recordings").map_err(db_error)?;
     let rows = query
@@ -502,6 +505,23 @@ pub fn ids(dir: &Path) -> Result<BTreeSet<String>, String> {
     }
     found.extend(file_ids(dir, ".webm")?);
     Ok(found)
+}
+
+/// Pick the newest ID before reading text: never fall back to an older transcript.
+pub fn latest(
+    dir: &Path,
+    exclude: impl Fn(&str) -> bool,
+) -> Result<Option<(String, String)>, String> {
+    let mut db = open(dir)?;
+    let tx = db.transaction().map_err(db_error)?;
+    let Some(id) = ids_in(&tx, dir)?.into_iter().rfind(|id| !exclude(id)) else {
+        return Ok(None);
+    };
+    let text = match get(&tx, &id)? {
+        Some(row) => row.outcome(&id)?.map(|(_, text)| text).unwrap_or_default(),
+        None => String::new(),
+    };
+    Ok(Some((id, text)))
 }
 
 /// Merge one SQLite snapshot with available audio, oldest first.

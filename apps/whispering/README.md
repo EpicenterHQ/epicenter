@@ -1254,7 +1254,9 @@ another opportunity to release the wrong build.
   affect the next recording. Only the CLI and shortcut can toggle.
   The shared `Palette` lists pages and available commands. Type `>` for
   commands alone. Rust owns the recording shortcut. Copy latest asks the
-  current library when pressed, not when the palette opens. Subscribing to
+  current library when pressed, not when the palette opens. It picks the
+  newest ID across audio and saved rows before reading that one outcome.
+  A newer unsaved result or retry still blocks copying. Subscribing to
   the whole list made each dictionary save reread every recording.
   The Copy button and keyboard shortcut copy only the selected words,
   skipping the player time and headings. History takes a snapshot of

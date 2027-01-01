@@ -541,27 +541,24 @@ impl Folder {
     }
 
     fn latest_text(&self) -> Result<String, String> {
-        let mut snapshot = self.history();
-        if let Some(error) = snapshot.error {
-            return Err(error);
-        }
-        let latest = snapshot.rows.pop();
-        if snapshot
-            .unsaved
-            .first()
-            .is_some_and(|item| latest.as_ref().is_none_or(|row| item.id >= row.id))
-        {
-            return Err("The latest transcript is unsaved. Copy it in History.".into());
-        }
-        let latest = latest.ok_or_else(|| "There is no recording yet.".to_string())?;
-        // A retry retains the previous transcript while processing.
-        if matches!(latest.note, Some(Step::Working(_))) {
-            return Err("The latest recording is still being transcribed.".into());
-        }
-        if latest.text.is_empty() {
-            return Err("The latest recording has no text.".into());
-        }
-        Ok(latest.text)
+        self.snapshot(|active, unsaved| {
+            let latest = recordings::latest(&self.recordings, |id| hidden(id, active, &unsaved))?;
+            if unsaved
+                .first()
+                .is_some_and(|item| latest.as_ref().is_none_or(|(id, _)| &item.id >= id))
+            {
+                return Err("The latest transcript is unsaved. Copy it in History.".into());
+            }
+            let (id, text) = latest.ok_or("There is no recording yet.")?;
+            // A retry retains the previous transcript while processing.
+            if active.contains_key(&id) {
+                return Err("The latest recording is still being transcribed.".into());
+            }
+            if text.is_empty() {
+                return Err("The latest recording has no text.".into());
+            }
+            Ok(text)
+        })
     }
 
     /// Both History and Settings show the newest unsaved result first.
@@ -2542,6 +2539,20 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn latest_skips_a_live_capture_but_never_skips_audio_without_text() {
+        let world = world();
+        recordings::write(world.recordings(), "a", &unsaid(), "older").unwrap();
+        world.recorded("b");
+        assert_eq!(world.folder.latest_text(), Ok("older".into()));
+        world.folder.release_capture("b");
+        assert_eq!(world.folder.count(), Ok(2));
+        assert_eq!(
+            world.folder.latest_text(),
+            Err("The latest recording has no text.".into())
+        );
+    }
+
+    #[test]
     fn pending_note_is_excluded_before_disk_reads() {
         let world = world();
         let blocked = world.folder.data.join(files::LIBRARY);
@@ -2562,6 +2573,7 @@ pub(crate) mod tests {
         assert!(snapshot.error.is_none());
         assert_eq!(snapshot.rows.len(), 1);
         assert_eq!(snapshot.rows[0].id, "b");
+        assert_eq!(world.folder.latest_text(), Ok("healthy".into()));
         assert_eq!(world.folder.count(), Ok(1));
         assert_eq!(snapshot.unsaved[0].text, SAID);
     }
