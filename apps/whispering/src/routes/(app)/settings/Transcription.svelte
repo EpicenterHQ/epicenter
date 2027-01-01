@@ -22,11 +22,13 @@
 		),
 	);
 	const provider = $derived(
-		settings.data?.['transcription.provider'] ?? DEFAULT_SETTINGS['transcription.provider'],
+		settings.data?.['transcription.provider'] ??
+			DEFAULT_SETTINGS['transcription.provider'],
 	);
 
 	const language = $derived(
-		settings.data?.['transcription.language'] ?? DEFAULT_SETTINGS['transcription.language'],
+		settings.data?.['transcription.language'] ??
+			DEFAULT_SETTINGS['transcription.language'],
 	);
 
 	let managing = $state(false);
@@ -94,10 +96,14 @@
 				label="I dictate in"
 				options={LANGUAGES}
 				class="w-44"
-				bind:value={() => language, (code) => void saveSettings(
-					{ 'transcription.language': code },
-					'Could not save the language',
-				)}
+				bind:value={
+					() => language,
+					(code) =>
+						void saveSettings(
+							{ 'transcription.language': code },
+							'Could not save the language',
+						)
+				}
 			/>
 		</SettingsRow>
 	</SettingsSection>

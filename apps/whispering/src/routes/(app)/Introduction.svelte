@@ -22,8 +22,8 @@
 	import { commands } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { openFolder, saveSettings, toastOnError } from '#lib/feedback.ts';
-	import { modelSize } from '#lib/models.tauri.ts';
 	import * as modelDownloads from '#lib/model-downloads.ts';
+	import { modelSize } from '#lib/models.tauri.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
 
@@ -41,7 +41,9 @@
 	const models = createQuery(() => query(app.models.list));
 	const chosen = $derived(settings.data?.['transcription.local.model']);
 	const missing = $derived(needs.data?.some((n) => n.need === 'model'));
-	const model = $derived(missing ? models.data?.find((m) => m.id === chosen) : undefined);
+	const model = $derived(
+		missing ? models.data?.find((m) => m.id === chosen) : undefined,
+	);
 	const denied = $derived(
 		dictation.needs().some((n) => n.need === 'microphone'),
 	);

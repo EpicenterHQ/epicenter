@@ -35,7 +35,10 @@
 			keys={shortcuts['shortcut.toggle']}
 			defaultKeys={DEFAULT_SETTINGS['shortcut.toggle']}
 			onchange={(keys) =>
-				saveSettings({ 'shortcut.toggle': keys }, 'Could not save the shortcut')}
+				saveSettings(
+					{ 'shortcut.toggle': keys },
+					'Could not save the shortcut',
+				)}
 		/>
 	</SettingsRow>
 	<SettingsRow
@@ -50,7 +53,10 @@
 			keys={shortcuts['shortcut.cancel']}
 			defaultKeys={DEFAULT_SETTINGS['shortcut.cancel']}
 			onchange={(keys) =>
-				saveSettings({ 'shortcut.cancel': keys }, 'Could not save the shortcut')}
+				saveSettings(
+					{ 'shortcut.cancel': keys },
+					'Could not save the shortcut',
+				)}
 		/>
 	</SettingsRow>
 </SettingsSection>

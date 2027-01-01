@@ -70,10 +70,14 @@
 	{options}
 	{disabled}
 	icon={compact ? MicIcon : undefined}
-	bind:value={() => chosen, (value) => void saveSettings(
-		{ microphone: value === DEFAULT ? null : value },
-		'Could not save the microphone',
-	)}
+	bind:value={
+		() => chosen,
+		(value) =>
+			void saveSettings(
+				{ microphone: value === DEFAULT ? null : value },
+				'Could not save the microphone',
+			)
+	}
 	onOpenChange={(open) => {
 		if (open) void connected.refetch();
 	}}

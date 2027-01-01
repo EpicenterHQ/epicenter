@@ -11,8 +11,8 @@
 
 	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
 	import { saveSettings, toastOnError } from '#lib/feedback.ts';
-	import { modelSize, reveal } from '#lib/models.tauri.ts';
 	import * as modelDownloads from '#lib/model-downloads.ts';
+	import { modelSize, reveal } from '#lib/models.tauri.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
 	import SettingsSection from './SettingsSection.svelte';
@@ -72,7 +72,9 @@
 					{/if}
 				</p>
 				<p class="text-muted-foreground text-sm">
-					{model.description}{model.streaming ? ' · Live transcription' : ''} · {modelSize(model)}
+					{model.description}{model.streaming ? ' · Live transcription' : ''} · {modelSize(
+						model,
+					)}
 				</p>
 				{#if share !== undefined}
 					<Progress

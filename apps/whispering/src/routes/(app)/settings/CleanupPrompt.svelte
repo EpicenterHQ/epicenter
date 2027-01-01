@@ -54,8 +54,8 @@
 				? 'Your Epicenter'
 				: 'Epicenter Cloud'}. Edits here apply only on this device.
 		{:else}
-			Edits apply only on this device. Cleanup skips transcripts shorter than four
-			words.
+			Edits apply only on this device. Cleanup skips transcripts shorter than
+			four words.
 		{/if}
 	{/snippet}
 	{#snippet controls(text, replace)}

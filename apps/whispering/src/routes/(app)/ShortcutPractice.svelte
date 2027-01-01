@@ -35,16 +35,19 @@
 
 	onMount(() => {
 		let mounted = true;
-		const listening = listen<ShortcutReview_Serialize>(SHORTCUT_REVIEW, ({ payload }) => {
-			if (!mounted || payload.token !== token) return;
-			const result = payload.result;
-			waiting = result === null;
-			if (!result) return;
-			ready = false;
-			if (result.Err !== undefined) error = result.Err;
-			else if (!result.Ok.text.trim()) error = 'No speech detected.';
-			else words = result.Ok;
-		});
+		const listening = listen<ShortcutReview_Serialize>(
+			SHORTCUT_REVIEW,
+			({ payload }) => {
+				if (!mounted || payload.token !== token) return;
+				const result = payload.result;
+				waiting = result === null;
+				if (!result) return;
+				ready = false;
+				if (result.Err !== undefined) error = result.Err;
+				else if (!result.Ok.text.trim()) error = 'No speech detected.';
+				else words = result.Ok;
+			},
+		);
 		void listening
 			.then(() => {
 				if (mounted) void arm();

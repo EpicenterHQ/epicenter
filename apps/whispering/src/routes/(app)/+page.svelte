@@ -5,7 +5,6 @@
 	import { messageOf } from 'wellcrafted/error';
 	import { query } from 'wellcrafted/query';
 
-	import { browserEndpoint } from '#lib/transcription.browser.svelte.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { formatDuration, recentRecordings, usage } from '#lib/feed.ts';
 	import { copies } from '#lib/feedback.ts';
@@ -13,6 +12,7 @@
 	import { recordings as library } from '#lib/recordings.ts';
 	import { showResult } from '#lib/result.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
+	import { browserEndpoint } from '#lib/transcription.browser.svelte.ts';
 
 	import NeedsLine from './NeedsLine.svelte';
 	import Page from './Page.svelte';
@@ -142,7 +142,9 @@
 
 	{#if historyError}
 		<p class="text-center text-sm" role="alert">
-			Could not read saved recordings. {library.desktop ? '' : messageOf(historyError)}
+			Could not read saved recordings. {library.desktop
+				? ''
+				: messageOf(historyError)}
 			<a class={buttonStyles({ variant: 'link' })} href="/recordings"
 				>View history</a
 			>

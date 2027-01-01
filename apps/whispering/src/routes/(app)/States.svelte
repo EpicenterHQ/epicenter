@@ -123,11 +123,7 @@
 				<ResultAlert {shown} ondismiss={() => {}} banner />
 				<!-- A press that made no recording has no row. -->
 				{#if sample}
-					<RecordingRow
-						recording={sample}
-						copy
-						class="border border-dashed"
-					/>
+					<RecordingRow recording={sample} copy class="border border-dashed" />
 				{/if}
 			</div>
 		{/each}

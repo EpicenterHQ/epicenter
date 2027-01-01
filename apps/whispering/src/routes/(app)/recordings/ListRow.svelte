@@ -8,10 +8,10 @@
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 
+	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
 	import { excerpt, formatDuration } from '#lib/feed.ts';
 	import { copies } from '#lib/feedback.ts';
 	import { recordings } from '#lib/recordings.ts';
-	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
 	import { isBusy, showUntranscribed } from '#lib/result.ts';
 
 	import ToneIcon from '../../ToneIcon.svelte';

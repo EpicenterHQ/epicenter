@@ -18,9 +18,9 @@
 <script lang="ts">
 	import { Button, buttonStyles, cn, Spinner } from '@epicenter/ui';
 
+	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
 	import { formatDuration } from '#lib/feed.ts';
 	import { copies } from '#lib/feedback.ts';
-	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
 	import { showResult } from '#lib/result.ts';
 
 	import ToneIcon from '../ToneIcon.svelte';

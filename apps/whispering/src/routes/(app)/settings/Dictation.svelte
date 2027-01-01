@@ -17,13 +17,15 @@
 	const settings = createQuery(() => query(app.settings.read));
 	const status = createQuery(() => query(app.epicenter.status));
 	const transcription = $derived(
-		settings.data?.['transcription.provider'] ?? DEFAULT_SETTINGS['transcription.provider'],
+		settings.data?.['transcription.provider'] ??
+			DEFAULT_SETTINGS['transcription.provider'],
 	);
 	const cleanup = $derived(
 		settings.data?.['cleanup.provider'] ?? DEFAULT_SETTINGS['cleanup.provider'],
 	);
 	const source = $derived(
-		settings.data?.['preferences.source'] ?? DEFAULT_SETTINGS['preferences.source'],
+		settings.data?.['preferences.source'] ??
+			DEFAULT_SETTINGS['preferences.source'],
 	);
 	const intelligence = $derived(
 		status.data?.metadata?.intelligence?.state === 'active',

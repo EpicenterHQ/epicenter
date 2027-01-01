@@ -21,11 +21,21 @@
 	import { messageOf } from 'wellcrafted/error';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
-	import { groupByDay, matches, recentRecordings, searchWords } from '#lib/feed.ts';
-	import { copies, openFolder, revealRecording, toastOnError } from '#lib/feedback.ts';
+	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
+	import {
+		groupByDay,
+		matches,
+		recentRecordings,
+		searchWords,
+	} from '#lib/feed.ts';
+	import {
+		copies,
+		openFolder,
+		revealRecording,
+		toastOnError,
+	} from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 	import { recordings } from '#lib/recordings.ts';
-	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
 	import { hasTranscript, isBusy } from '#lib/result.ts';
 
 	import CommandPalette from '../CommandPalette.svelte';
@@ -66,9 +76,7 @@
 	);
 
 	const found = $derived(
-		searching
-			? newestFirst.filter((r) => matches(r.text, words))
-			: newestFirst,
+		searching ? newestFirst.filter((r) => matches(r.text, words)) : newestFirst,
 	);
 	const days = $derived(groupByDay(found));
 	/** The days as drawn: every one whole until `limit` rows, the last cut there. */
@@ -352,7 +360,8 @@
 			send: (url) =>
 				confirm({
 					title: 'Send this recording for transcription?',
-					description: 'Audio and saved dictionary hints will go to ' + url + '.',
+					description:
+						'Audio and saved dictionary hints will go to ' + url + '.',
 					confirm: 'Send',
 				}),
 			replace: (text) =>

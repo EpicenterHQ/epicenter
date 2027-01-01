@@ -18,7 +18,8 @@
 	const epicenter = createQuery(() => query(app.epicenter.status));
 	const metadata = $derived(epicenter.data?.metadata);
 	const source = $derived(
-		settings.data?.['preferences.source'] ?? DEFAULT_SETTINGS['preferences.source'],
+		settings.data?.['preferences.source'] ??
+			DEFAULT_SETTINGS['preferences.source'],
 	);
 	const connected = $derived(metadata?.data?.state === 'active');
 	const needsCleanup = $derived(

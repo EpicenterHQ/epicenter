@@ -19,7 +19,11 @@
 		inUse = true,
 	}:
 		| { accountId: string; personal?: never; inUse?: boolean }
-		| { personal: HomeSnapshot_Serialize; accountId?: never; inUse?: never } = $props();
+		| {
+				personal: HomeSnapshot_Serialize;
+				accountId?: never;
+				inUse?: never;
+		  } = $props();
 	const source = $derived(personal ? 'Your Epicenter' : 'Epicenter Cloud');
 
 	const snapshot = createQuery(() => ({
@@ -138,11 +142,7 @@
 		}
 	}
 
-	async function save(
-		key: PrefKey,
-		next: string | null,
-		base: string | null,
-	) {
+	async function save(key: PrefKey, next: string | null, base: string | null) {
 		if (pending || !confirmed) return;
 		pending = key;
 		// A pending deletion must survive conflicts and lost replies too.

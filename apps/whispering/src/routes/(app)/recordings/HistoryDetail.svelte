@@ -15,11 +15,11 @@
 	import { messageOf } from 'wellcrafted/error';
 	import { mutation } from 'wellcrafted/query';
 
+	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
 	import { dayLabel, formatDuration } from '#lib/feed.ts';
 	import { copies, revealRecording } from '#lib/feedback.ts';
 	import { app } from '#lib/queries.ts';
 	import { recordings } from '#lib/recordings.ts';
-	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
 	import {
 		hasTranscript,
 		isBusy,
@@ -134,7 +134,9 @@
 				disabled={correction.isPending}
 			/>
 			{#if correction.isError}
-				<p role="alert" class="text-destructive">{messageOf(correction.error)}</p>
+				<p role="alert" class="text-destructive">
+					{messageOf(correction.error)}
+				</p>
 			{/if}
 		</Dialog.Body>
 		<Dialog.Footer>
