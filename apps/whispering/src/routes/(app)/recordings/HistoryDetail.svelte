@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { Button, cn, IconButton } from '@epicenter/ui';
-	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
-	import CopyIcon from '@lucide/svelte/icons/copy';
+	import { Button, buttonStyles, cn, IconButton } from '@epicenter/ui';
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -49,6 +47,7 @@
 		busy || !item.text ? showUntranscribed(item) : undefined,
 	);
 	const durationMs = $derived(item.note?.durationMs ?? 0);
+	const original = $derived(copies.original(item));
 
 	function when(time: number) {
 		const date = new Date(time);
@@ -113,10 +112,9 @@
 		<div class="shrink-0 border-b px-3 py-2">
 			<Button
 				variant="ghost"
-				onclick={onclose}
+				command={{ label: 'Back', run: onclose }}
 				{@attach (node: HTMLElement) => node.focus()}
-				><ChevronLeftIcon /> Back</Button
-			>
+			/>
 		</div>
 	{/if}
 	<div
@@ -132,9 +130,12 @@
 					: ''}
 			</div>
 			{#if !full}
-				<IconButton label="Close" class="ms-auto -me-2" onclick={onclose}
-					><XIcon /></IconButton
+				<IconButton
+					class="ms-auto -me-2"
+					command={{ label: 'Close', run: onclose }}
 				>
+					<XIcon />
+				</IconButton>
 			{/if}
 		</div>
 
@@ -155,9 +156,12 @@
 						</p>
 					{/if}
 					{#if instead.fix}
-						<Button variant="link" class="w-fit" href={instead.fix.href}
-							>{instead.fix.label}</Button
+						<a
+							class={cn(buttonStyles({ variant: 'link' }), 'w-fit')}
+							href={instead.fix.href}
 						>
+							{instead.fix.label}
+						</a>
 					{/if}
 				</div>
 			</div>
@@ -172,7 +176,9 @@
 
 		{#if item.audio}
 			<div class="flex items-center gap-3 rounded-lg border py-1 ps-1 pe-3">
-				<IconButton label={playing ? 'Pause' : 'Play'} onclick={onplay}>
+				<IconButton
+					command={{ label: playing ? 'Pause' : 'Play', run: onplay }}
+				>
 					{#if playing}<PauseIcon
 							class="size-3.5 fill-current"
 						/>{:else}<PlayIcon
@@ -197,8 +203,7 @@
 			</div>
 		{/if}
 
-		{#if item.note?.original && !busy}
-			{@const original = item.note.original}
+		{#if original && item.note?.original}
 			<div
 				class="text-muted-foreground flex flex-col gap-1 border-s-2 ps-3 text-sm"
 			>
@@ -206,13 +211,9 @@
 					Before cleanup
 				</p>
 				<p bind:this={originalText} class="whitespace-pre-wrap select-text">
-					{original}
+					{item.note.original}
 				</p>
-				<Button
-					variant="ghost"
-					class="-ms-2.5 w-fit"
-					command={copies.original(item)}><CopyIcon /> Copy original</Button
-				>
+				<Button variant="ghost" class="-ms-2.5 w-fit" command={original} />
 			</div>
 		{/if}
 
@@ -228,17 +229,17 @@
 				variant="outline"
 				onmousedown={(event) => event.preventDefault()}
 				command={copies.text(item, selection)}
-			>
-				<CopyIcon />
-				{selection ? 'Copy selection' : 'Copy'}
-			</Button>
+			/>
 		{/if}
 		{#if item.audio && !hasTranscript(item)}
 			<Button
 				variant="outline"
-				disabled={busy}
-				onclick={() => ontranscribe(item)}>Transcribe</Button
-			>
+				command={{
+					label: 'Transcribe',
+					disabled: busy,
+					run: () => ontranscribe(item),
+				}}
+			/>
 		{/if}
 		<MoreActions label="Recording actions" actions={more} />
 	</div>

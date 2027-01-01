@@ -71,11 +71,11 @@ export default defineEpicenter({
 			reports.push([app, error ?? 'built']),
 		);
 	const read = (path: string) =>
-		readFile(join(folder, '.epicenter', 'ui', path), 'utf8');
+		readFile(join(folder, '.epicenter', 'build', path), 'utf8');
 	return { folder, apps, build, reports, read };
 }
 
-test("every app's page builds with relative URLs into .epicenter/ui/<app>/, with public/ as it is", async () => {
+test("every app's page builds with relative URLs into .epicenter/build/<app>/, with public/ as it is", async () => {
 	const { build, reports, read, folder } = await setup({});
 	expect(await build()).toEqual({ data: null, error: null });
 	expect(reports).toEqual([
@@ -119,7 +119,7 @@ test("a page that does not build keeps the app's last build, and the others stil
 	expect(reports[1]?.[1]).toBe('built');
 	expect(await read('tasks/index.html')).toBe(before);
 	// No folder is left half made.
-	expect((await readdir(join(folder, '.epicenter', 'ui'))).sort()).toEqual([
+	expect((await readdir(join(folder, '.epicenter', 'build'))).sort()).toEqual([
 		'chat',
 		'tasks',
 	]);
@@ -151,7 +151,7 @@ test('a named app builds alone; an unknown name or an app with no UI does not st
 	const { build, reports, folder } = await setup({});
 	expect(await build('chat')).toEqual({ data: null, error: null });
 	expect(reports).toEqual([['chat', 'built']]);
-	expect(await readdir(join(folder, '.epicenter', 'ui'))).toEqual(['chat']);
+	expect(await readdir(join(folder, '.epicenter', 'build'))).toEqual(['chat']);
 	expect((await build('nobody')).error).toMatchObject({
 		name: 'NotStarted',
 		message: 'There is no app "nobody"',

@@ -101,14 +101,20 @@
 				<span class="mr-auto text-sm break-all">{copy.home}</span>
 				<Button
 					variant="outline"
-					disabled={!!busy}
-					onclick={() => update(copy.home)}>Refresh</Button
-				>
+					command={{
+						label: 'Refresh',
+						disabled: !!busy,
+						run: () => update(copy.home),
+					}}
+				/>
 				<Button
 					variant="outline"
-					disabled={!!busy || !!warning}
-					onclick={() => update(null)}>Disconnect</Button
-				>
+					command={{
+						label: 'Disconnect',
+						disabled: !!busy || !!warning,
+						run: () => update(null),
+					}}
+				/>
 			</div>
 			{#if conflict && draft}
 				<p class="text-sm">
@@ -153,27 +159,34 @@
 				<div class="flex flex-wrap justify-end gap-2">
 					<Button
 						variant="outline"
-						disabled={!!busy}
-						onclick={() => {
-							keep(copy.home);
-							message = '';
-						}}>Discard draft</Button
-					>
+						command={{
+							label: 'Discard draft',
+							disabled: !!busy,
+							run: () => {
+								keep(copy.home);
+								message = '';
+							},
+						}}
+					/>
 					{#if conflict}
 						<Button
 							variant="outline"
-							disabled={!!busy}
-							onclick={() =>
-								keep(copy.home, { original: copy, text: pending.text })}
-							>Use reviewed draft</Button
-						>
+							command={{
+								label: 'Use reviewed draft',
+								disabled: !!busy,
+								run: () =>
+									keep(copy.home, { original: copy, text: pending.text }),
+							}}
+						/>
 					{:else}
 						<Button
-							pending={busy === 'Saving'}
-							disabled={!!busy}
-							onclick={() => update(copy.home, { ...copy, text: pending.text })}
-							>Save to Epicenter</Button
-						>
+							command={{
+								label: 'Save to Epicenter',
+								pending: busy === 'Saving',
+								disabled: !!busy && busy !== 'Saving',
+								run: () => update(copy.home, { ...copy, text: pending.text }),
+							}}
+						/>
 					{/if}
 				</div>
 			{/if}
@@ -189,9 +202,12 @@
 			>
 			<Button
 				variant="outline"
-				disabled={!!busy || !address.trim()}
-				onclick={() => update(address.trim())}>Connect</Button
-			>
+				command={{
+					label: 'Connect',
+					disabled: !!busy || !address.trim(),
+					run: () => update(address.trim()),
+				}}
+			/>
 		{/if}
 		<span role="status" class="text-sm"
 			>{busy ? busy + '…' : message} {warning}</span

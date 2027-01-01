@@ -1,7 +1,7 @@
 import * as Y from '@y/y';
 import { fromBase64, toBase64 } from 'lib0/buffer';
 import { createDecoder, hasContent } from 'lib0/decoding';
-import { Ok, type Result, unwrap } from 'wellcrafted/result';
+import { Err, Ok, type Result, unwrap } from 'wellcrafted/result';
 
 import { isPlainObject, type JsonValue } from '../json.js';
 import {
@@ -9,7 +9,7 @@ import {
 	type ExchangeError,
 	type StorageError,
 } from './errors.js';
-import type { Destination, SaveState } from './local.js';
+import type { Destination, DocumentCollection, SaveState } from './local.js';
 import { plainText, prepareRanges, replaceText } from './text.js';
 
 export type Store = {
@@ -238,10 +238,19 @@ function detached(value: unknown, depth = 0): JsonValue {
 	throw Error('Expected a plain JSON value.');
 }
 
+type Attributes = Record<string, JsonValue>;
+type Lens = {
+	key: string;
+	declared: Set<string>;
+	check(fields: Attributes): boolean;
+};
+export type Lenses = Lens[];
+
 export function yjsHandle(
 	name: string,
 	store: Store,
 	release?: () => void | Promise<void>,
+	lenses: Lenses = [],
 ) {
 	const handle = replica(name, store, release);
 	const { lifetime } = localStore(handle);
@@ -333,7 +342,7 @@ export function yjsHandle(
 				throw Error('Expected a collection row.');
 			return value;
 		}
-		function snapshot(node: Y.Node) {
+		function attributes(node: Y.Node) {
 			const fields: Record<string, JsonValue> = {};
 			for (const [key, value] of node.attrEntries()) {
 				if (typeof key !== 'string')
@@ -341,36 +350,49 @@ export function yjsHandle(
 				validKey(key);
 				fields[key] = detached(value);
 			}
-			return { fields, body: plainText(node) };
+			return fields;
+		}
+		function snapshot(node: Y.Node) {
+			return { fields: attributes(node), body: plainText(node) };
 		}
 		function write(
 			id: string,
-			fields: Record<string, JsonValue>,
-			patch: boolean,
+			fields: Partial<Attributes>,
+			mode: 'set' | 'create' | 'patch',
+			lens?: Lens,
 		) {
 			return edit(
 				() => {
 					const copy = detached(fields);
 					if (!isPlainObject(copy)) throw Error();
 					const prior = row(id);
-					if (!prior && patch) throw Error();
-					const previous = prior ? snapshot(prior).fields : {};
+					if ((mode === 'create' && prior) || (mode === 'patch' && !prior))
+						throw Error();
+					const previous = prior ? attributes(prior) : {};
+					if (lens) {
+						for (const key of Object.keys(copy))
+							if (!lens.declared.has(key)) throw Error('Undeclared field.');
+						if (!lens.check({ ...previous, ...copy }))
+							throw Error('Invalid fields.');
+					} else if (prior) plainText(prior);
 					return () =>
 						store.doc.transact(() => {
 							const node = prior ?? root.setAttr(id, new Y.Node('row'));
-							if (!patch)
+							if (mode === 'set')
 								for (const key of Object.keys(previous))
 									if (!Object.hasOwn(copy, key)) node.deleteAttr(key);
 							for (const [key, value] of Object.entries(copy))
 								node.setAttr(key, value);
 						});
 				},
-				patch
-					? 'Expected an existing row and JSON fields.'
-					: 'Expected a row ID and JSON fields.',
+				mode === 'create'
+					? 'Expected an unused row ID and valid fields.'
+					: mode === 'patch'
+						? 'Expected an existing row and valid changes.'
+						: 'Expected a row ID and JSON fields.',
 			);
 		}
-		return {
+		const raw = {
 			get(id: string) {
 				const node = row(id);
 				return node ? snapshot(node) : undefined;
@@ -383,10 +405,10 @@ export function yjsHandle(
 				});
 			},
 			set(id: string, fields: Record<string, JsonValue>) {
-				return write(id, fields, false);
+				return write(id, fields, 'set');
 			},
 			patch(id: string, patch: Record<string, JsonValue>) {
-				return write(id, patch, true);
+				return write(id, patch, 'patch');
 			},
 			delete(id: string) {
 				return edit(() => {
@@ -406,9 +428,82 @@ export function yjsHandle(
 				});
 			},
 		};
+		function typed(schema: Lens): DocumentCollection<Attributes> {
+			function read(key: string) {
+				try {
+					const value = raw.get(key);
+					if (value && schema.check(value.fields)) return Ok({ key, ...value });
+				} catch (error) {
+					if (lifetime.aborted) throw error;
+				}
+				return Err({
+					name: 'InvalidRecord' as const,
+					key,
+					message: `Incompatible record: ${name}/${key}`,
+				});
+			}
+			return {
+				get(key) {
+					active();
+					validKey(key);
+					return root.hasAttr(key) ? read(key) : Ok(null);
+				},
+				entries() {
+					active();
+					return Array.from(root.attrKeys(), (key) => read(String(key)));
+				},
+				create(id: string, fields: Attributes) {
+					return write(id, fields, 'create', schema);
+				},
+				patch(id, changes) {
+					return write(id, changes, 'patch', schema);
+				},
+				delete: raw.delete,
+				text: raw.text,
+				subscribe(key: string | (() => void), listener?: () => void) {
+					active();
+					if (typeof key === 'string') validKey(key);
+					const notify = typeof key === 'string' ? listener : key;
+					if (!notify) throw Error('Expected a listener.');
+					// Follow the key, not a node that can be deleted or replaced.
+					const observer = root.observeDeep((event, transaction) => {
+						if (lifetime.aborted) return;
+						if (typeof key === 'string' && !event.keysChanged.has(key)) {
+							const current = root.getAttr(key);
+							if (
+								!(current instanceof Y.Node) ||
+								!transaction.changedParentTypes.has(current)
+							)
+								return;
+						}
+						try {
+							notify();
+						} catch (error) {
+							globalThis.reportError(error);
+						}
+					});
+					return untilClosed(lifetime, () => root.unobserveDeep(observer));
+				},
+			};
+		}
+		return { raw, typed };
+	}
+	// Binding a root adds it to Y.Doc.share (and thus to Markdown exports).
+	// Merely declaring a lens must not change the document.
+	const collections: Record<
+		string,
+		DocumentCollection<Attributes>
+	> = Object.create(null);
+	for (const lens of lenses) {
+		let bound: DocumentCollection<Attributes> | undefined;
+		Object.defineProperty(collections, lens.key, {
+			enumerable: true,
+			get: () => (bound ??= collection(lens.key).typed(lens)),
+		});
 	}
 	return Object.assign(handle, {
-		collection,
+		collections,
+		collection: (name: string) => collection(name).raw,
 		get signal() {
 			return lifetime;
 		},

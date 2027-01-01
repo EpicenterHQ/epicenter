@@ -97,7 +97,10 @@
 				{flow.userCode}
 			</p>
 			<div>
-				<Button variant="outline" onclick={cancelEpicenter}>Cancel</Button>
+				<Button
+					variant="outline"
+					command={{ label: 'Cancel', run: cancelEpicenter }}
+				/>
 			</div>
 		</div>
 	{:else if firstConnection}
@@ -133,11 +136,12 @@
 				{#if grant}
 					<Button
 						variant="outline"
-						disabled={pending}
-						onclick={() => disconnectEpicenter(capability)}
-					>
-						{grant.state === 'active' ? 'Disconnect' : 'Remove'}
-					</Button>
+						command={{
+							label: grant.state === 'active' ? 'Disconnect' : 'Remove',
+							disabled: pending,
+							run: () => disconnectEpicenter(capability),
+						}}
+					/>
 				{/if}
 			</div>
 		</SettingsRow>
@@ -150,11 +154,12 @@
 		>
 			<Button
 				variant="outline"
-				disabled={busy || flow?.state === 'pending'}
-				onclick={() => disconnectEpicenter(null)}
-			>
-				Disconnect all
-			</Button>
+				command={{
+					label: 'Disconnect all',
+					disabled: busy || flow?.state === 'pending',
+					run: () => disconnectEpicenter(null),
+				}}
+			/>
 		</SettingsRow>
 	{/if}
 </SettingsSection>

@@ -175,8 +175,8 @@
 		-->
 		<div class="fixed inset-0 min-h-0">
 			<Sidebar label="Whispering" columnFrom={48}>
-				{#snippet nav()}
-					<AppSidebar />
+				{#snippet nav(close)}
+					<AppSidebar {close} />
 				{/snippet}
 				<main
 					class="bg-background flex min-h-0 flex-1 flex-col overflow-hidden"

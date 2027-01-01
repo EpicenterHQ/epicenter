@@ -5,7 +5,24 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
-## 0.9.1 (2026-12-24)
+## 0.10.0 (2026-12-31)
+
+**Changes you must make**
+
+- Pass a `command` to Button and IconButton instead of separate props and
+  children. Give it a label and either `href` or `run`. For a form submit,
+  use a native button with `class={buttonStyles()}`.
+- Register shortcuts with `useCommands(() => [command])` on the active screen.
+  Rendering the same command in several places never binds its key twice.
+- Give each Row an identified command instead of a value and children.
+  List handles arrow keys locally. Pass a `createRovingFocus()` handle to
+  move focus from outside. Keep selection and checked rows in the app.
+- Pass Palette labeled groups of identified commands. Change the ID when
+  an operation would affect a different target. Palette filters labels and
+  waits for explicit selection. Move prompts and document search out of the
+  command list. For custom results use `createPicker()` directly.
+
+**Also new**
 
 - Explore the [public gallery](https://epicenter.so/ui/) and copy working Svelte examples.
 - Add DropdownMenu, InputGroup, Label, Progress, Separator, Table and Tooltip.

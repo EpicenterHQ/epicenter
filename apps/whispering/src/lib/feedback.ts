@@ -6,14 +6,12 @@ import { hasTranscript, type Listed } from './result.ts';
 import { isMac } from './shortcut.ts';
 
 export function revealRecording(item: Listed) {
+	const transcript = hasTranscript(item);
 	return {
-		id: 'reveal',
+		id: `reveal:${transcript ? 'note' : 'audio'}:${item.id}`,
 		label: isMac() ? 'Show in Finder' : 'Show in folder',
 		run: async () => {
-			const { error } = await commands.recordingReveal(
-				item.id,
-				hasTranscript(item),
-			);
+			const { error } = await commands.recordingReveal(item.id, transcript);
 			if (error !== null)
 				toast.error('Could not show the recording', { description: error });
 		},

@@ -4,11 +4,11 @@
  * ```txt
  * GET  /actions/                every app, action, description and input schema
  * POST /actions/<app>/<action>  run one action; the body is JSON or multipart
- * GET  /apps/<app>/<file>       the app's built UI, from .epicenter/ui/<app>/
+ * GET  /apps/<app>/<file>       the app's built UI, from .epicenter/build/<app>/
  * *    <custom>                 optional `fetch` escape hatch in epicenter.ts
  * ```
  *
- * Local control (`epicenter serve restart`) listens on `.epicenter/serve.sock`
+ * Local control (`epicenter serve restart`) listens on `.epicenter/run/serve.sock`
  * (mode 0600), never over HTTP.
  *
  * Serve imports the home's `epicenter.ts` once, when it starts, and answers
@@ -17,7 +17,7 @@
  * CSP sandboxing live in `http.ts`.
  */
 
-import { chmodSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, rmSync } from 'node:fs';
 
 import { defineErrors, messageOf } from 'wellcrafted/error';
 import { createLogger } from 'wellcrafted/logger';
@@ -27,7 +27,7 @@ import type { Answer } from '../answer.js';
 import { ActionError } from '../answer.js';
 import type { Restart } from '../call.js';
 import { prepareEpicenter } from '../disk.js';
-import { serveSocket } from '../paths.js';
+import { runDirectory, serveSocket } from '../paths.js';
 import { lockHome } from './home-lock.js';
 import type { Home } from './home.js';
 import { createHandler, sandboxed } from './http.js';
@@ -101,15 +101,20 @@ export async function serveHome(home: Home): Promise<Answer> {
 	});
 	if (unmoved !== null) return Err(unmoved);
 	// Before any app runs, so its private files land in a private folder.
-	const { data: paths, error: unprepared } = trySync({
-		try: () => prepareEpicenter(home.folder),
+	const { data: run, error: unprepared } = trySync({
+		try: () => {
+			prepareEpicenter(home.folder);
+			const directory = runDirectory(home.folder);
+			mkdirSync(directory, { recursive: true });
+			return directory;
+		},
 		catch: (cause) =>
 			ActionError.NotStarted({
 				message: `serve could not prepare .epicenter/: ${messageOf(cause)}`,
 			}),
 	});
 	if (unprepared !== null) return Err(unprepared);
-	const { data: lock, error: locked } = lockHome(paths.root);
+	const { data: lock, error: locked } = lockHome(run);
 	if (locked !== null) return Err(locked);
 	const loading = Promise.withResolvers<Program>();
 	let schedules: ReturnType<typeof startSchedules>;

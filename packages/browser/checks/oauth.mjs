@@ -228,7 +228,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 			({ issuer, clientId, reconnect }) => {
 				window.pending = reconnect
 					? window.account.reconnect()
-					: sdk.cloud({ server: issuer, clientId }).space();
+					: sdk.cloud.connect({ server: issuer, clientId, space: true });
 			},
 			{ issuer, clientId, reconnect },
 		);
@@ -241,11 +241,14 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 					.filter({ hasText: 'Mandarin' })
 					.innerText(),
 			});
-		else if (choice) await consent.fill('#name', choice);
+		else if (choice) {
+			await consent.selectOption('#space', '');
+			await consent.fill('#name', choice);
+		}
 		await consent.click(choice ? '#yes' : '#no');
 		const result = await page.evaluate(async () => {
 			const { data, error } = await window.pending;
-			if (data) window.account = data;
+			if (data) window.account = data.space ?? data;
 			return error?.name ?? null;
 		});
 		assert.equal(result, expected);

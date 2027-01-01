@@ -22,13 +22,14 @@
 	{#snippet action()}
 		<Button
 			variant="outline"
-			onclick={() => {
-				const enable = muted;
-				for (const account of accounts) account.alerts = enable;
+			command={{
+				label: muted ? 'Unmute all' : 'Mute all',
+				run: () => {
+					const enable = muted;
+					for (const account of accounts) account.alerts = enable;
+				},
 			}}
-		>
-			{muted ? 'Unmute all' : 'Mute all'}
-		</Button>
+		/>
 	{/snippet}
 
 	<div class="grid gap-4 lg:grid-cols-2">

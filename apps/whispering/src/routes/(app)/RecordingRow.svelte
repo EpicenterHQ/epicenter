@@ -26,8 +26,7 @@
 </script>
 
 <script lang="ts">
-	import { Button, cn, Spinner } from '@epicenter/ui';
-	import CopyIcon from '@lucide/svelte/icons/copy';
+	import { Button, buttonStyles, cn, Spinner } from '@epicenter/ui';
 
 	import { formatDuration } from '#lib/feed.ts';
 	import { copies } from '#lib/feedback.ts';
@@ -106,14 +105,9 @@
 			>
 		</a>
 		{#if copy && recording.text && shown?.tone !== 'busy'}
-			{#if recording.note?.original}
-				<Button variant="ghost" command={copies.original(recording)}
-					><CopyIcon /> Copy original</Button
-				>
-			{/if}
-			<Button variant="ghost" command={copies.text(recording)}
-				><CopyIcon /> Copy</Button
-			>
+			{@const original = copies.original(recording)}
+			{#if original}<Button variant="ghost" command={original} />{/if}
+			<Button variant="ghost" command={copies.text(recording)} />
 		{/if}
 	</div>
 	<!-- Outside the link, so the fix is its own press; under the text, past the time. -->
@@ -131,7 +125,9 @@
 			{/if}
 			{noted.detail}
 			{#if noted.fix}
-				<Button variant="link" href={noted.fix.href}>{noted.fix.label}</Button>
+				<a class={buttonStyles({ variant: 'link' })} href={noted.fix.href}>
+					{noted.fix.label}
+				</a>
 			{/if}
 		</p>
 	{/if}

@@ -5,18 +5,15 @@
 		Button,
 		type Command,
 		confirm,
+		createRovingFocus,
+		type IdentifiedCommand,
 		Input,
 		List,
 		ListLabel,
 		runCommand,
 		Spinner,
 		State,
-		useKeyboard,
 	} from '@epicenter/ui';
-	import ClipboardIcon from '@lucide/svelte/icons/clipboard';
-	import FolderOpenIcon from '@lucide/svelte/icons/folder-open';
-	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
-	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { convertFileSrc } from '@tauri-apps/api/core';
 	import { appLocalDataDir, join } from '@tauri-apps/api/path';
@@ -46,12 +43,10 @@
 	const newestFirst = $derived(recordings.slice().reverse());
 	let search = $state('');
 	const searching = $derived(!!search.trim());
-	let rows = $state<List>();
-	// No set outside Select mode. Inside it the list replaces the set after each tick.
+	const focus = createRovingFocus();
+	// No set outside Select mode. An empty set means Select is on with no targets.
 	let selected = $state.raw<ReadonlySet<string>>();
 	const selecting = $derived(selected !== undefined);
-	/** The row the keys act on; clicking a row makes it this one. */
-	let activeId = $state<string>();
 	/** The item open in the reader. */
 	let openId = $state<string>();
 	/** How many rows are drawn. */
@@ -79,61 +74,51 @@
 	const ticked = $derived(
 		selected?.size ? found.filter((r) => selected?.has(r.id)) : [],
 	);
-	const checkedCopy = $derived(copies.selected(ticked));
+	const batch = $derived.by(() => {
+		const items = ticked;
+		const audio = items.filter((r) => r.audio && !(r.note && isBusy(r.note)));
+		const label = (n: number) => `${n} selected recording${n === 1 ? '' : 's'}`;
+		const again = audio.some(hasTranscript) ? ' again' : '';
+		return {
+			copy: copies.selected(items),
+			transcribe: {
+				id: `transcribe-checked:${audio.map((r) => r.id).join(',')}`,
+				label: `Transcribe ${label(audio.length)}${again}`,
+				disabled: !audio.length,
+				run: () => transcribe(audio),
+			},
+			remove: {
+				id: `delete-checked:${items.map((r) => r.id).join(',')}`,
+				label: `Delete ${label(items.length)}`,
+				disabled: !items.length,
+				run: () => remove(items),
+			},
+		};
+	});
 	/** The recordings Home shows, whose rows move there and back on a change of page. */
 	const newest = $derived(new Set(recordings.slice(-3).map((r) => r.id)));
 	/** Looked up in the whole list, so a narrower search leaves it open. */
 	const opened = $derived(
 		openId === undefined ? undefined : recordings.find((r) => r.id === openId),
 	);
-	const focused = $derived(found.find((r) => r.id === activeId));
+	const focused = $derived(found.find((r) => r.id === focus.current));
 	const target = $derived(opened ?? focused);
-	const copy = $derived(
-		selecting ? checkedCopy : target && copies.text(target),
-	);
+	const copy = $derived(selecting ? batch.copy : target && copies.text(target));
 	let reader = $state<HistoryDetail>();
-	// Opening the palette moves focus to its search box and can collapse the selection.
-	let passage = $state('');
-	const audio = $derived(
-		ticked.filter((r) => r.audio && !(r.note && isBusy(r.note))),
-	);
-	const scope = $derived(
-		JSON.stringify([
-			selecting,
-			opened?.id,
-			selecting
-				? ticked.map((r) => [r.id, r.note?.status])
-				: [target?.id, target?.note?.status],
-		]),
-	);
+	// Palette search takes focus. Keep the selected words with their source.
+	let passage = $state.raw<{ source: Listed; text: string }>();
 	const local = $derived.by(() => {
-		const items: Command[] = [];
+		const items: IdentifiedCommand[] = [];
 		if (selecting) {
 			if (covered || !ticked.length) return items;
-			const label = (n: number) =>
-				n + ' selected recording' + (n === 1 ? '' : 's');
-			const selected = ticked;
-			const playable = audio;
-			items.push(checkedCopy);
-			if (playable.length)
-				items.push({
-					id: 'transcribe',
-					label:
-						'Transcribe ' +
-						label(playable.length) +
-						(playable.some(hasTranscript) ? ' again' : ''),
-					run: () => transcribe(playable),
-				});
-			items.push({
-				id: 'delete',
-				label: 'Delete ' + label(selected.length),
-				run: () => remove(selected),
-			});
+			items.push(batch.copy);
+			if (!batch.transcribe.disabled) items.push(batch.transcribe);
+			items.push(batch.remove);
 			return items;
 		}
 		const item = target;
 		if (!item) return items;
-		const words = opened ? passage : '';
+		const words = opened && passage?.source === item ? passage.text : '';
 		const when =
 			item.at === null
 				? item.text.slice(0, 32)
@@ -153,12 +138,12 @@
 			const playing = playingId === item.id && !paused;
 			items.push(
 				{
-					id: 'play',
+					id: `${playing ? 'pause' : 'play'}:${item.id}`,
 					label: playing ? 'Pause open recording' : 'Play open recording',
 					run: () => play(item.id),
 				},
 				{
-					id: 'transcribe',
+					id: `transcribe:${item.id}`,
 					label: hasTranscript(item)
 						? 'Transcribe open recording again'
 						: 'Transcribe open recording',
@@ -167,7 +152,7 @@
 			);
 		}
 		items.push(revealRecording(item), {
-			id: 'delete',
+			id: `delete:${item.id}`,
 			label: 'Delete open recording',
 			run: () => remove([item]),
 		});
@@ -176,23 +161,17 @@
 	const wide = $derived(width >= PANEL_FROM);
 	/** Whether the open recording covers the page, which then takes no keys or clicks. */
 	const covered = $derived(opened !== undefined && !wide);
-	// Follow the keyboard cursor in the reader, except when picking rows for a bulk action.
-	function move(id: string | undefined) {
-		activeId = id;
-		if (id && opened && !selecting) openId = id;
-	}
-
-	function startSelecting() {
-		openId = undefined;
-		selected = new Set();
-	}
 
 	function press(item: Listed) {
 		const id = item.id;
 		if (!selected) {
+			// A pointer press in WebKit need not focus the row.
+			if (wide) focus.focus(id);
 			openId = id;
 			return;
 		}
+		// A checkbox is beside the row button, so it doesn't move the list cursor.
+		if (focus.current !== id) focus.focus(id);
 		const next = new Set(selected);
 		if (!next.delete(id)) next.add(id);
 		selected = next;
@@ -208,17 +187,17 @@
 		}
 		if (index === -1) return;
 		if (index >= limit) limit = Math.ceil((index + 1) / STEP) * STEP;
-		activeId = id;
 		openId = id;
 		await tick();
-		rows?.focusRow(id);
+		if (!covered) focus.focus(id);
 	}
 
 	/** Close the open recording, and give the keys back to its row. */
 	async function close() {
+		const id = openId;
 		openId = undefined;
 		await tick();
-		if (activeId) rows?.focusRow(activeId);
+		if (id && !focus.focus(id) && focus.current) focus.focus(focus.current);
 	}
 
 	// `?id=` from the pill or Home opens that recording once the list is here, then leaves the address.
@@ -368,54 +347,73 @@
 		}
 	}
 
-	useKeyboard(
-		{ Esc: () => void close() },
-		{ lane: 'view', when: () => opened !== undefined },
-	);
+	const done = {
+		label: 'Done',
+		shortcut: 'Esc',
+		run: () => (selected = undefined),
+	};
+	const playback = $derived.by(() => {
+		const row = focused;
+		if (covered || selecting || !row?.audio) return;
+		return {
+			label: 'Play or pause recording',
+			shortcut: 'Space',
+			run: () => play(row.id),
+		};
+	});
+	const shortcuts = $derived.by(() => {
+		const keys: Command[] = [];
+		if (opened)
+			keys.push({ label: 'Close recording', shortcut: 'Esc', run: close });
+		else if (selecting) keys.push(done);
+		const row = focused;
+		if (covered || !row) return keys;
+		keys.push(
+			{ label: 'Next recording', shortcut: 'j', run: focus.next },
+			{ label: 'Previous recording', shortcut: 'k', run: focus.previous },
+			{
+				label: selecting ? 'Toggle selection' : 'Open recording',
+				shortcut: 'Enter',
+				run: () => press(row),
+			},
+		);
+		if (selecting)
+			keys.push({
+				label: 'Toggle selection',
+				shortcut: 'x',
+				run: () => press(row),
+			});
+		if (playback) keys.push(playback);
+		return keys;
+	});
 
-	function keydown(event: KeyboardEvent) {
-		if (event.defaultPrevented) return;
-		const target = event.target instanceof Element ? event.target : undefined;
+	function onRow(event: Event) {
+		return (
+			event.target instanceof HTMLElement &&
+			event.target.hasAttribute('data-roving-item')
+		);
+	}
+
+	// A global mod+c binding would swallow native Copy in editors and selections.
+	function copyShortcut(event: KeyboardEvent) {
 		if (
-			target?.closest(
-				'input, textarea, [contenteditable], dialog, [role=menu], [role=dialog], [role=alertdialog], a',
-			)
+			event.defaultPrevented ||
+			event.isComposing ||
+			event.repeat ||
+			event.key !== 'c' ||
+			!(event.metaKey || event.ctrlKey) ||
+			event.altKey ||
+			window.getSelection()?.toString() ||
+			!copy ||
+			copy.disabled ||
+			(event.target instanceof Element &&
+				event.target.closest(
+					'input, textarea, [contenteditable], dialog, [role=menu], [role=dialog], [role=alertdialog], a, nav',
+				))
 		)
 			return;
-		if (
-			event.key === 'c' &&
-			(event.metaKey || event.ctrlKey) &&
-			!window.getSelection()?.toString() &&
-			copy &&
-			!copy.disabled
-		) {
-			event.preventDefault();
-			runCommand(copy);
-			return;
-		}
-		if (covered || target?.closest('button:not([data-recording])')) return;
-		// The list handles movement and Enter on a focused row. A mouse click
-		// can leave focus on the window, especially in the native webview.
-		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-			const id = rows?.rowAt(
-				!activeId ? 'first' : event.key === 'ArrowDown' ? 'next' : 'previous',
-			);
-			if (id) {
-				event.preventDefault();
-				rows?.focusRow(id);
-			}
-			return;
-		}
-		if (event.key !== 'Enter' && event.key !== ' ') return;
-		const active = focused;
-		if (!active) return;
-		if (event.key === 'Enter' && !target?.closest('button')) {
-			event.preventDefault();
-			press(active);
-		} else if (event.key === ' ') {
-			event.preventDefault();
-			if (active.audio) void play(active.id);
-		}
+		event.preventDefault();
+		runCommand(copy);
 	}
 
 	async function openFolder() {
@@ -426,12 +424,12 @@
 </script>
 
 <svelte:head><title>History · Whispering</title></svelte:head>
-<svelte:window onkeydown={keydown} />
+<svelte:window onkeydown={copyShortcut} />
 <CommandPalette
 	{local}
-	{scope}
+	{shortcuts}
 	onopening={() => {
-		passage = reader?.readSelection() ?? '';
+		passage = opened && { source: opened, text: reader?.readSelection() ?? '' };
 	}}
 />
 
@@ -462,27 +460,16 @@
 				<span class="text-sm font-medium tabular-nums"
 					>{ticked.length.toLocaleString()} selected</span
 				>
-				<Button variant="outline" command={checkedCopy}>
-					<ClipboardIcon />
-					{checkedCopy.label}
-				</Button>
+				<Button variant="outline" command={batch.copy} />
 				<Button
 					variant="outline"
-					disabled={!audio.length}
-					onclick={() => transcribe(audio)}
-				>
-					<RotateCwIcon /> Transcribe again
-				</Button>
+					command={{ ...batch.transcribe, label: 'Transcribe again' }}
+				/>
 				<Button
 					variant="outline"
-					disabled={ticked.length === 0}
-					onclick={() => remove(ticked)}><Trash2Icon /> Delete</Button
-				>
-				<Button
-					variant="ghost"
-					class="ms-auto"
-					onclick={() => (selected = undefined)}>Done</Button
-				>
+					command={{ ...batch.remove, label: 'Delete' }}
+				/>
+				<Button variant="ghost" class="ms-auto" command={done} />
 			{:else}
 				<Input
 					type="search"
@@ -499,14 +486,20 @@
 					variant="outline"
 					aria-label="Open Whispering folder"
 					class="ms-auto"
-					onclick={openFolder}><FolderOpenIcon /> Open folder</Button
-				>
+					command={{ label: 'Open folder', run: openFolder }}
+				/>
 				{#if found.length}
 					<Button
 						variant="outline"
 						aria-label="Select recordings"
-						onclick={startSelecting}>Select</Button
-					>
+						command={{
+							label: 'Select',
+							run: () => {
+								openId = undefined;
+								selected = new Set();
+							},
+						}}
+					/>
 				{/if}
 			{/if}
 		</div>
@@ -518,12 +511,31 @@
 				inert={covered}
 			>
 				<List
-					bind:this={rows}
+					{focus}
 					label="Recordings"
 					variant="table"
 					narrow="wrap"
-					bind:cursor={() => activeId, move}
-					bind:ticked={selected}
+					onfocusin={(event) => {
+						// Follow real row focus, not the fallback tab stop after filtering.
+						if (opened && !covered && onRow(event)) openId = focus.current;
+					}}
+					onkeydown={(event) => {
+						// Space on the row plays it. Checkboxes and action buttons keep Space.
+						if (
+							event.key !== ' ' ||
+							event.defaultPrevented ||
+							event.isComposing ||
+							event.altKey ||
+							event.metaKey ||
+							event.ctrlKey ||
+							event.shiftKey ||
+							!playback ||
+							!onRow(event)
+						)
+							return;
+						event.preventDefault();
+						if (!event.repeat) runCommand(playback);
+					}}
 				>
 					{#each drawn as day (day.label)}
 						{@const count = day.items.length}
@@ -547,9 +559,9 @@
 								item={r}
 								{search}
 								opened={r.id === openId}
-								{selecting}
+								checked={selected?.has(r.id)}
 								travel={newest.has(r.id)}
-								onopen={() => press(r)}
+								onpress={() => press(r)}
 								ontranscribe={() => transcribe([r])}
 							/>
 						{/each}

@@ -19,11 +19,13 @@
 </Tabs.Root>
 
 <ButtonGroup.Root aria-label="Pages">
-	<Button variant="outline" disabled={page === 1} onclick={() => page--}
-		>Previous</Button
-	>
+	<Button
+		variant="outline"
+		command={{ label: 'Previous', disabled: page === 1, run: () => page-- }}
+	/>
 	<ButtonGroup.Text aria-live="polite">{page} / 3</ButtonGroup.Text>
-	<Button variant="outline" disabled={page === 3} onclick={() => page++}
-		>Next</Button
-	>
+	<Button
+		variant="outline"
+		command={{ label: 'Next', disabled: page === 3, run: () => page++ }}
+	/>
 </ButtonGroup.Root>

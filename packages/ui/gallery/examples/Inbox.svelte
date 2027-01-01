@@ -1,6 +1,18 @@
 <script lang="ts">
-	import { List, Row, Section, ToggleGroup } from '@epicenter/ui';
+	import {
+		createRovingFocus,
+		List,
+		Row,
+		Section,
+		ToggleGroup,
+		useCommands,
+	} from '@epicenter/ui';
 
+	const focus = createRovingFocus();
+	useCommands(() => [
+		{ label: 'Next chat', shortcut: 'j', run: focus.next },
+		{ label: 'Previous chat', shortcut: 'k', run: focus.previous },
+	]);
 	const topics = [
 		'Review the release notes',
 		'Audit the keyboard shortcuts for switching between conversations and returning to a draft',
@@ -20,17 +32,14 @@
 		<ToggleGroup.Item value="Adaptive">Adaptive</ToggleGroup.Item>
 	</ToggleGroup.Root>
 	<div class:adaptive={layout === 'Adaptive'}>
-		<List label="Chats">
+		<List {focus} label="Chats">
 			{#each topics as title, i}
 				<Row
-					value={title}
+					command={{ id: title, label: title, run: () => (current = title) }}
 					unread={i === 1}
 					corner={['4:22', '3:15', '2:07'][i]}
 					current={current === title}
-					onclick={() => (current = title)}
-				>
-					{title}
-				</Row>
+				/>
 			{/each}
 		</List>
 	</div>

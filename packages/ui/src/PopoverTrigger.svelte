@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Popover } from 'bits-ui';
 
-	import Button, { type ButtonVariant } from './Button.svelte';
+	import Button, { type ButtonVariant } from './NativeButton.svelte';
 
 	let {
 		ref = $bindable(null),

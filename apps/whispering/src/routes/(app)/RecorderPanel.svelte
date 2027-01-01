@@ -8,7 +8,12 @@
 	its row, below the card.
 -->
 <script lang="ts">
-	import { Button, Shortcut, Spinner } from '@epicenter/ui';
+	import {
+		buttonStyles,
+		CommandTrigger,
+		Shortcut,
+		Spinner,
+	} from '@epicenter/ui';
 	import SquareIcon from '@lucide/svelte/icons/square';
 
 	import { recordingCommands } from '#lib/actions.ts';
@@ -144,12 +149,15 @@
 			{/if}
 		</div>
 
-		{#if microphone.kind === 'listening'}
-			{#key microphone.id}
-				<Button variant="outline" command={recorder.stop}>
+		{#if recorder.stop}
+			{#key recorder.stop.id}
+				<CommandTrigger
+					class={buttonStyles({ variant: 'outline' })}
+					command={recorder.stop}
+				>
 					<SquareIcon class="fill-destructive text-destructive" />
 					Stop
-				</Button>
+				</CommandTrigger>
 			{/key}
 		{/if}
 	</div>

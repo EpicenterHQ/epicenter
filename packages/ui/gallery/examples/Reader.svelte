@@ -31,27 +31,34 @@
 				{#each ['All', 'Audio', 'Writing'] as name}
 					<Row
 						current={name === topic}
-						onclick={() => {
-							topic = name;
-							note = undefined;
-							close();
+						command={{
+							id: name,
+							label: name,
+							run: () => {
+								topic = name;
+								note = undefined;
+								close();
+							},
 						}}
-					>
-						{name}
-					</Row>
+					/>
 				{/each}
 			</List>
 		{/snippet}
 		<Panes open={!!note}>
 			{#snippet side()}
-				<Head title={topic + ' notes'}
-					>{#snippet start()}<SidebarButton />{/snippet}</Head
-				>
+				<Head title={topic + ' notes'}>
+					{#snippet start()}<SidebarButton />{/snippet}
+				</Head>
 				<List label="Notes">
 					{#each notes.filter((n) => topic === 'All' || n.topic === topic) as item}
-						<Row current={item === note} onclick={() => (note = item)}
-							>{item.title}</Row
-						>
+						<Row
+							current={item === note}
+							command={{
+								id: item.title,
+								label: item.title,
+								run: () => (note = item),
+							}}
+						/>
 					{/each}
 				</List>
 			{/snippet}

@@ -10,9 +10,9 @@
 <script lang="ts">
 	import { AlertDialog } from 'bits-ui';
 
-	import Button from './Button.svelte';
 	import { confirmation } from './confirm.svelte.js';
 	import { createKeyboardOverlay } from './keyboard.svelte.js';
+	import Button from './NativeButton.svelte';
 
 	let yes = $state<HTMLElement | null>(null);
 

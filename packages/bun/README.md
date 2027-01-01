@@ -4,15 +4,17 @@ Start with [collections](../browser/README.md#collections). Each row has JSON
 fields and one collaborative text body. Browser and Bun use the same contract.
 
 ```ts
-import { local } from '@epicenter/bun'
+import { field, local } from '@epicenter/bun'
 import { unwrap } from 'wellcrafted/result'
 
-const opened = await local.document('board').open()
+const opened = await local.document('board', {
+  shapes: { x: field.number(), y: field.number(), width: field.number(), height: field.number() },
+}).open()
 if (opened.error) throw Error(opened.error.message)
 await using board = opened.data
-const shapes = board.collection('shapes')
+const shapes = board.collections.shapes
 const id = crypto.randomUUID()
-unwrap(shapes.set(id, { x: 0, y: 10, width: 40, height: 30 }))
+unwrap(shapes.create(id, { x: 0, y: 10, width: 40, height: 30 }))
 unwrap(shapes.text(id).insert(0, 'Stage'))
 unwrap(await board.whenSaved())
 ```
@@ -36,7 +38,7 @@ is written to the independent records directory.
 `local.document(name)` creates a reference without I/O. Pass references to
 `sync` or `pull` without keeping a handle open. Each `open()` acquires its own
 disposable handle. Handles share one SQLite writer until the last close.
-`set` and `delete` return synchronous Results. SQLite appends synchronously.
+Collection mutations return synchronous Results. SQLite appends synchronously.
 Scope exit awaits cleanup and throws on failure. Long-lived owners can instead
 check `const { error } = await tasks.close()`. Check `await tasks.whenSaved()` for a portable local save confirmation.
 
@@ -90,17 +92,23 @@ const registration = {
   port: 45123,
   present(url: string) { console.log('Open in your browser', url) },
 }
-const client = cloud(registration)
-const { space, model } = unwrap(await client.connect())
+const { space, model } = unwrap(await cloud.connect({
+  ...registration,
+  space: true,
+  model: true,
+}))
 const tasks = local.document('tasks')
 const syncNow = () => sync(tasks, space)
 const receiveOnly = () => pull(tasks, space)
 
-// Use client.space() or client.model() instead when only one is needed.
 console.log(unwrap(await model.text('Write one short sentence using 你好.')))
 model.disconnect()
 space.disconnect()
 ```
+
+Request only what you need. For example, `cloud.connect({ ...registration,
+model: true })` returns only `{ model }` on success. Use `space: true` instead
+for space access alone. Omit unused flags rather than passing `false`.
 
 The listener binds to IPv4 loopback for approval only. Choose an available
 registered port and approve one request at a time. The SDK uses authorization

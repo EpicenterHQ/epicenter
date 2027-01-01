@@ -7,7 +7,7 @@
 	one is kept for the address's server, the field says so instead.
 -->
 <script lang="ts">
-	import { Button, Field, Input } from '@epicenter/ui';
+	import { Button, buttonStyles, cn, Field, Input } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
@@ -105,13 +105,14 @@
 			{#each PRESETS as preset (preset.label)}
 				<Button
 					variant="outline"
-					onclick={() => {
-						baseUrl = preset.baseUrl;
-						model = preset.model ?? model;
+					command={{
+						label: preset.label,
+						run: () => {
+							baseUrl = preset.baseUrl;
+							model = preset.model ?? model;
+						},
 					}}
-				>
-					{preset.label}
-				</Button>
+				/>
 			{/each}
 		</SettingsRow>
 		<Field.Field
@@ -163,9 +164,10 @@
 			{#snippet description()}
 				Kept in the macOS Keychain for this server.
 				{#if keySaved.data}
-					<Button variant="link" onclick={forgetKey}
-						>Remove the saved key</Button
-					>
+					<Button
+						variant="link"
+						command={{ label: 'Remove the saved key', run: forgetKey }}
+					/>
 				{/if}
 			{/snippet}
 			<Input
@@ -180,5 +182,12 @@
 			/>
 		</SettingsRow>
 	</SettingsSection>
-	<Button type="submit" class="self-start" disabled={saving}>Save</Button>
+	<button
+		type="submit"
+		data-slot="button"
+		class={cn(buttonStyles(), 'self-start')}
+		disabled={saving}
+	>
+		Save
+	</button>
 </form>

@@ -1,7 +1,6 @@
 <!-- Home follows the current model and permissions, including changes made outside the app. -->
 <script lang="ts">
-	import { Button, Shortcut } from '@epicenter/ui';
-	import CopyIcon from '@lucide/svelte/icons/copy';
+	import { Button, buttonStyles, Shortcut } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { query } from 'wellcrafted/query';
 
@@ -203,12 +202,8 @@
 					shown={latestShown}
 				/>{/if}
 			<div class="flex flex-wrap justify-center gap-2">
-				<Button variant="outline" command={copies.text(latest)}
-					><CopyIcon /> Copy</Button
-				>
-				{#if original}<Button variant="ghost" command={original}
-						>Copy original</Button
-					>{/if}
+				<Button variant="outline" command={copies.text(latest)} />
+				{#if original}<Button variant="ghost" command={original} />{/if}
 			</div>
 		</section>
 		<div class="flex flex-col items-center gap-4 text-center">
@@ -224,7 +219,12 @@
 						text when you finish.{/if}
 				</p>
 			{/if}
-			<Button onclick={() => (attempt = undefined)}>Continue to Home</Button>
+			<Button
+				command={{
+					label: 'Continue to Home',
+					run: () => (attempt = undefined),
+				}}
+			/>
 		</div>
 	{:else if latest}
 		<section class="card flex flex-col gap-2 py-3" aria-labelledby="latest">
@@ -235,7 +235,9 @@
 				>
 					Latest
 				</h2>
-				<Button variant="link" href="/recordings">View history</Button>
+				<a class={buttonStyles({ variant: 'link' })} href="/recordings">
+					View history
+				</a>
 			</div>
 
 			{#if latest.text && latestShown?.tone !== 'busy'}
@@ -267,14 +269,8 @@
 								)}{/if}
 						</a>
 						<span class="ml-auto"></span>
-						{#if original}
-							<Button variant="ghost" command={original}
-								><CopyIcon /> Copy original</Button
-							>
-						{/if}
-						<Button variant="ghost" command={copies.text(latest)}
-							><CopyIcon /> Copy</Button
-						>
+						{#if original}<Button variant="ghost" command={original} />{/if}
+						<Button variant="ghost" command={copies.text(latest)} />
 					</div>
 				</div>
 			{:else}

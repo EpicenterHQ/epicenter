@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 (2026-12-31)
+
+**Breaking runtime layout.** Serve now uses `.epicenter/run/` for its socket and lock. Rebuild UI assets into `.epicenter/build/` before switching. Stop the previous server before starting a new one: the two locks cannot exclude each other.
+
+Document readers can declare typed collections, validate snapshots independently and subscribe by key. Sync operations accept action groups, exchanges and authorized spaces.
+
 ## 0.13.0 (2026-12-30)
 
 **Breaking changes.**

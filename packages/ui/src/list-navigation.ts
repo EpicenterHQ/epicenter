@@ -34,10 +34,7 @@ const movement = new Map([
 ]);
 
 /** A background list must leave document scrolling to the open detail. */
-export function ownsBoundary(
-	collection: HTMLElement,
-	target: EventTarget | null,
-) {
+function ownsBoundary(collection: HTMLElement, target: EventTarget | null) {
 	return (
 		!collection.closest('[data-open] > .panes-side') ||
 		(target instanceof Element && collection.contains(target))

@@ -35,13 +35,10 @@
 		<List label="Past sessions" variant="table" style="--list-title:60%">
 			{#each ['Ordering coffee', 'Asking for directions'] as name, i}
 				<Row
-					value={name}
+					command={{ id: name, label: name, run: () => (topic = name) }}
 					detail={i ? 'Finished' : 'In progress'}
 					corner={i ? 'Mon' : 'Today'}
-					onclick={() => (topic = name)}
-				>
-					{name}
-				</Row>
+				/>
 			{/each}
 		</List>
 		{#if topic}<div class="p-3">
@@ -58,6 +55,9 @@
 		</Field.Field>
 		<p>Where is the station?</p>
 	</div>
-{:else}<List label="Phrases">
-		<Row detail="Coffee">コーヒー</Row><Row detail="Station">駅</Row>
-	</List>{/if}
+{:else}<dl aria-label="Phrases">
+		<dt>コーヒー</dt>
+		<dd>Coffee</dd>
+		<dt>駅</dt>
+		<dd>Station</dd>
+	</dl>{/if}

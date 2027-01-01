@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Input } from '@epicenter/ui';
+	import { buttonStyles, cn, Input } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
@@ -121,7 +121,11 @@
 			</SettingsRow>
 		{/if}
 	</SettingsSection>
-	<Button variant="outline" type="submit" class="self-start">
+	<button
+		type="submit"
+		data-slot="button"
+		class={cn(buttonStyles({ variant: 'outline' }), 'self-start')}
+	>
 		{savedModel ? 'Save model' : 'Save cleanup server'}
-	</Button>
+	</button>
 </form>

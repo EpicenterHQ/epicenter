@@ -19,7 +19,7 @@ function presence() {
 }
 
 /**
- * Shared roving keyboard cursor state for collections (`List` and `Feed`).
+ * Keyboard cursor for Feed and its linked posts.
  *
  * Tracks whether a mounted item holds the current cursor value (so the collection
  * stays one Tab stop when a cursor item is mounted, or falls back when not), whether

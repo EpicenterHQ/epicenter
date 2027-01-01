@@ -1,6 +1,11 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 
-import { activate, type Command, commandBindings } from './commands.js';
+import {
+	activate,
+	type Command,
+	commandBindings,
+	type IdentifiedCommand,
+} from './commands.js';
 import {
 	ariaKeyShortcut,
 	createKeyboard,
@@ -150,7 +155,8 @@ describe('keyboard', () => {
 	});
 
 	test('a screen rejects duplicate IDs and equivalent keys within one command set', () => {
-		const bind = (commands: Command[]) => commandBindings(commands, () => {});
+		const bind = (commands: IdentifiedCommand[]) =>
+			commandBindings(commands, () => {});
 		const first = { id: 'switch', label: 'Switch', shortcut: '⌘K', run() {} };
 		expect(() => bind([first, { ...first, shortcut: 'j' }])).toThrow(
 			'Duplicate command',
@@ -173,7 +179,6 @@ describe('keyboard', () => {
 		const calls: string[] = [];
 		const follow = (href: string) => calls.push(href);
 		const archive: Command = {
-			id: 'archive',
 			label: 'Archive',
 			shortcut: 'e',
 			run: () => calls.push('archive'),
@@ -1028,7 +1033,7 @@ describe('keyboard', () => {
 	test('a disabled link reserves its key, then follows the current address once', () => {
 		const kb = createKeyboard({ getDocument: () => null });
 		const calls: string[] = [];
-		const link: Command = {
+		const link: IdentifiedCommand = {
 			id: 'note',
 			label: 'Open note',
 			shortcut: 'n',
@@ -1066,9 +1071,8 @@ describe('keyboard', () => {
 		mixed satisfies Command;
 		// @ts-expect-error A label alone cannot be activated.
 		label satisfies Command;
-		// @ts-expect-error Only an action can be pending.
 		({ ...link, pending: true }) satisfies Command;
-		// @ts-expect-error A link already qualifies for commands-only preselection.
+		// @ts-expect-error Selection policy is not command data.
 		({ ...link, preselect: true }) satisfies Command;
 	});
 });

@@ -8,17 +8,24 @@ export { default as Avatar } from './Avatar.svelte';
 export { default as Badge } from './Badge.svelte';
 export { default as Bar } from './Bar.svelte';
 export { activeElement, documentVisible } from './browser.svelte.js';
+export { type ButtonProps, default as Button } from './Button.svelte';
 export {
-	type ButtonProps,
+	buttonStyles,
 	type ButtonSize,
 	type ButtonVariant,
-	default as Button,
-} from './Button.svelte';
+} from './button-styles.js';
+export { default as CommandTrigger } from './CommandTrigger.svelte';
+export { createRovingFocus, type RovingFocus } from './roving-focus.svelte.js';
 export * as ButtonGroup from './button-group.js';
 export * as Card from './card.js';
 export { default as Checkbox } from './Checkbox.svelte';
 export { default as ConfirmDialog } from './ConfirmDialog.svelte';
-export { type Command, isCommandAvailable } from './commands.js';
+export {
+	type Command,
+	type IdentifiedCommand,
+	type CommandGroup,
+	isCommandAvailable,
+} from './commands.js';
 export { type Confirmation, confirm } from './confirm.svelte.js';
 export { default as Disclosure } from './Disclosure.svelte';
 export * as Dialog from './dialog.js';
@@ -68,7 +75,6 @@ export { default as Page } from './Page.svelte';
 export { default as Palette } from './Palette.svelte';
 export { default as Panes } from './Panes.svelte';
 export { default as Post } from './Post.svelte';
-export type { Destination, Passage, Prompt } from './palette.js';
 export { createPicker } from './picker.svelte.js';
 export * as Popover from './popover.js';
 export { default as Reply, type ReplyChip } from './Reply.svelte';

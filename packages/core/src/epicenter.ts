@@ -28,7 +28,7 @@ export type App = {
 	readonly actions: { readonly [name: string]: Action };
 	/**
 	 * The app's UI: its `index.html`, imported. `epicenter build` builds the
-	 * page's folder with Vite into `.epicenter/ui/<app>/`, and serve answers
+	 * page's folder with Vite into `.epicenter/build/<app>/`, and serve answers
 	 * that build at `/apps/<app>/`. A page there may call every action in the
 	 * home, so naming one is a grant; serve refuses a page whose folder is
 	 * the home or in or around its `data/`. An app without one has no UI.
