@@ -274,8 +274,7 @@ mod tests {
         /// still be moving in beside it).
         fn note(&self, id: &str) -> Option<(Recording, String)> {
             let recordings = self.world.dir.path().join(crate::files::RECORDINGS);
-            let mut notes = recordings::read(&recordings, &[id.to_string()]).unwrap();
-            notes.pop().map(|note| (note.recording, note.text))
+            recordings::read(&recordings, id).unwrap()
         }
 
         /// Connect and send `line`, as the command does.

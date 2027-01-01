@@ -358,14 +358,6 @@ impl Folder {
         }
     }
 
-    /// The length of the saved recording `id`, from its note; 0 without one.
-    fn length(&self, id: &str) -> u32 {
-        recordings::read(&self.recordings, &[id.to_string()])
-            .ok()
-            .and_then(|mut notes| notes.pop())
-            .map_or(0, |note| note.recording.duration_ms())
-    }
-
     /// Save the completed outcome. On failure, put text in recovery before releasing the job.
     fn file_away(&self, id: &str, mut recording: Recording, text: Option<&str>) {
         let mut previous = None;
@@ -520,7 +512,7 @@ impl Folder {
             return Err("Recordings are kept for at least one day.".to_string());
         }
         Ok(recordings::ids(&self.recordings)?
-            .into_keys()
+            .into_iter()
             .filter(|id| recordings::is_older(id, keep_days, now) && !self.protected(id))
             .collect())
     }
@@ -572,6 +564,17 @@ impl Folder {
         Ok(latest.text)
     }
 
+    /// Both History and Settings show the newest unsaved result first.
+    fn unsaved(&self) -> Vec<Unsaved> {
+        self.pending
+            .lock()
+            .unwrap()
+            .values()
+            .rev()
+            .map(|item| item.result.clone())
+            .collect()
+    }
+
     /// Saved rows and unsaved text from one revision. Captures are private
     /// until Stop. Jobs keep their previous text visible but cannot play.
     fn history(&self) -> History {
@@ -582,14 +585,7 @@ impl Folder {
             // Completion registers pending text before releasing the active ID.
             // Read ownership first so we cannot miss both during that handoff.
             let active = self.active.lock().unwrap().clone();
-            let unsaved: Vec<_> = self
-                .pending
-                .lock()
-                .unwrap()
-                .values()
-                .rev()
-                .map(|p| p.result.clone())
-                .collect();
+            let unsaved = self.unsaved();
             let rows = self.scan(&active, &unsaved);
             if revision == self.revision.load(Ordering::Acquire) {
                 return match rows {
@@ -1020,7 +1016,10 @@ impl Worker {
         if !recordings::is_id(id) {
             return Err(format!("{id:?} is not a recording's id"));
         }
-        let duration_ms = self.folder.length(id);
+        let duration_ms = match recordings::read(&self.folder.recordings, id) {
+            Ok(Some((recording, _))) => recording.duration_ms(),
+            _ => 0,
+        };
         self.enqueue(
             Job {
                 output: Output::Clipboard(None),
@@ -1248,17 +1247,7 @@ pub async fn recording_transcribe<R: Runtime>(
 #[tauri::command]
 #[specta::specta]
 pub async fn unsaved_list(worker: State<'_, Worker>) -> Result<Vec<Unsaved>, String> {
-    on_folder(&worker, |folder| {
-        Ok(folder
-            .pending
-            .lock()
-            .unwrap()
-            .values()
-            .rev()
-            .map(|p| p.result.clone())
-            .collect())
-    })
-    .await
+    on_folder(&worker, |folder| Ok(folder.unsaved())).await
 }
 
 #[tauri::command]
@@ -1632,10 +1621,7 @@ pub(crate) mod tests {
 
         /// The saved outcome and transcript of `id`.
         fn note(&self, id: &str) -> Option<(Recording, String)> {
-            recordings::read(self.recordings(), &[id.to_string()])
-                .unwrap()
-                .pop()
-                .map(|note| (note.recording, note.text))
+            recordings::read(self.recordings(), id).unwrap()
         }
 
         fn run(&self) {
