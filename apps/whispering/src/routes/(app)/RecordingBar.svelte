@@ -42,6 +42,12 @@
 			<LevelMeter level={microphone.level} class="text-destructive flex-1" />
 		{/if}
 		{#key microphone.id}
+			{#if recorder.cancel}
+				<CommandTrigger
+					class={buttonStyles({ variant: 'ghost' })}
+					command={recorder.cancel}>Cancel</CommandTrigger
+				>
+			{/if}
 			<CommandTrigger
 				class={buttonStyles({ variant: 'destructive' })}
 				command={recorder.stop}

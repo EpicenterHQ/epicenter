@@ -13,6 +13,7 @@
 	import SettingsSection from './SettingsSection.svelte';
 
 	const epicenter = createQuery(() => query(app.epicenter.status));
+	const settings = createQuery(() => query(app.settings.read));
 	const flow = $derived(epicenter.data?.flow);
 	const metadata = $derived(epicenter.data?.metadata ?? null);
 	const intelligence = $derived(metadata?.intelligence ?? null);
@@ -24,14 +25,19 @@
 			grant: intelligence,
 			description:
 				intelligence?.state === 'active'
-					? `${intelligence.provider} · ${intelligence.model} · ${intelligence.dailyLimit} attempts/day`
+					? `Cleanup · ${intelligence.dailyLimit} attempts/day`
 					: 'Use Epicenter to clean up transcripts.',
 		},
 		{
 			capability: 'data',
 			label: 'Shared preferences',
 			grant: dataGrant,
-			description: 'Share your dictionary and cleanup prompt across devices.',
+			description:
+				dataGrant?.state === 'active'
+					? settings.data?.['preferences.source'] === 'epicenter'
+						? 'Epicenter Cloud selected in Dictionary.'
+						: 'Not in use. Choose Epicenter Cloud in Dictionary.'
+					: 'Share your dictionary and cleanup prompt across devices.',
 		},
 	] as const);
 
@@ -147,6 +153,14 @@
 		</SettingsRow>
 	{/each}
 
+	{#if intelligence?.state === 'active'}
+		<details class="px-4 py-3 text-sm">
+			<summary class="cursor-pointer">Cleanup model</summary>
+			<p class="text-muted-foreground mt-2 wrap-anywhere">
+				{intelligence.provider} · {intelligence.model}
+			</p>
+		</details>
+	{/if}
 	{#if intelligence && dataGrant}
 		<SettingsRow
 			label="Account"

@@ -163,19 +163,31 @@
 
 		{#if recorder.stop}
 			{#key recorder.stop.id}
-				<CommandTrigger
-					class={cn(
-						buttonStyles({ variant: practice ? 'destructive' : 'outline' }),
-						practice && 'h-12 px-8 text-base',
-					)}
-					command={recorder.stop}
-				>
-					<SquareIcon
-						class="text-destructive fill-current"
-						aria-hidden="true"
-					/>
-					{recorder.stop.label}
-				</CommandTrigger>
+				<div class="flex flex-wrap items-center justify-center gap-2">
+					<CommandTrigger
+						class={cn(
+							buttonStyles({ variant: practice ? 'destructive' : 'outline' }),
+							practice && 'h-12 px-8 text-base',
+						)}
+						command={recorder.stop}
+					>
+						<SquareIcon
+							class="text-destructive fill-current"
+							aria-hidden="true"
+						/>
+						{recorder.stop.label}
+					</CommandTrigger>
+					{#if !practice && recorder.cancel}
+						<CommandTrigger
+							class={buttonStyles({ variant: 'ghost' })}
+							command={recorder.cancel}
+						>
+							Cancel{#if dictation.cancelShortcut()}<Shortcut
+									label={dictation.cancelShortcut()}
+								/>{/if}
+						</CommandTrigger>
+					{/if}
+				</div>
 			{/key}
 		{/if}
 	</div>

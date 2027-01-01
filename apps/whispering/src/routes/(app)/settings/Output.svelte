@@ -37,19 +37,19 @@
 	description="Whispering copies your words so you can paste them yourself."
 >
 	<SettingsRow
-		label="Paste it where I am typing"
-		description="Keep your cursor where you want your words until Whispering finishes."
+		label="Paste at the cursor"
+		description="Keep the cursor in the destination app until dictation finishes."
 		for="to-cursor"
 	>
-		{#if blocked}
-			<Permission kind="accessibility" />
-		{/if}
 		<Switch
 			id="to-cursor"
 			checked={pasting}
 			onCheckedChange={(on) => save({ 'output.paste': on })}
 		/>
 	</SettingsRow>
+	{#if pasting && blocked}
+		<Permission kind="accessibility" row />
+	{/if}
 </SettingsSection>
 
 <SettingsSection title="While recording" level={3}>

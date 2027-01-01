@@ -6,7 +6,6 @@
 	import type { Settings } from '#lib/bindings.gen.ts';
 	import { toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
-	import { sectionHref } from '#lib/settings-sections.ts';
 
 	import CleanupPrompt from './CleanupPrompt.svelte';
 	import CleanupServer from './CleanupServer.svelte';
@@ -94,47 +93,9 @@
 			}
 		/>
 	</SettingsRow>
-	{#if needsCleanup && !needsSync}
-		<div class="px-4 py-3"><Connect capability="intelligence" inline /></div>
-	{/if}
-	<SettingsRow label="Shared preferences" for="preferences-source">
-		{#snippet description()}
-			{#if source === 'off'}
-				Use only your local dictionary and prompt.
-			{:else if source === 'epicenter' && !data}
-				Connect to share your dictionary and cleanup prompt.
-			{:else}
-				<a
-					class="underline underline-offset-2"
-					href={sectionHref('dictionary')}
-				>
-					{source === 'home'
-						? 'Manage dictionary and prompt on Your Epicenter'
-						: 'Edit shared dictionary and prompt'}
-				</a>
-			{/if}
-		{/snippet}
-		<SimpleSelect
-			id="preferences-source"
-			label="Shared preferences"
-			class="w-52 max-w-full"
-			options={[
-				{ value: 'off', label: 'None' },
-				{ value: 'epicenter', label: 'Epicenter Cloud' },
-				{ value: 'home', label: 'Your Epicenter' },
-			]}
-			bind:value={
-				() => source,
-				(value) => {
-					if (value === 'off' || value === 'epicenter' || value === 'home')
-						void choose({ 'preferences.source': value });
-				}
-			}
-		/>
-	</SettingsRow>
-	{#if needsSync}
+	{#if needsCleanup}
 		<div class="px-4 py-3">
-			<Connect capability={needsCleanup ? null : 'data'} inline />
+			<Connect capability={needsSync ? null : 'intelligence'} inline />
 		</div>
 	{/if}
 </SettingsSection>

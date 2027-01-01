@@ -48,6 +48,10 @@ try {
 		await page.getByText('Saved in this browser').waitFor();
 		await nav('Home');
 		await button('Start recording').click();
+		await page.getByRole('button', { name: /^Cancel/ }).click();
+		await button('Start recording').waitFor();
+		assert.equal(await page.getByRole('region', { name: 'Latest' }).count(), 0);
+		await button('Start recording').click();
 		await button('Stop recording').last().waitFor();
 		await page.waitForTimeout(850);
 		if (width > 768) {

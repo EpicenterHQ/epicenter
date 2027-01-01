@@ -797,7 +797,7 @@ async fn revoke_remote(origin: &str, token: &str) -> bool {
     )
 }
 
-/// Zero-network status read: loads `epicenter.json` and verifies Keychain presence locally.
+/// Last known grants and approval flow. Displaying status never opens the Keychain.
 #[tauri::command]
 #[specta::specta]
 pub async fn epicenter_status<R: Runtime>(
@@ -807,24 +807,9 @@ pub async fn epicenter_status<R: Runtime>(
     let _guard = auth.io_lock().lock().await;
     let flow = auth.flow();
     let data = files::data_dir(&app)?;
-    let app_clone = app.clone();
-    let metadata = files::blocking(move || {
-        let mut meta = load_metadata(&data)?;
-        if let Some(m) = meta.as_mut() {
-            data_key_locked(&app_clone, &data, m)?;
-            if let Some(grant) = m.intelligence.as_mut() {
-                if grant.state == GrantState::Active
-                    && keys::read_named(&app_clone, Capability::Intelligence.keychain_key())?
-                        .is_none()
-                {
-                    grant.state = GrantState::Revoked;
-                }
-            }
-
-        }
-        Ok(meta)
-    })
-    .await?;
+    // Focus and unrelated settings writes also request status. Check credentials
+    // only when using a capability, not when rendering the window.
+    let metadata = files::blocking(move || load_metadata(&data)).await?;
     Ok(EpicenterStatus { metadata, flow })
 }
 

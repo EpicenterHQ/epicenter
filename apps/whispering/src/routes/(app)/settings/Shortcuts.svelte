@@ -1,14 +1,9 @@
-<!--
-	Settings' Shortcuts section. The keys that start and stop recording
-	from any app. Escape cancels a recording under way, and has no setting.
-	Pressing new keys changes and saves the shortcut. The row shows when
-	another app holds it.
--->
+<!-- The microphone owns the lifetime of the cancel shortcut. -->
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
-	import type { Settings } from '#lib/bindings.gen.ts';
+	import { DEFAULT_SETTINGS, type Settings } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
@@ -19,6 +14,7 @@
 
 	const dictation = getDictation();
 	const settings = createQuery(() => query(app.settings.read));
+	const shortcuts = $derived(settings.data ?? DEFAULT_SETTINGS);
 	/** Why Rust holds no keys for the shortcut, when it holds none: another app has them, say. */
 	const unheld = $derived(
 		dictation.needs().find((need) => need.need === 'shortcut')?.reason,
@@ -34,19 +30,34 @@
 	}
 </script>
 
-<SettingsSection
-	description="This works from any app, while Whispering is open. Press it to change it."
->
+<SettingsSection description="Select a shortcut to change, reset or clear it.">
 	<SettingsRow
 		label="Start and stop"
-		description="Press once to start recording, and again to stop. Escape cancels while recording."
+		description={shortcuts['shortcut.toggle']
+			? 'Press once to record from any app and again to finish.'
+			: 'Start and stop recordings in Whispering.'}
 		for="shortcut-toggle"
 		error={unheld}
 	>
 		<ShortcutInput
 			id="shortcut-toggle"
-			keys={settings.data?.['shortcut.toggle'] ?? ''}
+			keys={shortcuts['shortcut.toggle']}
+			defaultKeys={DEFAULT_SETTINGS['shortcut.toggle']}
 			onchange={(keys) => save({ 'shortcut.toggle': keys })}
+		/>
+	</SettingsRow>
+	<SettingsRow
+		label="Cancel recording"
+		for="shortcut-cancel"
+		description={shortcuts['shortcut.cancel']
+			? 'Discards the current recording. These keys are reserved only while listening.'
+			: 'Shortcut off. Use Cancel in Whispering to discard a recording.'}
+	>
+		<ShortcutInput
+			id="shortcut-cancel"
+			keys={shortcuts['shortcut.cancel']}
+			defaultKeys={DEFAULT_SETTINGS['shortcut.cancel']}
+			onchange={(keys) => save({ 'shortcut.cancel': keys })}
 		/>
 	</SettingsRow>
 </SettingsSection>

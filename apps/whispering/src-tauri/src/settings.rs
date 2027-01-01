@@ -66,6 +66,9 @@ pub struct Settings {
     /// The keys that start and stop recording from any app. Empty is off.
     #[serde(rename = "shortcut.toggle")]
     pub shortcut_toggle: String,
+    /// Discard the current recording while listening. Empty disables the shortcut.
+    #[serde(rename = "shortcut.cancel")]
+    pub shortcut_cancel: String,
     /// Paste the finished transcript at the cursor after copying it.
     #[serde(rename = "output.paste")]
     pub output_paste: bool,
@@ -104,6 +107,7 @@ impl Default for Settings {
             transcription_server_model: String::new(),
             microphone: None,
             shortcut_toggle: "CommandOrControl+Shift+Semicolon".to_string(),
+            shortcut_cancel: "Escape".to_string(),
             output_paste: false,
             output_pause_media: false,
             output_sounds: false,
@@ -221,6 +225,8 @@ impl Settings {
     pub fn update(data: &Path, change: Map<String, Value>) -> Result<Self, String> {
         let mut held = held(data)?;
         let defaults = defaults();
+        let changing_keys =
+            change.contains_key("shortcut.toggle") || change.contains_key("shortcut.cancel");
         for (key, value) in change {
             if !defaults.contains_key(&key) {
                 return Err(format!("\"{key}\" is not a setting"));
@@ -233,6 +239,11 @@ impl Settings {
         // Every setting at what the file holds for it, whether or not this
         // version can read that, beside the keys that are no setting.
         let settings = Self::of(&held);
+        if changing_keys
+            && crate::shortcuts::same(&settings.shortcut_toggle, &settings.shortcut_cancel)
+        {
+            return Err("Use different shortcuts for Start and stop and Cancel recording.".into());
+        }
         let mut written = settings.values();
         written.extend(held);
         write(data, &written)?;
@@ -539,10 +550,20 @@ mod tests {
         assert_eq!(held["transcription.provider"], json!("cloud"));
     }
 
-    /// Keys this version does not know are kept as the file holds them: a
-    /// person's own, and settings an older version had. Version 8 has one
-    /// shortcut and no switch for Escape or the pill, so a file from before
-    /// loads, only the one shortcut is held, and the old keys stay.
+    #[test]
+    fn cancel_defaults_to_escape_and_a_collision_does_not_replace_it() {
+        let dir = folder(r#"{"shortcut.toggle":"Control+Shift+KeyJ"}"#);
+        let duplicate = change(json!({"shortcut.cancel": "Shift+Control+KeyJ"}));
+        assert!(Settings::update(dir.path(), duplicate).is_err());
+        assert_eq!(
+            Settings::read(dir.path()).unwrap().shortcut_cancel,
+            "Escape"
+        );
+        Settings::update(dir.path(), change(json!({"shortcut.cancel": ""}))).unwrap();
+        assert_eq!(Settings::read(dir.path()).unwrap().shortcut_cancel, "");
+    }
+
+    /// Keep unknown keys, including the former boolean Escape setting.
     #[test]
     fn an_update_merges_into_the_file_and_keeps_keys_it_does_not_know() {
         use crate::shortcuts::tests::Keyboard;

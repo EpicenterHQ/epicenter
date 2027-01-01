@@ -104,7 +104,7 @@
 	}
 </script>
 
-<SettingsSection title={legend} description={children}>
+<SettingsSection title={legend} level={3} description={children}>
 	<div class="flex flex-col gap-3 px-4 py-3.5">
 		{#if controls}
 			{@render controls(text, (replaced) => {
@@ -114,6 +114,7 @@
 		{/if}
 		<Textarea
 			{rows}
+			class="field-sizing-fixed"
 			{placeholder}
 			spellcheck="false"
 			aria-label={legend}

@@ -43,6 +43,11 @@ try {
 				{ id: 'a', at: 2000, audio: true, note, text: 'Open transcript' },
 			],
 			settings_read: {
+				'shortcut.toggle':
+					location.pathname === '/settings'
+						? 'CommandOrControl+Shift+Semicolon'
+						: '',
+				'shortcut.cancel': 'Escape',
 				'transcription.local.model': 'TDT',
 				'transcription.livePreview': true,
 			},
@@ -617,6 +622,32 @@ try {
 	await page.goto('https://app.test/settings#dictionary');
 	// Hash navigation stays in the same document. Start with an empty query cache.
 	await page.reload();
+	for (const name of ['cancel', 'toggle']) {
+		const trigger = page.locator('#shortcut-' + name);
+		const edit = page.getByRole('dialog', { name: 'Edit shortcut' });
+		const original = await trigger.innerText();
+		await trigger.click();
+		await edit.waitFor();
+		await page.keyboard.press('Escape');
+		await edit.waitFor({ state: 'hidden' });
+		assert.equal(await trigger.innerText(), original);
+		await trigger.click();
+		await edit.waitFor();
+		await page.keyboard.press('Control+Shift+j');
+		await trigger.getByText(/J/).waitFor();
+		await trigger.click();
+		if (name === 'cancel')
+			await edit.getByRole('button', { name: 'Clear' }).click();
+		else {
+			await edit.waitFor();
+			await page.keyboard.press('Backspace');
+		}
+		await trigger.getByText('Set a shortcut').waitFor();
+		await trigger.click();
+		await edit.getByRole('button', { name: 'Reset' }).click();
+		await trigger.getByText(original, { exact: true }).waitFor();
+		await edit.waitFor({ state: 'hidden' });
+	}
 	await page.getByRole('textbox', { name: 'Dictionary' }).fill('Epicenter');
 	await page.waitForFunction(() => window.calls.includes('text_file_write'));
 	await page.keyboard.press('ControlOrMeta+k');
@@ -672,7 +703,7 @@ try {
 			);
 		}
 		await page
-			.locator('#dictation')
+			.locator(capability === 'data' ? '#dictionary' : '#dictation')
 			.getByRole('button', { name, exact: true })
 			.click();
 		await page.waitForURL('**/settings#account');

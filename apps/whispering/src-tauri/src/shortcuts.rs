@@ -1,9 +1,7 @@
 //! The global shortcuts: keys that reach Whispering from any app.
 //!
 //! Rust decides which keys to hold, and holds them, with no window open:
-//! the one the settings name (`shortcut.toggle`), and Escape only while a
-//! cancel would throw something away, so that Escape is every other app's
-//! the rest of the time. It works them out again when
+//! the start/stop shortcut, and the cancel shortcut only while listening. It works them out again when
 //! the app starts, when `settings_update` writes, and when the microphone
 //! says whether there is something to cancel. Keys it could not hold are
 //! tried again whenever what dictation needs is read (`needs.rs`). Nothing else reads the file
@@ -17,7 +15,7 @@
 //!
 //! No window pauses them: while Settings reads a new shortcut from the
 //! keyboard, pressing the old one still records, which shows in the pill
-//! and Escape throws away. What could not be held is one of the things
+//! and Cancel throws away. What could not be held is one of the things
 //! dictation still needs, which a window reads with the rest (`needs.rs`).
 //!
 //! The system holds and lets go of keys on the main thread, and
@@ -44,7 +42,7 @@ pub enum ShortcutName {
     Cancel,
 }
 
-/// The keys that cancel a recording.
+/// Never reserve bare Escape outside a recording.
 const ESCAPE: &str = "Escape";
 
 /// The system's shortcut registration, which a test stands in for.
@@ -62,8 +60,16 @@ pub trait System: Send + Sync + 'static {
 struct Asked {
     /// `shortcut.toggle`; empty is off.
     toggle: String,
+    cancel: String,
     /// Whether a cancel would throw something away now.
     cancellable: bool,
+}
+
+impl Asked {
+    fn configure(&mut self, settings: &Settings) {
+        self.toggle.clone_from(&settings.shortcut_toggle);
+        self.cancel.clone_from(&settings.shortcut_cancel);
+    }
 }
 
 #[derive(Default)]
@@ -106,7 +112,7 @@ impl Shortcuts {
 
     /// The settings are now `settings`.
     pub fn settings(&self, settings: &Settings) {
-        self.ask(|asked| asked.toggle.clone_from(&settings.shortcut_toggle));
+        self.ask(|asked| asked.configure(settings));
     }
 
     /// The settings are now what `read` finds in the file, read while no
@@ -115,7 +121,7 @@ impl Shortcuts {
     /// holds last. A file that cannot be read changes nothing held.
     pub fn reread(&self, read: impl FnOnce() -> Result<Settings, String>) {
         self.ask(|asked| match read() {
-            Ok(settings) => asked.toggle.clone_from(&settings.shortcut_toggle),
+            Ok(settings) => asked.configure(&settings),
             Err(why) => log::warn!("The shortcuts held are unchanged: {why}"),
         });
     }
@@ -180,17 +186,24 @@ impl Shortcuts {
         } = now;
         let mut wanted: Vec<(ShortcutName, &str)> = Vec::new();
         let mut unheld = BTreeMap::new();
-        // Escape cancels a recording, so it cannot be a shortcut of its
-        // own: held outside one it would be taken from every other app,
-        // and during one the system holds a key for one thing only.
         if same(&asked.toggle, ESCAPE) {
-            let why = "Escape cancels a recording, so it cannot be this shortcut too.";
-            unheld.insert(ShortcutName::Toggle, why.to_string());
+            unheld.insert(
+                ShortcutName::Toggle,
+                "Escape cannot start a recording.".to_string(),
+            );
         } else if !asked.toggle.is_empty() {
             wanted.push((ShortcutName::Toggle, &asked.toggle));
         }
-        if asked.cancellable {
-            wanted.push((ShortcutName::Cancel, ESCAPE));
+        if asked.cancellable && !asked.cancel.is_empty() {
+            // Hand-edited settings may bypass the validation on save. Stop wins.
+            if wanted.iter().any(|(_, keys)| same(keys, &asked.cancel)) {
+                unheld.insert(
+                    ShortcutName::Cancel,
+                    "Choose different keys for Cancel.".to_string(),
+                );
+            } else {
+                wanted.push((ShortcutName::Cancel, &asked.cancel));
+            }
         }
         *stuck = false;
         // Let go of every shortcut that is no longer wanted, or wanted with
@@ -237,7 +250,7 @@ impl Shortcuts {
 /// Whether `a` and `b` are the same keys here, however each is written:
 /// `CommandOrControl` is Command on a Mac and Control elsewhere, and the
 /// order of modifiers does not matter.
-fn same(a: &str, b: &str) -> bool {
+pub(crate) fn same(a: &str, b: &str) -> bool {
     match (a.parse::<Shortcut>(), b.parse::<Shortcut>()) {
         (Ok(a), Ok(b)) => a == b,
         _ => false,
@@ -516,6 +529,26 @@ pub(crate) mod tests {
         assert!(shortcuts.problems().is_empty());
     }
 
+    #[test]
+    fn cancel_can_be_changed_and_disabled_without_changing_stop() {
+        let mut config = settings("Alt+KeyA");
+        config.shortcut_cancel = "Control+KeyB".into();
+        let (shortcuts, keyboard) = started(&config);
+        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
+        shortcuts.cancellable(true);
+        assert_eq!(keyboard.held(), ["Alt+KeyA", "Control+KeyB"]);
+        config.shortcut_cancel.clear();
+        shortcuts.reread(|| Ok(config.clone()));
+        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
+        shortcuts.cancellable(false);
+        shortcuts.cancellable(true);
+        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
+        config.shortcut_cancel = config.shortcut_toggle.clone();
+        shortcuts.settings(&config);
+        assert_eq!(keyboard.held(), ["Alt+KeyA"]);
+        assert_eq!(problems(&shortcuts), [ShortcutName::Cancel]);
+    }
+
     /// Only a hand edit writes Escape alone; the page refuses it.
     #[test]
     fn escape_as_a_shortcut_of_its_own_is_said_on_its_row_and_not_held() {
@@ -525,7 +558,7 @@ pub(crate) mod tests {
             shortcuts.problems(),
             BTreeMap::from([(
                 ShortcutName::Toggle,
-                "Escape cancels a recording, so it cannot be this shortcut too.".to_string()
+                "Escape cannot start a recording.".to_string()
             )])
         );
         // It still cancels a recording.

@@ -254,7 +254,11 @@ transcript and its instructions, with no dictionary attached.
 
 ## Shared preferences
 
-In **Settings → Dictation**, choose a shared source. None uses only this device’s files.
+In **Settings → Dictionary → Shared preferences**, choose a source.
+**None** uses only this device’s files. Connecting an account does not
+turn sharing on. With Cloud connected, you can still view and edit its
+dictionary while **None** is selected. Saving there changes the shared
+copy, not this device’s dictionary.
 **Your Epicenter** and **Epicenter Cloud** each share a dictionary and
 a cleanup prompt. Local rules win on the same phrase. A local `cleanup.md`
 replaces the shared prompt. Whispering never saves the combined result
@@ -265,17 +269,20 @@ back to either source.
 In **Settings → Epicenter account**, choose **Connect Epicenter** and
 enter the code in your browser. Choose **Intelligence** for cleanup,
 **Shared preferences** for your dictionary and cleanup prompt, or both.
-In **Settings → Dictation**, selecting both Cloud features before connecting
+Selecting both Cloud features in Dictation and Dictionary before connecting
 also gives you one code. Selecting just one requests only that permission.
 Rust keeps each credential in the
-OS credential store. Recording history and audio stay on this device.
+OS credential store. The account panel reads the last known permissions
+without requesting the keys. Using Intelligence or refreshing Cloud preferences
+can still prompt for access, especially after replacing a development build.
+Recording history and audio stay on this device.
 Choosing a transcription server sends audio to that server. Choosing a
 cleanup service sends the transcript and instructions to that service.
 
 Use **Settings → Epicenter account** to disconnect either permission.
 In **Settings → Dictionary**, you can edit the shared dictionary and prompt.
-The app fetches preferences when you connect Data, at startup with Cloud
-selected, and when you choose **Refresh**. Dictation reads the last
+The app fetches preferences when you connect Data, select Epicenter Cloud,
+start with Cloud selected, or choose **Refresh**. Dictation reads the last
 confirmed local copy. Edit either field and save it explicitly. Drafts
 stay in this device's webview storage under the account that wrote them.
 Reconnect to the same account to resume. Save sends the value you started
@@ -1066,19 +1073,12 @@ another opportunity to release the wrong build.
 - **Whether Whispering opens at login is the system's to remember.** The
   switch asks the system and changes it there; nothing in `settings.json`
   repeats it, so the two cannot disagree.
-- **Escape cancels a recording, and is held only while the microphone
-  listens.** Otherwise Whispering does not hold the key, so Escape is
-  every other app's; while it opens or closes a cancel is ignored, so
-  Escape is not held then either. The microphone says at each change of its
-  state whether a cancel would throw something away, and that alone holds
-  Escape and lets it go, so every way out of a recording (a stop, a
-  cancel, a microphone that is unplugged) lets it go.
-  Escape alone cannot be the shortcut that starts and stops, and its row
-  says so. Refused: a cancel chord held all the time, one more shortcut to
-  learn for something only ever wanted while recording; and a setting to
-  turn Escape off (`shortcut.escapeCancels`, removed in version 8), a
-  switch for a key that is only taken while there is a recording to
-  cancel, which every reader of the shortcuts then had to ask about.
+- **Cancel is global only while listening.** In **Settings → Shortcuts**,
+  click either shortcut and press new keys. Choose **Reset** for its
+  default, **Clear** or Backspace to turn it off, or Escape to leave it
+  unchanged. `shortcut.cancel` defaults to `Escape`; an empty string disables
+  it. Stopping, cancelling or losing the microphone releases the keys.
+  Start and stop cannot use bare Escape or the same keys as Cancel.
 - **The language dictated in is one setting, sent to whatever takes it.**
   Settings shows the language picker for Whisper models and servers.
   Parakeet TDT and Nemotron Unified detect the language. Parakeet Unified
@@ -1128,7 +1128,7 @@ another opportunity to release the wrong build.
   `settings.json` for a hand edit, a file watcher for a rare edit.
 - **Choosing a shortcut leaves the global shortcuts held.** While the
   shortcut button reads the next key press, pressing the current
-  shortcut records as it always does: the pill shows it, and Escape
+  shortcut records as it always does: the pill shows it, and Cancel
   throws it away. Refused: letting every shortcut go while the button
   reads (`shortcuts_pause`, removed), which needed a command, a resume
   whenever the page loaded again, since a page that paused them could
