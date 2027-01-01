@@ -21,11 +21,22 @@
 	import { messageOf } from 'wellcrafted/error';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
-	import { groupByDay, matches } from '#lib/feed.ts';
-	import { copies, revealRecording, toastOnError } from '#lib/feedback.ts';
+	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
+	import {
+		groupByDay,
+		matches,
+		recentRecordings,
+		searchWords,
+	} from '#lib/feed.ts';
+	import {
+		copies,
+		openFolder,
+		revealRecording,
+		toastOnError,
+	} from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 	import { recordings } from '#lib/recordings.ts';
-	import { hasTranscript, isBusy, type Listed } from '#lib/result.ts';
+	import { hasTranscript, isBusy } from '#lib/result.ts';
 
 	import CommandPalette from '../CommandPalette.svelte';
 	import PageHeader from '../PageHeader.svelte';
@@ -39,11 +50,12 @@
 	const PANEL_FROM = 768;
 
 	const list = createQuery(() => query(app.recordings.list));
-	const historyError = $derived(list.error?.message ?? list.data?.error);
+	const historyError = $derived(list.error ?? list.data?.error);
 	const rows = $derived(historyError ? [] : (list.data?.rows ?? []));
-	const newestFirst = $derived(rows.slice().reverse());
+	const newestFirst = $derived(rows.toReversed());
 	let search = $state('');
-	const searching = $derived(!!search.trim());
+	const words = $derived(searchWords(search));
+	const searching = $derived(words.length > 0);
 	const focus = createRovingFocus();
 	// No set outside Select mode. An empty set means Select is on with no targets.
 	let selected = $state.raw<ReadonlySet<string>>();
@@ -64,18 +76,16 @@
 	);
 
 	const found = $derived(
-		searching
-			? newestFirst.filter((r) => matches(r.text, search))
-			: newestFirst,
+		searching ? newestFirst.filter((r) => matches(r.text, words)) : newestFirst,
 	);
 	const days = $derived(groupByDay(found));
 	/** The days as drawn: every one whole until `limit` rows, the last cut there. */
 	const drawn = $derived.by(() => {
 		let left = limit;
-		const out: { label: string; items: Listed[]; rows: Listed[] }[] = [];
+		const out = [];
 		for (const day of days) {
 			if (left <= 0) break;
-			out.push({ ...day, rows: day.items.slice(0, left) });
+			out.push({ day, visible: day.items.slice(0, left) });
 			left -= day.items.length;
 		}
 		return out;
@@ -85,7 +95,7 @@
 	);
 	const batch = $derived.by(() => {
 		const items = ticked;
-		const audio = items.filter((r) => r.audio && !(r.note && isBusy(r.note)));
+		const audio = items.filter((r) => r.audio && !isBusy(r.note));
 		const label = (n: number) => `${n} selected recording${n === 1 ? '' : 's'}`;
 		const again = audio.some(hasTranscript) ? ' again' : '';
 		return {
@@ -106,7 +116,7 @@
 		};
 	});
 	/** The recordings Home shows, whose rows move there and back on a change of page. */
-	const newest = $derived(new Set(rows.slice(-3).map((r) => r.id)));
+	const newest = $derived(recentRecordings(rows));
 	/** Looked up in the whole list, so a narrower search leaves it open. */
 	const opened = $derived(
 		openId === undefined ? undefined : rows.find((r) => r.id === openId),
@@ -145,7 +155,7 @@
 		if (original)
 			items.push({ ...original, label: original.label + ' · ' + when });
 		if (!opened) return items;
-		if (item.note && isBusy(item.note)) return items;
+		if (isBusy(item.note)) return items;
 		if (item.audio) {
 			const playing = playingId === item.id && !paused;
 			items.push({
@@ -334,13 +344,36 @@
 			if (!yes) return;
 		}
 		if (selected) selected = new Set();
-		for (const { id } of targets) {
-			const { error } = await runMutation(
+		const title = 'Could not transcribe the recording';
+		if (recordings.desktop) {
+			const { data, error } = await runMutation(
 				queryClient,
 				mutation(app.recordings.transcribe),
-				{ id },
+				targets.map((row) => row.id),
 			);
-			toastOnError(error, 'Could not transcribe the recording');
+			for (const failure of error === null ? data : [error])
+				toastOnError(failure, title);
+			return;
+		}
+		// Each upload is a separate decision. Refresh its result before asking again.
+		const upload = mutation(app.recordings.upload, {
+			send: (url) =>
+				confirm({
+					title: 'Send this recording for transcription?',
+					description:
+						'Audio and saved dictionary hints will go to ' + url + '.',
+					confirm: 'Send',
+				}),
+			replace: (text) =>
+				confirm({
+					title: 'Replace the saved transcript?',
+					description: text,
+					confirm: 'Replace transcript',
+				}),
+		});
+		for (const { id } of targets) {
+			const { error } = await runMutation(queryClient, upload, id);
+			toastOnError(error, title);
 		}
 	}
 
@@ -360,14 +393,13 @@
 		});
 		if (!yes) return;
 		selected = undefined;
-		for (const r of targets) {
-			const { error: deleteError } = await runMutation(
-				queryClient,
-				mutation(app.recordings.delete),
-				{ id: r.id },
-			);
-			toastOnError(deleteError, 'Could not delete the recording');
-		}
+		const { data: failures, error } = await runMutation(
+			queryClient,
+			mutation(app.recordings.delete),
+			targets.map((row) => row.id),
+		);
+		for (const failure of error === null ? failures : [error])
+			toastOnError(failure, 'Could not delete the recording');
 	}
 
 	const done = {
@@ -470,7 +502,7 @@
 
 	{#if historyError}
 		<div class="px-6 py-3 text-sm" role="alert">
-			{historyError}
+			{messageOf(historyError)}
 			<Button
 				variant="link"
 				command={{
@@ -520,22 +552,13 @@
 					}}
 				/>
 				{#if recordings.desktop}
-					{@const openFolder = recordings.openFolder}
 					<Button
 						variant="outline"
 						aria-label="Open Whispering folder"
 						class="ms-auto"
 						command={{
 							label: 'Open folder',
-							run: async () => {
-								try {
-									await openFolder();
-								} catch (error) {
-									toast.error('Could not open the folder', {
-										description: messageOf(error),
-									});
-								}
-							},
+							run: () => openFolder('current'),
 						}}
 					/>
 				{/if}
@@ -588,7 +611,7 @@
 						if (!event.repeat) runCommand(playback);
 					}}
 				>
-					{#each drawn as day (day.label)}
+					{#each drawn as { day, visible } (day.label)}
 						{@const count = day.items.length}
 						<ListLabel {count}>
 							{day.label}
@@ -604,13 +627,13 @@
 								</MoreActions>
 							{/snippet}
 						</ListLabel>
-						{#each day.rows as r (r.id)}
+						{#each visible as r (r.id)}
 							<ListRow
 								item={r}
-								{search}
+								{words}
 								opened={r.id === openId}
 								checked={selected?.has(r.id)}
-								travel={newest.has(r.id)}
+								travel={newest.includes(r)}
 								onpress={() => press(r)}
 								ontranscribe={() => transcribe([r])}
 							/>

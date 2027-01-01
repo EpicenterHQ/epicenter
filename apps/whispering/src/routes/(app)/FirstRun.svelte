@@ -1,15 +1,17 @@
 <script lang="ts">
+	import type { ModelInfo } from '@epicenter/transcription/bindings';
 	import { buttonStyles, cn, CommandTrigger } from '@epicenter/ui';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 
 	import microphone from '#lib/assets/studio-microphone.png';
+	import { modelSize } from '#lib/models.tauri.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
 
 	let {
 		model,
 		onstart,
 	}: {
-		model?: { name: string; sizeBytes: number };
+		model?: ModelInfo;
 		onstart: () => void;
 	} = $props();
 	const start = $derived({ label: 'Get started', run: onstart });
@@ -20,9 +22,8 @@
 <p>Turn your voice into text in any app.</p>
 {#if model}
 	<p class="text-muted-foreground max-w-sm text-sm">
-		Whispering will download {model.name} ({Math.round(
-			model.sizeBytes / 1_000_000,
-		)} MB) once for offline dictation. No account needed.
+		Whispering will download {model.name} ({modelSize(model)}) once for offline
+		dictation. No account needed.
 	</p>
 {/if}
 <CommandTrigger

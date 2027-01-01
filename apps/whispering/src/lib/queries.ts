@@ -1,12 +1,7 @@
 /**
- * What a screen reads and writes, as TanStack Query sees it: one client,
- * one rule that every query goes stale after every write, and `app`, each
- * read and write under a key. A screen says which it is where it uses one:
- * `query(app.settings.read)` to watch, `mutation(app.settings.update)` to
- * write. Run a write through `mutation`: a plain call skips the client, so
- * nothing on screen would refresh. Most entries are one of Rust's commands
- * as generated (`bindings.gen.ts`), through `said`; the rest are the
- * plugins' commands.
+ * `app` keys each read and write. Use `query(app.settings.read)` to watch
+ * and `saveSettings(change)` to write. It runs the mutation through the
+ * client so active queries refresh. Calling the command directly skips that.
  *
  * Writes to a recording share one scope, so they run one at a time in the
  * order made: a delete never overtakes a transcription asked before it. So
@@ -16,36 +11,18 @@
  */
 import { commands as recorder } from '@epicenter/recorder/native';
 import { MutationCache, QueryClient } from '@tanstack/svelte-query';
-import { defineErrors } from 'wellcrafted/error';
 import { keyed } from 'wellcrafted/query';
-import { Ok, type Result } from 'wellcrafted/result';
+import { Ok } from 'wellcrafted/result';
 
 import {
-	type Capability,
 	commands,
-	type HomeEdit,
-	type PrefKey,
-	type Settings,
+	type HomeEdit_Serialize,
+	type Settings_Serialize,
 	type TextFile,
 } from './bindings.gen.ts';
-import { local } from './local.ts';
+import * as models from './models.tauri.ts';
+import { upload } from './recordings.browser.ts';
 import { recordings } from './recordings.ts';
-
-const CommandError = defineErrors({
-	/** Rust refused, or failed; the message is its own sentence. */
-	Refused: ({ message }: { message: string }) => ({ message }),
-});
-
-/**
- * A command's answer as a screen reads it. Rust says an error as a string,
- * and a screen reads `error.message`: this is the one place the two meet.
- */
-async function said<T>(answer: Promise<Result<T, string>>) {
-	const { data: value, error: refusal } = await answer;
-	return refusal === null
-		? Ok(value)
-		: CommandError.Refused({ message: refusal });
-}
 
 export const queryClient = new QueryClient({
 	defaultOptions: {
@@ -65,73 +42,70 @@ export const queryClient = new QueryClient({
 
 export const app = {
 	files: keyed(['files'], {
-		legacy: () => said(commands.filesLegacy()),
+		legacy: commands.filesLegacy,
 	}),
 
 	recordings: keyed(['recordings'], {
-		unsaved: () => said(commands.unsavedList()),
+		unsaved: commands.unsavedList,
 		resolve: ({ id, discard }: { id: string; discard: boolean }) =>
-			said(commands.unsavedResolve(id, discard)),
-		/** Every recording, oldest first (ids sort by time). One call reads every note. */
-		list: () => said(recordings.list()),
-		/** How many bytes the recordings hold, notes and audio together. */
-		size: () => said(commands.recordingsSize()),
-		/** Transcribe a saved recording again; its note says what the try comes to. Refused for one with no audio. */
-		transcribe: ({ id }: { id: string }) => said(recordings.transcribe(id)),
+			commands.unsavedResolve(id, discard),
+		/** Every recording, oldest first, including saved transcripts. */
+		list: recordings.list,
+		count: commands.recordingsCount,
+		/** Bytes used by the desktop library and recording files. */
+		size: commands.recordingsSize,
+		/** Queue a desktop selection. Browser uploads require individual consent. */
+		transcribe: commands.recordingsTranscribe,
+		upload,
 		correct: ({ id, base, text }: { id: string; base: string; text: string }) =>
-			said(recordings.correct(id, base, text)),
-		/** Delete the recording's note and audio. Refused while it is being transcribed. */
-		delete: ({ id }: { id: string }) => said(recordings.remove(id)),
+			recordings.correct(id, base, text),
+		/** One mutation for the confirmed selection, including partial failures. */
+		delete: recordings.remove,
 		/** Delete every recording older than `keepDays` days, but one being transcribed. Answers how many went. */
-		deleteOlderThan: ({ keepDays }: { keepDays: number }) =>
-			said(commands.recordingsDeleteOlder(keepDays)),
+		deleteOlderThan: commands.recordingsDeleteOlder,
 	}),
 
 	settings: keyed(['settings'], {
 		/** Every key at its value or its default: no key is ever missing. */
-		read: () => said(commands.settingsRead()),
+		read: commands.settingsRead,
 		/** What transcribes a recording, or null when the provider in use is not filled in. */
-		transcriber: () => said(commands.settingsTranscriber()),
+		transcriber: commands.settingsTranscriber,
 		/** Set the keys of `change`, keeping the rest as the file holds them now. */
-		update: (change: Partial<Settings>) =>
-			said(commands.settingsUpdate(change)),
+		update: (change: Partial<Settings_Serialize>) =>
+			commands.settingsUpdate(change),
 	}),
 
 	/** The dictionary and the cleanup prompt, each by its name in the folder. */
 	textFiles: keyed(['textFiles'], {
 		/** The file's text, or null when there is none and its reader falls back. */
-		read: (path: TextFile) => said(commands.textFileRead(path)),
+		// Wellcrafted passes { signal } after the input. It isn't Tauri InvokeOptions.
+		read: (path: TextFile) => commands.textFileRead(path),
 		write: ({ path, text }: { path: TextFile; text: string }) =>
-			said(commands.textFileWrite(path, text)),
+			commands.textFileWrite(path, text),
 		/** Delete the file, so its reader falls back. */
-		remove: ({ path }: { path: TextFile }) =>
-			said(commands.textFileDelete(path)),
+		remove: commands.textFileDelete,
 	}),
 
 	/** Whether a server's API key is kept, by the server's origin. The key itself is never read back. */
 	keys: keyed(['keys'], {
-		has: (baseUrl: string) => said(commands.keyExists(baseUrl)),
+		has: (baseUrl: string) => commands.keyExists(baseUrl),
 		/** Keep `key` for the server at `baseUrl`; an empty key forgets the one kept. */
 		set: ({ baseUrl, key }: { baseUrl: string; key: string }) =>
-			said(commands.keySet(baseUrl, key)),
+			commands.keySet(baseUrl, key),
 	}),
 
 	/** The models that transcribe on this computer, and whether each is downloaded. */
 	models: keyed(['models'], {
-		list: local.models,
-		/** `onProgress` hears how far the download is, from 0 to 1. */
-		download: (
-			{ id }: { id: string },
-			options?: { onProgress?: (share: number) => void },
-		) => local.download(id, options?.onProgress ?? (() => {})),
-		remove: ({ id }: { id: string }) => local.remove(id),
+		list: models.list,
+		download: models.download,
+		remove: models.remove,
 	}),
 
 	/** Whether the system opens Whispering at login; the system holds the answer. */
 	autostart: keyed(['autostart'], {
 		enabled: async () =>
 			Ok(await commands.autostartEnabled().catch(() => false)),
-		set: ({ on }: { on: boolean }) => said(commands.autostartSet(on)),
+		set: commands.autostartSet,
 	}),
 
 	/**
@@ -141,55 +115,49 @@ export const app = {
 	 * again after every write and when the window comes to the front.
 	 */
 	needs: keyed(['needs'], {
-		list: () => said(commands.needsList()),
+		list: commands.needsList,
 	}),
 
 	/** The microphones connected now. Asked again each time a screen opens it, and when the window comes to the front. */
 	microphones: keyed(['microphones'], {
 		pending: async () => Ok(await commands.microphonePending()),
-		request: () => said(commands.microphoneRequest()),
-		list: () => recorder.inputs(),
+		request: commands.microphoneRequest,
+		list: recorder.inputs,
 	}),
 
 	// Query the local snapshot only. Automatic invalidation after unrelated writes
 	// must never contact your Epicenter or send an unfinished draft.
 	homePreferences: keyed(['homePreferences'], {
-		snapshot: () => said(commands.homeSnapshot()),
+		snapshot: commands.homeSnapshot,
 		update: ({
 			address,
 			save,
 		}: {
 			address: string | null;
-			save: HomeEdit | null;
-		}) => said(commands.homeUpdate(address, save)),
+			save: HomeEdit_Serialize | null;
+		}) => commands.homeUpdate(address, save),
 	}),
 
 	/** Epicenter Cloud native connection state (zero-network local status + device-code flow). */
 	epicenter: keyed(['epicenter'], {
-		status: () => said(commands.epicenterStatus()),
-		connect: (capability: Capability | null) =>
-			said(commands.epicenterConnect(capability)),
-		cancel: () => said(commands.epicenterCancel()),
-		disconnect: (capability: Capability | null = null) =>
-			said(commands.epicenterDisconnect(capability)),
+		status: commands.epicenterStatus,
+		connect: commands.epicenterConnect,
+		cancel: commands.epicenterCancel,
+		disconnect: commands.epicenterDisconnect,
 	}),
 
 	/** Epicenter Cloud shared preferences (`dictionary` and `cleanup-prompt`) over CAS records. */
 	cloudPrefs: keyed(['cloudPrefs'], {
 		/** Zero-network read of `cloud-prefs.json`; never hits the network on invalidation. */
-		snapshot: () => said(commands.cloudPrefsSnapshot()),
-		refresh: () => said(commands.cloudPrefsRefresh()),
+		snapshot: commands.cloudPrefsSnapshot,
+		refresh: commands.cloudPrefsRefresh,
 		save: ({
 			expectedAccountId,
 			key,
 			base,
 			next,
-		}: {
-			expectedAccountId: string;
-			key: PrefKey;
-			base: string | null;
-			next: string | null;
-		}) => said(commands.cloudPrefsSave(expectedAccountId, key, base, next)),
+		}: HomeEdit_Serialize & { expectedAccountId: string }) =>
+			commands.cloudPrefsSave(expectedAccountId, key, base, next),
 	}),
 };
 

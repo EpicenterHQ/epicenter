@@ -6,8 +6,7 @@
  */
 import { beforeAll, expect, mock, spyOn, test } from 'bun:test';
 
-import { plugin } from 'bun';
-import { compileModule } from 'svelte/compiler';
+import '../../checks/runes.ts';
 
 import {
 	commands,
@@ -15,27 +14,13 @@ import {
 	MICROPHONE,
 	type Microphone,
 	RECORDINGS_CHANGED,
+	type Step_Serialize as Recording,
 	UNSAVED_RESOLVED,
 } from './bindings.gen.ts';
 import type {
 	dictation as Dictation,
 	watchPill as WatchPill,
 } from './dictation.svelte';
-import type { Recording } from './result';
-
-// Runes in `.svelte.ts` need Svelte's compiler before Bun can run them.
-plugin({
-	name: 'svelte-runes',
-	setup(build) {
-		build.onLoad({ filter: /\.svelte\.ts$/ }, async ({ path }) => {
-			const js = new Bun.Transpiler({ loader: 'ts' }).transformSync(
-				await Bun.file(path).text(),
-			);
-			const { js: out } = compileModule(js, { filename: path });
-			return { contents: out.code, loader: 'js' };
-		});
-	},
-});
 
 /** Let every pending promise callback run. */
 const settled = () => new Promise((done) => setTimeout(done, 0));

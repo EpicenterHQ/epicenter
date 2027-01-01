@@ -5,16 +5,21 @@
 
 import { localDay } from '@epicenter/core/browser';
 
-import type { Listed } from './result.ts';
+import type { Listed_Serialize as Listed } from './bindings.gen.ts';
 
-/** Whether `text` holds every word of `query`, ignoring case. */
-export function matches(text: string, query: string): boolean {
+/** Home displays these rows; History gives the same rows transition names. */
+export function recentRecordings(rows: Listed[]) {
+	return rows.slice(-3).reverse();
+}
+
+/** One set of terms per search, shared by filtering and highlighting. */
+export function searchWords(query: string) {
+	return query.toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+export function matches(text: string, words: string[]) {
 	const haystack = text.toLowerCase();
-	return query
-		.toLowerCase()
-		.split(/\s+/)
-		.filter(Boolean)
-		.every((word) => haystack.includes(word));
+	return words.every((word) => haystack.includes(word));
 }
 
 /** "Today", "Yesterday", or the date, with the year only when it is not this year's. */
@@ -39,7 +44,7 @@ export function dayLabel(at: Date, now = new Date()): string {
 export function groupByDay<T extends { at: number | null }>(
 	items: T[],
 	now = new Date(),
-): { label: string; items: T[] }[] {
+) {
 	const groups: { day: string; label: string; items: T[] }[] = [];
 	for (const item of items) {
 		const at = item.at === null ? undefined : new Date(item.at);
@@ -67,7 +72,7 @@ export function usage(
 		note: { durationMs: number } | null;
 		text: string;
 	}[],
-): { days: number; words: number; wordsPerMinute: number | undefined } {
+) {
 	const days = new Set<string>();
 	let words = 0;
 	let timedWords = 0;
@@ -104,13 +109,12 @@ export function formatDuration(ms: number): string {
 type Part = { text: string; hit: boolean };
 
 /**
- * The words of `text` around the first word of `query` it holds, about
+ * The words of `text` around the first search word it holds, about
  * `width` characters, with each searched word marked, so a list row shows
  * why it matched. With no query, or no match, the start of the text.
  */
-export function excerpt(text: string, query: string, width = 80): Part[] {
+export function excerpt(text: string, words: string[], width = 80): Part[] {
 	const flat = text.replace(/\s+/g, ' ').trim();
-	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 	const lower = flat.toLowerCase();
 	const first = Math.min(
 		...words.map((word) => lower.indexOf(word)).filter((at) => at >= 0),

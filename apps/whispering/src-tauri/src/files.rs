@@ -3,8 +3,8 @@
 //! Here are the two text files a person edits beside `settings.json`
 //! ([`TextFile`]: read, written whole, deleted), how much the recordings
 //! hold (`recordings_size`), and showing the folder in the system's file
-//! manager (`files_reveal`). Notes are `recordings.rs`'s and the settings
-//! `settings.rs`'s.
+//! manager (`files_reveal`). See `recordings.rs` for History and `settings.rs`
+//! for desktop preferences.
 
 use std::path::{Path, PathBuf};
 
@@ -145,7 +145,7 @@ pub async fn text_file_delete<R: Runtime>(app: AppHandle<R>, file: TextFile) -> 
     in_data(app, move |data| file.delete(data)).await
 }
 
-/// How many bytes the recordings hold, notes and audio together.
+/// Total bytes in the recordings directory and SQLite library.
 #[tauri::command]
 #[specta::specta]
 pub async fn recordings_size<R: Runtime>(app: AppHandle<R>) -> Result<u64, String> {

@@ -9,8 +9,9 @@ and types. Do not edit it by hand.
 
 ## Who imports it
 
-[Whispering’s recorder module](../../src/lib/recorder.ts) calls the
-generated commands and uses their types.
+[Whispering’s queries](../../src/lib/queries.ts) list the available inputs.
+[Microphone settings](../../src/routes/%28app%29/settings/Microphone.svelte)
+open and close the level meter.
 
 ```ts
 import { commands } from '@epicenter/recorder/native';

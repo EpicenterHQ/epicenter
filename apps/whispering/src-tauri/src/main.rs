@@ -239,8 +239,8 @@ fn main_show<R: Runtime>(app: AppHandle<R>, href: Option<String>) {
 }
 
 /// Every command a window can call, and what the page shares with Rust as
-/// types: the microphone's state and event, the note's
-/// `Recording`, the `recordings-changed` event, cleanup's built-in prompt,
+/// types: the microphone's state and event, the saved
+/// recording outcome, the `recordings-changed` event, cleanup's built-in prompt,
 /// and `Settings` with its defaults. This one list is both what `main` registers and what
 /// `src/lib/bindings.gen.ts` is generated from, so a command cannot
 /// be registered without being typed.
@@ -263,13 +263,14 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             files::files_legacy::<tauri::Wry>,
             files::files_reveal::<tauri::Wry>,
             worker::recordings_list,
+            worker::recordings_count,
             worker::unsaved_list,
             worker::unsaved_resolve::<tauri::Wry>,
             worker::recording_copy_latest::<tauri::Wry>,
-            worker::recording_transcribe::<tauri::Wry>,
+            worker::recordings_transcribe,
             worker::recording_reveal,
             worker::recording_correct,
-            worker::recording_delete,
+            worker::recordings_delete,
             worker::recordings_delete_older,
             worker::recordings_count_older,
             keys::key_set::<tauri::Wry>,
@@ -294,6 +295,8 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
         ])
         .typ::<local::LivePreview>()
         .constant("LIVE_PREVIEW", local::LIVE_PREVIEW)
+        .typ::<shortcuts::ShortcutReview>()
+        .constant("SHORTCUT_REVIEW", shortcuts::SHORTCUT_REVIEW)
         .typ::<worker::RecordingChanged>()
         .constant("UNSAVED_RESOLVED", worker::UNSAVED_RESOLVED)
         .constant("RECORDINGS_CHANGED", worker::RECORDINGS_CHANGED)

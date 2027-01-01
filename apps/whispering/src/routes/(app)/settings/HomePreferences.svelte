@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { Button, Input } from '@epicenter/ui';
-	import { createQuery } from '@tanstack/svelte-query';
-	import { mutation, query, runMutation } from 'wellcrafted/query';
+	import { createMutation, createQuery } from '@tanstack/svelte-query';
+	import { messageOf } from 'wellcrafted/error';
+	import { mutation, query } from 'wellcrafted/query';
 
-	import { app, queryClient } from '#lib/queries.ts';
+	import { app } from '#lib/queries.ts';
 
 	import SettingsSection from './SettingsSection.svelte';
 	import SharedPreferences from './SharedPreferences.svelte';
@@ -11,27 +12,14 @@
 	const snapshot = createQuery(() => query(app.homePreferences.snapshot));
 	let address = $state('');
 	const current = $derived(snapshot.data);
-	let busy = $state(false);
-	let message = $state('');
+	const connection = createMutation(() => mutation(app.homePreferences.update));
 
-	async function connect(target: string | null) {
-		if (busy) return;
-		busy = true;
-		message = '';
-		try {
-			const { error } = await runMutation(
-				queryClient,
-				mutation(app.homePreferences.update),
-				{
-					address: target,
-					save: null,
-				},
-			);
-			if (error) message = error.message;
-			else address = '';
-		} finally {
-			busy = false;
-		}
+	function connect(target: string | null) {
+		if (connection.isPending) return;
+		connection.mutate(
+			{ address: target, save: null },
+			{ onSuccess: () => (address = '') },
+		);
 	}
 </script>
 
@@ -47,13 +35,13 @@
 					variant="outline"
 					command={{
 						label: 'Disconnect',
-						disabled: busy,
+						disabled: connection.isPending,
 						run: () => connect(null),
 					}}
 				/>
 			</div>
 		{:else if snapshot.error}
-			<p>{snapshot.error.message}</p>
+			<p>{messageOf(snapshot.error)}</p>
 		{:else if snapshot.isSuccess}
 			<label
 				>Epicenter address<Input
@@ -66,12 +54,18 @@
 				variant="outline"
 				command={{
 					label: 'Connect',
-					disabled: busy || !address.trim(),
+					disabled: connection.isPending || !address.trim(),
 					run: () => connect(address.trim()),
 				}}
 			/>
 		{/if}
-		<span role="status" class="text-sm">{busy ? 'Updating…' : message}</span>
+		<span role="status" class="text-sm">
+			{#if connection.isPending}
+				Updating…
+			{:else if connection.isError}
+				{messageOf(connection.error)}
+			{/if}
+		</span>
 	</div>
 </SettingsSection>
 

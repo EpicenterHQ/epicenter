@@ -73,7 +73,7 @@ pub enum Microphone {
     /// Closed.
     Idle {
         /// Why the last press left no recording handed over, when it did.
-        /// No note can say it, so this does, until the next recording opens.
+        /// Cleared when the next recording opens.
         failure: Option<NotRecorded>,
     },
     /// Asking for access and opening the device. A press here changes
@@ -98,7 +98,7 @@ pub enum Microphone {
     Closing,
 }
 
-/// A failure no note says: a press that left no recording handed over.
+/// A failed press that handed no recording to the worker.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 pub struct NotRecorded {
     pub name: NotRecordedName,
@@ -261,7 +261,7 @@ struct UnderWay {
     /// When the microphone last sent sound.
     heard_at: Instant,
     /// Why the recorder ended it, if it did. Read when it is handed over,
-    /// so an ending that lands while it closes still reaches the note.
+    /// so an ending that lands while it closes still reaches the worker.
     ended: Option<Ended>,
     /// Whether it is kept as it closes.
     keep: bool,
@@ -604,8 +604,7 @@ impl<H: Hands> Machine<H> {
         self.idle(Err(failure));
     }
 
-    /// The recording is over and the microphone idle. A failure is why: no note
-    /// will say it, so the state does.
+    /// The recording is over and the microphone idle. Report failures that left no History result.
     fn idle(&mut self, came: Answer) {
         let failure = came.as_ref().err().cloned();
         self.settle(Microphone::Idle { failure }, came);
@@ -652,7 +651,7 @@ impl<H: Hands> Machine<H> {
                 });
             }
             // Whenever it lands, while it opens, listens or closes, it is
-            // handed over after, and the note says it.
+            // handed to the worker with the audio.
             (RecordingSignal::Ended { reason }, state) => {
                 under_way.ended.get_or_insert(reason.into());
                 // What was captured is kept, as if the person had stopped.

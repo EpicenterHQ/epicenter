@@ -8,14 +8,11 @@ import { commands } from './bindings.gen.ts';
 export const nativeRecordings = {
 	desktop: true as const,
 	canTranscribe: true,
-	list: () => commands.recordingsList(),
-	correct: (id: string, base: string, text: string) =>
-		commands.recordingCorrect(id, base, text),
-	remove: (id: string) => commands.recordingDelete(id),
-	transcribe: (id: string) => commands.recordingTranscribe(id),
-	copyLatest: () => commands.recordingCopyLatest(),
-	reveal: (id: string, hasTranscript: boolean) =>
-		commands.recordingReveal(id, hasTranscript),
+	list: commands.recordingsList,
+	correct: commands.recordingCorrect,
+	remove: commands.recordingsDelete,
+	copyLatest: commands.recordingCopyLatest,
+	reveal: commands.recordingReveal,
 	async playback(id: string) {
 		const path = await join(
 			await appLocalDataDir(),
@@ -23,9 +20,5 @@ export const nativeRecordings = {
 			`${id}.webm`,
 		);
 		return { url: convertFileSrc(path), release() {} };
-	},
-	async openFolder() {
-		const { error } = await commands.filesReveal('current');
-		if (error !== null) throw new Error(error);
 	},
 };

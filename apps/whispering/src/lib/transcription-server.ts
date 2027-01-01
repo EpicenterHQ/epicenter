@@ -2,13 +2,12 @@
  * The transcription server: an OpenAI-compatible address and model. Its API
  * key is not here; Rust keeps one per origin in the Keychain (`keys.rs`).
  */
-import { Ok, trySync } from 'wellcrafted/result';
 
 /**
  * Servers the settings form can fill in. A preset only fills the fields; a
  * preset without a model leaves the model field as it is.
  */
-export const PRESETS: { label: string; baseUrl: string; model?: string }[] = [
+export const PRESETS = [
 	{ label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'whisper-1' },
 	{
 		label: 'Groq',
@@ -21,11 +20,13 @@ export const PRESETS: { label: string; baseUrl: string; model?: string }[] = [
 /** The origin of `baseUrl` (`https://api.openai.com`), or undefined when it is not a trusted https:// (or loopback http://) address. */
 export function originOf(baseUrl: string): string | undefined {
 	// `new URL`, not `URL.parse`: an older macOS's WebView lacks `URL.parse`.
-	const { data: url } = trySync({
-		try: (): URL | undefined => new URL(baseUrl.trim()),
-		catch: () => Ok(undefined),
-	});
-	if (!url || url.hostname.endsWith('.')) return undefined;
+	let url: URL;
+	try {
+		url = new URL(baseUrl.trim());
+	} catch {
+		return undefined;
+	}
+	if (url.hostname.endsWith('.')) return undefined;
 	const local =
 		url.hostname === 'localhost' ||
 		url.hostname === '127.0.0.1' ||

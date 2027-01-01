@@ -30,7 +30,7 @@
 		EPICENTER_AUTH_CHANGED,
 		type History_Serialize,
 		MAIN_NAVIGATE,
-		type RecordingChanged,
+		type RecordingChanged_Serialize as RecordingChanged,
 		RECORDINGS_CHANGED,
 	} from '#lib/bindings.gen.ts';
 	import { createCapture } from '#lib/capture.browser.svelte.ts';
@@ -108,11 +108,21 @@
 	// at launch that came before.
 	$effect(() => {
 		if (!recordings.desktop) return;
-		const reread = () =>
-			queryClient.invalidateQueries({ queryKey: ['recordings'] });
+		let queued: ReturnType<typeof setTimeout> | undefined;
+		function reread() {
+			clearTimeout(queued);
+			queued = undefined;
+			void queryClient.invalidateQueries({ queryKey: ['recordings'] });
+		}
 		const listening = listen<RecordingChanged | null>(
 			RECORDINGS_CHANGED,
 			({ payload }) => {
+				// Combine a burst of starts without waiting for a visible window.
+				// All other changes refresh immediately. The pill receives every step.
+				if (payload?.note.status === 'transcribing' && !payload.unsaved) {
+					queued ??= setTimeout(reread, 0);
+					return;
+				}
 				// Retire the superseded row before waiting for disk I/O.
 				if (payload?.unsaved) {
 					queryClient.setQueriesData<History_Serialize>(
@@ -124,11 +134,14 @@
 							},
 					);
 				}
-				void reread();
+				reread();
 			},
 		);
 		void listening.then(reread);
-		return () => void listening.then((stop) => stop());
+		return () => {
+			clearTimeout(queued);
+			void listening.then((stop) => stop());
+		};
 	});
 	$effect(() => {
 		if (!recordings.desktop) return;

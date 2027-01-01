@@ -1,6 +1,6 @@
 //! Audio stays at recordings/<id>.webm from the first write. Only Stop
 //! and an explicit Transcribe enqueue jobs. Files on disk are never work.
-//! A crash loses the in-memory queue, leaving audio and any previous note
+//! A crash loses the in-memory queue, leaving audio and any saved transcript
 //! available for review. Startup imports legacy files without delivery.
 
 use std::collections::BTreeMap;
@@ -22,8 +22,7 @@ use crate::settings::{Settings, Transcriber};
 use crate::{files, keys, local, paste, servers};
 
 /// The event a change sends to every window: a `RecordingChanged` for a
-/// step of a recording, or null for any other change (a delete, a sweep,
-/// a retry's audio moving back).
+/// step of a recording, or null for a general refresh.
 pub const RECORDINGS_CHANGED: &str = "recordings-changed";
 pub const UNSAVED_RESOLVED: &str = "unsaved-resolved";
 
@@ -36,8 +35,7 @@ pub struct RecordingChanged {
     pub note: Step,
 }
 
-/// What a recording is doing while the worker has it. It is said to the
-/// windows and never written: a note says only how a recording ended.
+/// Live progress is sent to the windows but never written to SQLite.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(
     tag = "status",
@@ -51,8 +49,7 @@ pub enum Progress {
     Cleaning { duration_ms: u32 },
 }
 
-/// A step of a recording as the pill shows it: under way, or how it ended,
-/// in the shape a note's front matter has.
+/// History and the pill show either live progress or a completed outcome.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(untagged)]
 pub enum Step {
@@ -60,9 +57,8 @@ pub enum Step {
     Ended(Recording),
 }
 
-/// Why the microphone ended a recording on its own, as the recorder said
-/// it. It outranks every problem after it, so the note says it whatever
-/// came next.
+/// Why the microphone stopped on its own. For delivered text this takes
+/// precedence over cleanup and paste problems.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 pub enum Ended {
     MicrophoneDisconnected,
@@ -93,8 +89,7 @@ impl From<Ended> for Problem {
     }
 }
 
-/// Why a transcription gave no text: the problem a note names, and the
-/// cause's own message.
+/// Why transcription produced no text, with the original error message.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Unheard {
     pub problem: Problem,
@@ -139,7 +134,7 @@ impl From<TranscriptionError> for Unheard {
 
 /// One caller owns these words. Practice can show partial text for review,
 /// but a script must only receive a complete result.
-#[derive(Debug, serde::Serialize, specta::Type)]
+#[derive(Clone, Debug, serde::Serialize, specta::Type)]
 pub struct Review {
     pub text: String,
     pub warning: Option<String>,
@@ -234,6 +229,11 @@ const NO_AUDIO: &str = "This recording has no audio to transcribe.";
 /// The answer to a delete of a recording that is not there.
 const GONE: &str = "This recording is not in the list now: it was deleted.";
 
+// A capture is private until Stop. Unsaved results replace their stale disk rows.
+fn hidden(id: &str, active: &BTreeMap<String, Active>, unsaved: &[Unsaved]) -> bool {
+    matches!(active.get(id), Some(Active::Capturing)) || unsaved.iter().any(|item| item.id == id)
+}
+
 impl Folder {
     /// The folders in `data`, the app's data directory.
     pub fn new(data: &Path, tell: Tell) -> Self {
@@ -282,7 +282,7 @@ impl Folder {
     }
 
     /// Only reveal settled files.
-    fn reveal_path(&self, id: &str, _has_transcript: bool) -> Result<PathBuf, String> {
+    fn reveal_path(&self, id: &str) -> Result<PathBuf, String> {
         if !recordings::is_id(id) {
             return Err(format!("{id:?} is not a recording"));
         }
@@ -358,14 +358,6 @@ impl Folder {
         }
     }
 
-    /// The length of the saved recording `id`, from its note; 0 without one.
-    fn length(&self, id: &str) -> u32 {
-        recordings::read(&self.recordings, &[id.to_string()])
-            .ok()
-            .and_then(|mut notes| notes.pop())
-            .map_or(0, |note| note.recording.duration_ms())
-    }
-
     /// Save the completed outcome. On failure, put text in recovery before releasing the job.
     fn file_away(&self, id: &str, mut recording: Recording, text: Option<&str>) {
         let mut previous = None;
@@ -429,27 +421,27 @@ impl Folder {
     }
 
     /// Recover local files before any capture, retention scan or delivery.
-    pub fn recover(&self) -> Result<Vec<String>, String> {
-        let kept = self.recover_audio();
+    fn recover(&self) -> Result<(), String> {
+        let audio = self.recover_audio();
         recordings::recover(&self.recordings)?;
-        kept
+        audio
     }
 
     /// Import old captures and queued jobs as ordinary audio. Hard-link
     /// first so an existing destination is never replaced. If linking
     /// fails, the original remains intact for manual recovery.
-    fn recover_audio(&self) -> Result<Vec<String>, String> {
+    fn recover_audio(&self) -> Result<(), String> {
         match self.working.symlink_metadata() {
             Ok(meta) if !meta.is_dir() => {
                 return Err("Legacy working path is not a directory.".into())
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(e) => return Err(e.to_string()),
             _ => {}
         }
         let entries = match std::fs::read_dir(&self.working) {
             Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(error) => {
                 return Err(format!(
                     "{} could not be read: {error}",
@@ -459,7 +451,6 @@ impl Folder {
         };
         std::fs::create_dir_all(&self.recordings)
             .map_err(|error| format!("{} could not be made: {error}", self.recordings.display()))?;
-        let mut kept = Vec::new();
         if !self.recordings.symlink_metadata().is_ok_and(|m| m.is_dir()) {
             return Err("Recordings path is not a directory.".into());
         }
@@ -479,7 +470,6 @@ impl Folder {
             }
             match std::fs::hard_link(entry.path(), self.recording_path(id)) {
                 Ok(()) => {
-                    kept.push(id.to_owned());
                     if let Err(e) = std::fs::remove_file(entry.path()) {
                         log::warn!("Legacy audio {id} was imported but its source remains: {e}");
                     }
@@ -487,29 +477,42 @@ impl Folder {
                 Err(e) => log::warn!("Kept {id} in working/ because import failed: {e}"),
             }
         }
-        kept.sort();
-        Ok(kept)
+        Ok(())
     }
 
     /// Recheck ownership at deletion time, even after a retention scan.
-    fn remove_idle(&self, id: &str) -> Result<Option<bool>, String> {
+    fn remove_idle(
+        &self,
+        id: &str,
+        deletions: &mut recordings::Deletions,
+    ) -> Result<Option<bool>, String> {
         let active = self.active.lock().unwrap();
         if active.contains_key(id) || self.pending.lock().unwrap().contains_key(id) {
             return Ok(None);
         }
-        recordings::remove(&self.recordings, id).map(Some)
+        deletions.remove(id).map(Some)
     }
 
-    pub fn delete(&self, id: &str) -> Result<(), String> {
-        let removed = self.remove_idle(id);
-        if !matches!(removed, Ok(None)) {
+    /// One confirmation, one refresh. Recheck each ID under the capture lock,
+    /// releasing it between files. A refusal must not skip the next recording.
+    fn delete(&self, ids: &[String]) -> Vec<String> {
+        let mut failures = Vec::new();
+        let mut deletions = recordings::Deletions::new(&self.recordings);
+        let mut attempted = false;
+        for id in ids {
+            let removed = self.remove_idle(id, &mut deletions);
+            attempted |= !matches!(removed, Ok(None));
+            match removed {
+                Ok(Some(true)) => (),
+                Ok(Some(false)) => failures.push(GONE.into()),
+                Ok(None) => failures.push(BUSY.into()),
+                Err(message) => failures.push(message),
+            }
+        }
+        if attempted {
             self.changed();
         }
-        match removed? {
-            None => Err(BUSY.into()),
-            Some(false) => Err(GONE.into()),
-            Some(true) => Ok(()),
-        }
+        failures
     }
 
     /// The recordings made more than `keep_days` days before `now`
@@ -520,7 +523,7 @@ impl Folder {
             return Err("Recordings are kept for at least one day.".to_string());
         }
         Ok(recordings::ids(&self.recordings)?
-            .into_keys()
+            .into_iter()
             .filter(|id| recordings::is_older(id, keep_days, now) && !self.protected(id))
             .collect())
     }
@@ -530,82 +533,90 @@ impl Folder {
         Ok(self.older(keep_days, now)?.len())
     }
 
-    /// Delete every recording made more than `keep_days` days before `now`,
-    /// note and audio. Answers the ids deleted. One event says so, however
-    /// many went, and when a delete failed part way.
-    pub fn delete_older(&self, keep_days: u32, now: i64) -> Result<Vec<String>, String> {
+    /// Notify once per sweep, even if a later deletion fails.
+    fn delete_older(&self, keep_days: u32, now: i64) -> Result<usize, String> {
         let old = self.older(keep_days, now)?;
-        let mut deleted = Vec::new();
-        let result = old.iter().try_for_each(|id| -> Result<(), String> {
-            if self.remove_idle(id)? == Some(true) {
-                deleted.push(id.clone());
-            }
-            Ok(())
+        let mut deletions = recordings::Deletions::new(&self.recordings);
+        let result = old.iter().try_fold(0, |count, id| {
+            Ok(count + usize::from(self.remove_idle(id, &mut deletions)? == Some(true)))
         });
         if !old.is_empty() {
             self.changed();
         }
-        result.map(|()| deleted)
+        result
     }
 
     fn latest_text(&self) -> Result<String, String> {
-        let mut snapshot = self.history();
-        if let Some(error) = snapshot.error {
-            return Err(error);
-        }
-        let latest = snapshot.rows.pop();
-        if snapshot
-            .unsaved
-            .first()
-            .is_some_and(|item| latest.as_ref().is_none_or(|row| item.id >= row.id))
-        {
-            return Err("The latest transcript is unsaved. Copy it in History.".into());
-        }
-        let latest = latest.ok_or_else(|| "There is no recording yet.".to_string())?;
-        // A retry retains the old note while processing.
-        if matches!(latest.note, Some(Step::Working(_))) {
-            return Err("The latest recording is still being transcribed.".into());
-        }
-        if latest.text.is_empty() {
-            return Err("The latest recording has no text.".into());
-        }
-        Ok(latest.text)
+        self.snapshot(|active, unsaved| {
+            let latest = recordings::latest(&self.recordings, |id| hidden(id, active, &unsaved))?;
+            if unsaved
+                .first()
+                .is_some_and(|item| latest.as_ref().is_none_or(|(id, _)| &item.id >= id))
+            {
+                return Err("The latest transcript is unsaved. Copy it in History.".into());
+            }
+            let (id, text) = latest.ok_or("There is no recording yet.")?;
+            // A retry retains the previous transcript while processing.
+            if active.contains_key(&id) {
+                return Err("The latest recording is still being transcribed.".into());
+            }
+            if text.is_empty() {
+                return Err("The latest recording has no text.".into());
+            }
+            Ok(text)
+        })
     }
 
-    /// Saved rows and unsaved text from one revision. Captures are private
-    /// until Stop. Jobs keep their previous text visible but cannot play.
-    fn history(&self) -> History {
+    /// Both History and Settings show the newest unsaved result first.
+    fn unsaved(&self) -> Vec<Unsaved> {
+        self.pending
+            .lock()
+            .unwrap()
+            .values()
+            .rev()
+            .map(|item| item.result.clone())
+            .collect()
+    }
+
+    /// Retry a read if capture, processing or recovery changed ownership during I/O.
+    fn snapshot<T>(&self, read: impl Fn(&BTreeMap<String, Active>, Vec<Unsaved>) -> T) -> T {
         use std::sync::atomic::Ordering;
         loop {
-            // Never block a completed dictation on reading every note.
+            // Never block a completed dictation on reading History.
             let revision = self.revision.load(Ordering::Acquire);
             // Completion registers pending text before releasing the active ID.
             // Read ownership first so we cannot miss both during that handoff.
             let active = self.active.lock().unwrap().clone();
-            let unsaved: Vec<_> = self
-                .pending
-                .lock()
-                .unwrap()
-                .values()
-                .rev()
-                .map(|p| p.result.clone())
-                .collect();
-            let rows = self.scan(&active, &unsaved);
+            let result = read(&active, self.unsaved());
             if revision == self.revision.load(Ordering::Acquire) {
-                return match rows {
-                    Ok(rows) => History {
-                        rows,
-                        unsaved,
-                        error: None,
-                    },
-                    Err(error) => History {
-                        rows: vec![],
-                        unsaved,
-                        error: Some(error),
-                    },
-                };
+                return result;
             }
         }
+    }
+
+    /// Count the same IDs as History, including audio-only rows and retries.
+    fn count(&self) -> Result<usize, String> {
+        self.snapshot(|active, unsaved| {
+            Ok(recordings::ids(&self.recordings)?
+                .iter()
+                .filter(|id| !hidden(id, active, &unsaved))
+                .count())
+        })
+    }
+
+    fn history(&self) -> History {
+        self.snapshot(|active, unsaved| match self.scan(active, &unsaved) {
+            Ok(rows) => History {
+                rows,
+                unsaved,
+                error: None,
+            },
+            Err(error) => History {
+                rows: vec![],
+                unsaved,
+                error: Some(error),
+            },
+        })
     }
 
     #[cfg(test)]
@@ -619,10 +630,7 @@ impl Folder {
         active: &BTreeMap<String, Active>,
         unsaved: &[Unsaved],
     ) -> Result<Vec<Listed>, String> {
-        let mut rows = recordings::list(&self.recordings, |id| {
-            matches!(active.get(id), Some(Active::Capturing))
-                || unsaved.iter().any(|item| item.id == id)
-        })?;
+        let mut rows = recordings::list(&self.recordings, |id| hidden(id, active, unsaved))?;
         for row in &mut rows {
             if let Some(Active::Processing(step)) = active.get(&row.id) {
                 row.audio = false;
@@ -776,9 +784,7 @@ fn read_recording(folder: &Folder, id: &str) -> Result<(Vec<u8>, Dictionary), St
     Ok((audio, Dictionary::read(&folder.data)))
 }
 
-/// Transcribe the recording, clean up its text and deliver it: how it
-/// ended, and its new text, or None to keep the text its note has (a retry
-/// that made none keeps its old text).
+/// Return the outcome and any new text. A retry without new text keeps both transcript versions.
 async fn finish<H: Hands>(
     folder: Arc<Folder>,
     hands: Arc<H>,
@@ -1020,7 +1026,10 @@ impl Worker {
         if !recordings::is_id(id) {
             return Err(format!("{id:?} is not a recording's id"));
         }
-        let duration_ms = self.folder.length(id);
+        let duration_ms = match recordings::read(&self.folder.recordings, id) {
+            Ok(Some((recording, _))) => recording.duration_ms(),
+            _ => 0,
+        };
         self.enqueue(
             Job {
                 output: Output::Clipboard(None),
@@ -1229,36 +1238,29 @@ async fn on_folder<T: Send + 'static>(
     files::blocking(move || work(&folder)).await
 }
 
-/// Transcribe the saved recording `id` again (`Worker::again`). What the
-/// try comes to is its note; an error is a refusal, which left it as it
-/// was.
+/// Queue the selection in order with the settings of this click. Return each refusal.
 #[tauri::command]
 #[specta::specta]
-pub async fn recording_transcribe<R: Runtime>(
-    app: AppHandle<R>,
+pub async fn recordings_transcribe(
     worker: State<'_, Worker>,
-    id: String,
-) -> Result<(), String> {
+    ids: Vec<String>,
+) -> Result<Vec<String>, String> {
     let worker = worker.inner().clone();
-    let settings = files::data_dir(&app).and_then(|data| Settings::read(&data));
-    files::blocking(move || worker.again(&id, settings)).await
+    files::blocking(move || {
+        let settings = Settings::read(&worker.folder.data);
+        Ok(ids
+            .iter()
+            .filter_map(|id| worker.again(id, settings.clone()).err())
+            .collect())
+    })
+    .await
 }
 
 /// Recovery is independent of disk enumeration and never sent over the event bus.
 #[tauri::command]
 #[specta::specta]
 pub async fn unsaved_list(worker: State<'_, Worker>) -> Result<Vec<Unsaved>, String> {
-    on_folder(&worker, |folder| {
-        Ok(folder
-            .pending
-            .lock()
-            .unwrap()
-            .values()
-            .rev()
-            .map(|p| p.result.clone())
-            .collect())
-    })
-    .await
+    on_folder(&worker, |folder| Ok(folder.unsaved())).await
 }
 
 #[tauri::command]
@@ -1287,6 +1289,13 @@ pub async fn recordings_list(worker: State<'_, Worker>) -> Result<History, Strin
     on_folder(&worker, |folder| Ok(folder.history())).await
 }
 
+/// Storage needs a count, not the contents of every transcript.
+#[tauri::command]
+#[specta::specta]
+pub async fn recordings_count(worker: State<'_, Worker>) -> Result<usize, String> {
+    on_folder(&worker, Folder::count).await
+}
+
 /// Copy the newest recording's text, or say why there is none to copy.
 #[tauri::command]
 #[specta::specta]
@@ -1300,16 +1309,12 @@ pub async fn recording_copy_latest<R: Runtime>(
         .map_err(|error| error.to_string())
 }
 
-/// Select the recording's transcript or audio in the system file manager.
+/// Select the audio or, for a text-only recording, the database in the system file manager.
 #[tauri::command]
 #[specta::specta]
-pub async fn recording_reveal(
-    worker: State<'_, Worker>,
-    id: String,
-    has_transcript: bool,
-) -> Result<(), String> {
+pub async fn recording_reveal(worker: State<'_, Worker>, id: String) -> Result<(), String> {
     on_folder(&worker, move |folder| {
-        let path = folder.reveal_path(&id, has_transcript)?;
+        let path = folder.reveal_path(&id)?;
         tauri_plugin_opener::reveal_item_in_dir(path).map_err(|error| error.to_string())
     })
     .await
@@ -1338,15 +1343,17 @@ pub async fn recording_correct(
     .await
 }
 
-/// Delete the recording `id`, note and audio.
+/// Delete the selected recordings and audio. Return failures in request order.
 #[tauri::command]
 #[specta::specta]
-pub async fn recording_delete(worker: State<'_, Worker>, id: String) -> Result<(), String> {
-    on_folder(&worker, move |folder| folder.delete(&id)).await
+pub async fn recordings_delete(
+    worker: State<'_, Worker>,
+    ids: Vec<String>,
+) -> Result<Vec<String>, String> {
+    on_folder(&worker, move |folder| Ok(folder.delete(&ids))).await
 }
 
-/// Delete every recording made more than `keep_days` days ago, note and
-/// audio, but one the worker has. Answers how many went.
+/// Delete old recordings except active and unsaved ones. Return the count.
 #[tauri::command]
 #[specta::specta]
 pub async fn recordings_delete_older(
@@ -1355,7 +1362,7 @@ pub async fn recordings_delete_older(
 ) -> Result<u32, String> {
     let now = now_ms();
     let deleted = on_folder(&worker, move |folder| folder.delete_older(keep_days, now)).await?;
-    Ok(deleted.len() as u32)
+    Ok(deleted as u32)
 }
 
 /// How many recordings `recordings_delete_older` would delete now, for the
@@ -1636,10 +1643,7 @@ pub(crate) mod tests {
 
         /// The saved outcome and transcript of `id`.
         fn note(&self, id: &str) -> Option<(Recording, String)> {
-            recordings::read(self.recordings(), &[id.to_string()])
-                .unwrap()
-                .pop()
-                .map(|note| (note.recording, note.text))
+            recordings::read(self.recordings(), id).unwrap()
         }
 
         fn run(&self) {
@@ -1885,8 +1889,9 @@ pub(crate) mod tests {
         world.folder.begin_capture(ANCIENT).unwrap();
         std::fs::write(world.folder.recording_path(ANCIENT), "growing").unwrap();
         assert!(world.worker.again(ANCIENT, Ok(pasting())).is_err());
-        assert_eq!(world.folder.delete(ANCIENT), Err(BUSY.into()));
-        assert!(world.folder.delete_older(1, 10 * DAY).unwrap().is_empty());
+        assert_eq!(world.folder.delete(&[ANCIENT.into()]), [BUSY]);
+        assert_eq!(world.folder.delete_older(1, 10 * DAY), Ok(0));
+        assert_eq!(world.folder.count(), Ok(0));
         assert!(world.folder.list().unwrap().is_empty());
         world.run();
         assert!(world.hands.steps().is_empty());
@@ -2223,12 +2228,13 @@ pub(crate) mod tests {
         );
         // The old text stays on disk, but Copy latest must wait for the retry.
         assert!(world.folder.latest_text().is_err());
-        assert_eq!(world.folder.delete(ANCIENT), Err(BUSY.into()));
-        assert_eq!(world.folder.delete_older(1, 10 * DAY), Ok(vec![]));
+        assert_eq!(world.folder.delete(&[ANCIENT.into()]), [BUSY]);
+        assert_eq!(world.folder.delete_older(1, 10 * DAY), Ok(0));
         assert_eq!(world.files(), [format!("recordings/{ANCIENT}.webm")]);
 
         world.run();
         assert_eq!(world.folder.latest_text(), Ok(SAID.into()));
+        assert_eq!(world.folder.count(), Ok(1));
         let listed = world.folder.list().unwrap();
         assert_eq!(
             (listed[0].note.clone(), listed[0].text.as_str()),
@@ -2406,9 +2412,9 @@ pub(crate) mod tests {
         recordings::write(world.recordings(), "c", &old, "the old text").unwrap();
         let note = world.note("c").unwrap();
         *world.hands.settings.lock().unwrap() = Some(Ok(pasting()));
-        assert_eq!(world.folder.recover().unwrap(), ["a", "b", "c"]);
         for _ in 0..2 {
-            assert!(world.folder.recover().unwrap().is_empty());
+            world.folder.recover().unwrap();
+            assert!(world.working().read_dir().unwrap().next().is_none());
             world.run();
             assert!(world.hands.steps().is_empty());
             assert_eq!(world.note("c").unwrap(), note);
@@ -2472,7 +2478,7 @@ pub(crate) mod tests {
     fn what_a_session_left_recording_is_listed_untranscribed_until_asked() {
         let world = world();
         std::fs::write(world.folder.recording_path("a"), "audio").unwrap();
-        assert!(world.folder.recover().unwrap().is_empty());
+        world.folder.recover().unwrap();
         assert!(world.sent().is_empty());
         world.run();
         assert_eq!(world.hands.steps(), Vec::<String>::new());
@@ -2514,7 +2520,7 @@ pub(crate) mod tests {
                         assert_eq!(matches!(result.note, Recording::Copied { .. }), copied);
                     }
                     assert!(world.folder.resolve("a", false).is_err());
-                    assert!(world.folder.delete("a").is_err());
+                    assert_eq!(world.folder.delete(&["a".into()]), [BUSY]);
                     world.worker.again("a", Ok(Settings::default())).unwrap();
                     assert!(world.sent().is_empty());
                     std::fs::remove_dir(&blocked).unwrap();
@@ -2539,6 +2545,20 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn latest_skips_a_live_capture_but_never_skips_audio_without_text() {
+        let world = world();
+        recordings::write(world.recordings(), "a", &unsaid(), "older").unwrap();
+        world.recorded("b");
+        assert_eq!(world.folder.latest_text(), Ok("older".into()));
+        world.folder.release_capture("b");
+        assert_eq!(world.folder.count(), Ok(2));
+        assert_eq!(
+            world.folder.latest_text(),
+            Err("The latest recording has no text.".into())
+        );
+    }
+
+    #[test]
     fn pending_note_is_excluded_before_disk_reads() {
         let world = world();
         let blocked = world.folder.data.join(files::LIBRARY);
@@ -2559,6 +2579,8 @@ pub(crate) mod tests {
         assert!(snapshot.error.is_none());
         assert_eq!(snapshot.rows.len(), 1);
         assert_eq!(snapshot.rows[0].id, "b");
+        assert_eq!(world.folder.latest_text(), Ok("healthy".into()));
+        assert_eq!(world.folder.count(), Ok(1));
         assert_eq!(snapshot.unsaved[0].text, SAID);
     }
 
@@ -2655,7 +2677,7 @@ pub(crate) mod tests {
         let legacy = world.working().join("a.webm");
         std::fs::write(&saved, "original").unwrap();
         std::fs::write(&legacy, "other").unwrap();
-        assert!(world.folder.recover().unwrap().is_empty());
+        world.folder.recover().unwrap();
         assert!(world.folder.begin_capture("a").is_err());
         assert!(world.folder.discard("a").is_err());
         world.run();
@@ -2682,14 +2704,17 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_delete_is_not_a_step() {
+    fn a_partial_delete_continues_and_announces_one_change_not_a_step() {
         let world = world();
         world.finish(world.recorded("a"));
+        world.finish(world.recorded("b"));
+        world.recorded("live");
         world.hands.log.lock().unwrap().clear();
-        world.folder.delete("a").unwrap();
-        // Not a step of a recording: the pill shows nothing of it.
+        let ids = ["a", "missing", "live", "b"].map(String::from);
+        assert_eq!(world.folder.delete(&ids), [GONE, BUSY]);
         assert_eq!(world.hands.log(), ["changed"]);
-        assert!(world.files().is_empty());
+        assert_eq!(world.files(), ["recordings/live.webm"]);
+        assert!(world.note("a").is_none() && world.note("b").is_none());
     }
 
     #[test]
@@ -2741,9 +2766,10 @@ pub(crate) mod tests {
         world.hands.log.lock().unwrap().clear();
         // The count asked first is of what goes.
         assert_eq!(world.folder.count_older(7, now), Ok(1));
-        assert_eq!(world.folder.delete_older(7, now).unwrap(), [done]);
+        assert_eq!(world.folder.delete_older(7, now), Ok(1));
+        assert!(world.note(&done).is_none());
         assert_eq!(world.folder.count_older(7, now), Ok(0));
-        assert_eq!(world.folder.delete_older(7, now).unwrap(), [""; 0]);
+        assert_eq!(world.folder.delete_older(7, now), Ok(0));
         // One event for the sweep, and none for a sweep that deleted nothing.
         assert_eq!(world.hands.log(), ["changed"]);
         assert_eq!(world.files(), [format!("recordings/{queued}.webm")]);
@@ -2840,22 +2866,21 @@ pub(crate) mod tests {
     #[test]
     fn reveal_selects_the_audio_or_the_library_for_a_text_only_recording() {
         let world = world();
-        let reveal = |id, words| world.folder.reveal_path(id, words);
+        let reveal = |id| world.folder.reveal_path(id);
         let audio = world.recordings().join("a.webm");
         let library = world.folder.data.join(files::LIBRARY);
-        assert!(reveal("../settings", true).is_err());
-        assert!(reveal("a", true).is_err());
+        assert!(reveal("../settings").is_err());
+        assert!(reveal("a").is_err());
         std::fs::write(&audio, "audio").unwrap();
-        assert_eq!(reveal("a", true).unwrap(), audio);
+        assert_eq!(reveal("a").unwrap(), audio);
         recordings::write(world.recordings(), "a", &unsaid(), "words").unwrap();
-        assert!(reveal("missing", true).is_err());
-        assert_eq!(reveal("a", true).unwrap(), audio);
-        assert_eq!(reveal("a", false).unwrap(), audio);
+        assert!(reveal("missing").is_err());
+        assert_eq!(reveal("a").unwrap(), audio);
         world.worker.again("a", Ok(pasting())).unwrap();
-        assert_eq!(reveal("a", true).unwrap_err(), BUSY);
+        assert_eq!(reveal("a").unwrap_err(), BUSY);
         world.run();
         std::fs::remove_file(&audio).unwrap();
-        assert_eq!(reveal("a", false).unwrap(), library);
+        assert_eq!(reveal("a").unwrap(), library);
     }
 
     #[test]

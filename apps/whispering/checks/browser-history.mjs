@@ -39,6 +39,12 @@ try {
 			await button(name).click();
 			await page.getByRole('heading', { name, exact: true }).waitFor();
 		};
+		await page.addInitScript(() => {
+			window.writes = [];
+			Object.defineProperty(navigator, 'clipboard', {
+				value: { writeText: async (text) => window.writes.push(text) },
+			});
+		});
 		await page.goto(origin);
 		await nav('Settings');
 		await page.getByLabel('Transcription URL (optional)').fill(endpoint);
@@ -79,6 +85,14 @@ try {
 				.getByRole('button', { name: 'Send' })
 				.waitFor();
 			assert.equal(uploads, 0);
+			await page
+				.getByRole('alertdialog')
+				.getByText(endpoint, { exact: false })
+				.waitFor();
+			await page.keyboard.press('Escape');
+			await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
+			assert.equal(uploads, 0);
+			await reader.getByRole('button', { name: 'Transcribe' }).click();
 			await button('Send').click();
 			await reader.getByText('Friday at three').waitFor();
 			assert.equal(uploads, 1);
@@ -94,6 +108,35 @@ try {
 		await button('Save transcript').click();
 		await reader.getByText('Friday at four').waitFor();
 		await reader.getByText('Friday at three').waitFor();
+		if (width > 768) {
+			const copyLatest = async () => {
+				await page.keyboard.press('ControlOrMeta+k');
+				await page.getByRole('option', { name: /Copy latest/ }).click();
+			};
+			await copyLatest();
+			await page.waitForFunction(() => window.writes.length === 1);
+			await nav('Home');
+			await button('Start recording').click();
+			await button('Stop recording').last().waitFor();
+			await page.waitForTimeout(850);
+			await button('Stop recording').last().click();
+			await nav('History');
+			await page.getByRole('button', { name: /Audio only/ }).waitFor();
+			await copyLatest();
+			await page.getByText('The latest recording has no transcript.').waitFor();
+			assert.deepEqual(await page.evaluate(() => window.writes), [
+				'Friday at four',
+			]);
+			assert.equal(uploads, 1);
+			await page.getByRole('button', { name: /Audio only/ }).click();
+			await button('Recording actions').click();
+			await page.getByRole('menuitem', { name: /Delete recording/ }).click();
+			await page
+				.getByRole('alertdialog')
+				.getByRole('button', { name: 'Delete' })
+				.click();
+			await reader.waitFor({ state: 'hidden' });
+		}
 		await page.reload();
 		const search = page.getByRole('searchbox');
 		await search.fill('missing');

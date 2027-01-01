@@ -3,11 +3,12 @@
 	import { createQuery, useIsMutating } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { messageOf } from 'wellcrafted/error';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
-	import type { HomeSnapshot, PrefKey } from '#lib/bindings.gen.ts';
+	import type { HomeSnapshot_Serialize, PrefKey } from '#lib/bindings.gen.ts';
 	import { toastOnError } from '#lib/feedback.ts';
-	import { afterSave, parseDraft } from '#lib/home-draft.ts';
+	import { afterSave, type Draft, parseDraft } from '#lib/home-draft.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
 	import SettingsSection from './SettingsSection.svelte';
@@ -18,7 +19,11 @@
 		inUse = true,
 	}:
 		| { accountId: string; personal?: never; inUse?: boolean }
-		| { personal: HomeSnapshot; accountId?: never; inUse?: never } = $props();
+		| {
+				personal: HomeSnapshot_Serialize;
+				accountId?: never;
+				inUse?: never;
+		  } = $props();
 	const source = $derived(personal ? 'Your Epicenter' : 'Epicenter Cloud');
 
 	const snapshot = createQuery(() => ({
@@ -33,16 +38,7 @@
 		personal ?? (snapshot.data?.accountId === accountId ? snapshot.data : null),
 	);
 
-	type FieldSpec = {
-		key: PrefKey;
-		label: string;
-		placeholder: string;
-		saveLabel: string;
-		clearLabel: string;
-		clearedNotice: string;
-	};
-
-	const FIELDS: readonly FieldSpec[] = [
+	const FIELDS = [
 		{
 			key: 'dictionary',
 			label: 'Shared dictionary',
@@ -60,17 +56,10 @@
 			clearLabel: 'Use built-in default',
 			clearedNotice: 'Cleared (using built-in default) on another device.',
 		},
-	];
-
-	function confirmedValue(key: PrefKey): string | null {
-		return key === 'dictionary'
-			? (confirmed?.dictionary ?? null)
-			: (confirmed?.cleanupPrompt ?? null);
-	}
+	] as const;
 
 	// Rust owns the confirmed snapshot. Only unfinished edits live in this
 	// webview, on this device. The parent keys this editor by account.
-	type Draft = { base: string | null; text: string | null };
 	let drafts = $state<Partial<Record<PrefKey, Draft>>>({});
 	let warnings = $state<Partial<Record<PrefKey, string>>>({});
 	let mounted = false;
@@ -114,7 +103,7 @@
 	}
 
 	function edit(key: PrefKey, text: string) {
-		const base = drafts[key] ? drafts[key].base : confirmedValue(key);
+		const base = drafts[key] ? drafts[key].base : (confirmed?.[key] ?? null);
 		keep(key, { base, text });
 	}
 
@@ -153,12 +142,7 @@
 		}
 	}
 
-	async function save(
-		field: FieldSpec,
-		next: string | null,
-		base: string | null,
-	) {
-		const { key } = field;
+	async function save(key: PrefKey, next: string | null, base: string | null) {
 		if (pending || !confirmed) return;
 		pending = key;
 		// A pending deletion must survive conflicts and lost replies too.
@@ -175,7 +159,8 @@
 					},
 				);
 				if (!mounted) return;
-				if (error) return toastOnError(error, 'Could not save to ' + source);
+				if (error !== null)
+					return toastOnError(error, 'Could not save to ' + source);
 				if (!data || data.home !== personal.home) return;
 				conflict = data[key] !== next;
 			} else {
@@ -191,7 +176,8 @@
 					},
 				);
 				if (!mounted) return;
-				if (error) return toastOnError(error, 'Could not save to ' + source);
+				if (error !== null)
+					return toastOnError(error, 'Could not save to ' + source);
 				if (data.prefs.accountId !== accountId) return;
 				conflict = data.outcome === 'conflict';
 			}
@@ -221,7 +207,7 @@
 				{#if !personal && refreshing.current}
 					Checking Epicenter Cloud…
 				{:else if !personal && snapshot.error}
-					<span class="text-destructive">{snapshot.error.message}</span>
+					<span class="text-destructive">{messageOf(snapshot.error)}</span>
 				{:else if !confirmed}
 					Refresh to load your shared preferences before saving.
 				{:else if !inUse}
@@ -243,7 +229,7 @@
 
 		{#each FIELDS as field, index (field.key)}
 			{@const draft = drafts[field.key]}
-			{@const serverVal = confirmedValue(field.key)}
+			{@const serverVal = confirmed?.[field.key] ?? null}
 			{@const saving = pending === field.key}
 			{@const cannotSave =
 				!confirmed ||
@@ -309,7 +295,7 @@
 											: 'Replace with my draft',
 									pending: saving,
 									disabled: cannotSave,
-									run: () => save(field, draft.text, serverVal),
+									run: () => save(field.key, draft.text, serverVal),
 								}}
 							/>
 						</div>
@@ -331,7 +317,7 @@
 										draft.text === null ? field.clearLabel : field.saveLabel,
 									pending: saving,
 									disabled: cannotSave,
-									run: () => save(field, draft.text, draft.base),
+									run: () => save(field.key, draft.text, draft.base),
 								}}
 							/>
 						{:else if serverVal !== null}
@@ -341,7 +327,7 @@
 									label: field.clearLabel,
 									pending: saving,
 									disabled: cannotSave,
-									run: () => save(field, null, serverVal),
+									run: () => save(field.key, null, serverVal),
 								}}
 							/>
 						{/if}

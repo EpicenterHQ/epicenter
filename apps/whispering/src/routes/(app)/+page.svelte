@@ -2,17 +2,17 @@
 <script lang="ts">
 	import { Button, buttonStyles } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
+	import { messageOf } from 'wellcrafted/error';
 	import { query } from 'wellcrafted/query';
 
-	import { browserEndpoint } from '#lib/browser-endpoint.svelte.ts';
-	import { destination } from '#lib/browser-preferences.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { formatDuration, usage } from '#lib/feed.ts';
+	import { formatDuration, recentRecordings, usage } from '#lib/feed.ts';
 	import { copies } from '#lib/feedback.ts';
 	import { app } from '#lib/queries.ts';
 	import { recordings as library } from '#lib/recordings.ts';
 	import { showResult } from '#lib/result.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
+	import { browserEndpoint } from '#lib/transcription.browser.svelte.ts';
 
 	import NeedsLine from './NeedsLine.svelte';
 	import Page from './Page.svelte';
@@ -22,7 +22,7 @@
 
 	const dictation = getDictation();
 	const list = createQuery(() => query(app.recordings.list));
-	const historyError = $derived(list.error?.message ?? list.data?.error);
+	const historyError = $derived(list.error ?? list.data?.error);
 	const recordings = $derived(historyError ? [] : (list.data?.rows ?? []));
 	const transcriber = createQuery(() => ({
 		...query(app.settings.transcriber),
@@ -37,7 +37,7 @@
 		enabled: library.desktop,
 	}));
 	/** Newest first; the list arrives oldest first. */
-	const recent = $derived(recordings.slice(-3).reverse());
+	const recent = $derived(recentRecordings(recordings));
 	const latest = $derived(recent[0]);
 	const original = $derived(latest && copies.original(latest));
 	const latestShown = $derived(latest?.note && showResult(latest.note));
@@ -77,7 +77,7 @@
 		{#if library.desktop}
 			<NeedsLine />
 		{:else}
-			{@const server = destination(browserEndpoint.url)}
+			{@const server = browserEndpoint.destination}
 			<div class="text-muted-foreground text-center text-sm">
 				{#if server}
 					Open a recording to transcribe it with
@@ -142,7 +142,9 @@
 
 	{#if historyError}
 		<p class="text-center text-sm" role="alert">
-			Could not read saved recordings. {library.desktop ? '' : historyError}
+			Could not read saved recordings. {library.desktop
+				? ''
+				: messageOf(historyError)}
 			<a class={buttonStyles({ variant: 'link' })} href="/recordings"
 				>View history</a
 			>

@@ -16,10 +16,10 @@
 	import { SimpleSelect } from '@epicenter/ui';
 	import MicIcon from '@lucide/svelte/icons/mic';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { mutation, query, runMutation } from 'wellcrafted/query';
+	import { query } from 'wellcrafted/query';
 
-	import { toastOnError } from '#lib/feedback.ts';
-	import { app, queryClient } from '#lib/queries.ts';
+	import { saveSettings } from '#lib/feedback.ts';
+	import { app } from '#lib/queries.ts';
 
 	let {
 		id,
@@ -60,17 +60,6 @@
 			: []),
 		...inputs.map((input) => ({ value: input.id, label: input.name })),
 	]);
-
-	async function choose(value: string) {
-		const { error: saveError } = await runMutation(
-			queryClient,
-			mutation(app.settings.update),
-			{
-				microphone: value === DEFAULT ? null : value,
-			},
-		);
-		toastOnError(saveError, 'Could not save the microphone');
-	}
 </script>
 
 <SimpleSelect
@@ -81,7 +70,14 @@
 	{options}
 	{disabled}
 	icon={compact ? MicIcon : undefined}
-	bind:value={() => chosen, (value) => void choose(value)}
+	bind:value={
+		() => chosen,
+		(value) =>
+			void saveSettings(
+				{ microphone: value === DEFAULT ? null : value },
+				'Could not save the microphone',
+			)
+	}
 	onOpenChange={(open) => {
 		if (open) void connected.refetch();
 	}}

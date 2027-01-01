@@ -45,7 +45,7 @@
 		/** Controls over the box, given the text it shows and a way to replace it. */
 		controls?: Snippet<[text: string, replace: (text: string) => void]>;
 		/** The description under the legend. */
-		children: Snippet;
+		children: Snippet<[hasLocalFile: boolean]>;
 	} = $props();
 
 	const file = createQuery(() => query(app.textFiles.read, path));
@@ -66,9 +66,7 @@
 		written = writing;
 		const { error: saveError } =
 			writing.trim() === fallback.trim()
-				? await runMutation(queryClient, mutation(app.textFiles.remove), {
-						path,
-					})
+				? await runMutation(queryClient, mutation(app.textFiles.remove), path)
 				: await runMutation(queryClient, mutation(app.textFiles.write), {
 						path,
 						text: writing,
@@ -96,7 +94,7 @@
 		const { error: resetError } = await runMutation(
 			queryClient,
 			mutation(app.textFiles.remove),
-			{ path },
+			path,
 		);
 		if (resetError !== null)
 			return toastOnError(resetError, `Could not reset ${path}`);
@@ -104,7 +102,10 @@
 	}
 </script>
 
-<SettingsSection title={legend} level={3} description={children}>
+<SettingsSection title={legend} level={3}>
+	{#snippet description()}
+		{@render children(file.data != null)}
+	{/snippet}
 	<div class="flex flex-col gap-3 px-4 py-3.5">
 		{#if controls}
 			{@render controls(text, (replaced) => {

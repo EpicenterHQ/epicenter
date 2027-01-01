@@ -1,23 +1,30 @@
 // From apps/whispering, run bun --install=fallback checks/recordings.browser.mjs.
-// Build only the adapter. Chromium's disposable context owns every OPFS file.
+// Build the browser operations without the UI. Chromium's disposable context owns every OPFS file.
 import assert from 'node:assert/strict';
 
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { chromium } from 'playwright-core@1.65.2';
 import { build } from 'vite';
 
 const { output } = await build({
 	configFile: false,
+	plugins: [svelte({ configFile: false })],
 	resolve: { dedupe: ['@emnapi/core', '@emnapi/runtime'] },
 	publicDir: false,
 	build: {
 		write: false,
 		rolldownOptions: {
-			input: `${import.meta.dir}/../src/lib/library.browser.ts`,
+			input: {
+				library: `${import.meta.dir}/../src/lib/library.browser.ts`,
+				recordings: `${import.meta.dir}/../src/lib/recordings.browser.ts`,
+				transcription: `${import.meta.dir}/../src/lib/transcription.browser.svelte.ts`,
+			},
 			preserveEntrySignatures: 'strict',
 		},
 	},
 });
-const entry = output.find((asset) => asset.isEntry);
+const entry = (name) =>
+	'/' + output.find((asset) => asset.isEntry && asset.name === name).fileName;
 const browser = await chromium.launch({
 	executablePath: process.env.CHROME_EXECUTABLE,
 });
@@ -27,6 +34,8 @@ try {
 	await page.context().route('**/*', (route) => {
 		const url = new URL(route.request().url());
 		if (url.origin !== 'https://library.test') return route.abort();
+		if (url.pathname === '/confirmed')
+			return route.fulfill({ json: { text: 'Server answer' } });
 		if (url.pathname === '/') {
 			return route.fulfill({
 				contentType: 'text/html',
@@ -61,12 +70,25 @@ try {
 	const open = () =>
 		page.evaluate(async (path) => {
 			const { openRecordings } = await import(path);
-			window.library = await openRecordings();
+			const first = openRecordings();
+			const second = openRecordings();
+			window.library = await first;
+			if (window.library !== (await second)) throw new Error('Opened twice');
 			const root = await navigator.storage.getDirectory();
 			window.files = await root.getDirectoryHandle('recordings');
 			return window.library.list();
-		}, `/${entry.fileName}`);
+		}, entry('library'));
 
+	// A failed open must not poison this page's next attempt.
+	await page.evaluate(async () => {
+		const root = await navigator.storage.getDirectory();
+		await root.getFileHandle('recordings', { create: true });
+	});
+	await assert.rejects(open(), /TypeMismatchError|not of the type/i);
+	await page.evaluate(async () => {
+		const root = await navigator.storage.getDirectory();
+		await root.removeEntry('recordings');
+	});
 	assert.deepEqual(await open(), []);
 	await page.evaluate(async (sample) => {
 		await window.library.save(sample, new Blob(['first']));
@@ -103,6 +125,7 @@ try {
 	}, orphan);
 	await page.reload();
 	assert.deepEqual(await open(), [
+		{ ...sample, transcript: 'Friday.', originalTranscript: sample.transcript },
 		{
 			id: orphan,
 			recordedAt: '2026-10-31T10:30:59.456Z',
@@ -110,8 +133,42 @@ try {
 			transcript: null,
 			originalTranscript: null,
 		},
-		{ ...sample, transcript: 'Friday.', originalTranscript: sample.transcript },
 	]);
+	// Time wins over filename; equal timestamps break ties by ID. Queue reads
+	// behind a save without awaiting it, as a second action in the tab can.
+	assert.deepEqual(
+		await page.evaluate(
+			async ({ sample, orphan }) => {
+				const db = window.library;
+				const save = db.save(
+					{ id: 'z', recordedAt: '2026-10-31T10:30:59.456Z', durationMs: 12 },
+					new Blob(['third']),
+				);
+				const rows = db.list();
+				await save;
+				const latest = await db.latest();
+				await db.correct(orphan, '', 'Earlier.');
+				await db.correct('z', '', 'Newest.');
+				const result = [
+					(await rows).map(({ id }) => id),
+					latest,
+					await db.latest(),
+					await db.get(sample.id),
+					await db.get('missing'),
+				];
+				await db.remove('z');
+				return result;
+			},
+			{ sample, orphan },
+		),
+		[
+			[sample.id, orphan, 'z'],
+			{ transcript: null },
+			{ transcript: 'Newest.' },
+			{ transcript: 'Friday.' },
+			undefined,
+		],
+	);
 	const audio = (id) =>
 		page.evaluate(async (id) => {
 			const blob = await window.library.audio(id);
@@ -119,6 +176,37 @@ try {
 		}, id);
 	assert.deepEqual(await audio(sample.id), ['audio/webm', 'first']);
 	assert.deepEqual(await audio(orphan), ['audio/webm', 'second']);
+
+	// Changing the setting cannot redirect an approved upload. Changing the
+	// transcript while reviewing the reply must still defeat the stale write.
+	const edit = await page.evaluate(
+		async ({ id, recordings, transcription }) => {
+			const { upload } = await import(recordings);
+			const { browserEndpoint } = await import(transcription);
+			browserEndpoint.url = 'https://library.test/confirmed';
+			const { error } = await upload(id, {
+				async send(url) {
+					browserEndpoint.url = 'https://library.test/changed';
+					return url === 'https://library.test/confirmed';
+				},
+				async replace(text) {
+					if (text !== 'Server answer') return false;
+					await window.library.correct(id, 'Friday.', 'A newer edit.');
+					return true;
+				},
+			});
+			return [error?.message, await window.library.get(id)];
+		},
+		{
+			id: sample.id,
+			recordings: entry('recordings'),
+			transcription: entry('transcription'),
+		},
+	);
+	assert.deepEqual(edit, [
+		'The recording changed or was deleted. Copy your draft before closing.',
+		{ transcript: 'A newer edit.' },
+	]);
 
 	// Interrupt deletion just before and just after OPFS removes the audio.
 	for (const id of [sample.id, orphan]) {

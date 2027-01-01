@@ -3,7 +3,7 @@
 //! interrupted captures that have no database row. Markdown is read only
 //! during the first successful import of the app's own recordings folder.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
@@ -90,9 +90,7 @@ impl Recording {
     }
 }
 
-/// The first thing that went wrong with a recording: one list for every
-/// status. Which of them a status carries is what the worker writes
-/// (`worker.rs`), not something this type holds a note to.
+/// The worker chooses at most one problem to report with each outcome.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub enum Problem {
     /// The microphone went away while recording.
@@ -117,17 +115,8 @@ pub enum Problem {
     NoKey,
     /// The chosen model is not on this computer.
     NoModel,
-    /// The clipboard refused the text, which the body holds.
+    /// The clipboard refused the transcript.
     NotCopied,
-}
-
-/// The saved ID, outcome and transcript read by the worker.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Note {
-    pub id: String,
-    pub recording: Recording,
-    /// The transcribed text; empty when there is none.
-    pub text: String,
 }
 
 /// Whether `id` names a recording: letters, digits, `-` and `_`, so it is
@@ -275,7 +264,7 @@ impl Stored {
         })
     }
 
-    fn note(self, id: String) -> Result<Option<Note>, String> {
+    fn outcome(self, id: &str) -> Result<Option<(Recording, String)>, String> {
         if self.status.is_none() && self.transcript.is_none() {
             return Ok(None);
         }
@@ -288,11 +277,7 @@ impl Stored {
             "reason": self.reason,
         }))
         .map_err(|_| format!("Recording {id} has an invalid outcome."))?;
-        Ok(Some(Note {
-            id,
-            recording,
-            text: self.transcript.unwrap_or_default(),
-        }))
+        Ok(Some((recording, self.transcript.unwrap_or_default())))
     }
 }
 
@@ -306,15 +291,15 @@ fn get(db: &Connection, id: &str) -> Result<Option<Stored>, String> {
     .map_err(db_error)
 }
 
-pub fn read(dir: &Path, ids: &[String]) -> Result<Vec<Note>, String> {
-    let db = open(dir)?;
-    let mut notes = Vec::new();
-    for id in ids.iter().filter(|id| is_id(id)) {
-        if let Some(row) = get(&db, id)? {
-            notes.extend(row.note(id.clone())?);
-        }
+/// Audio without a saved outcome has no result to read.
+pub fn read(dir: &Path, id: &str) -> Result<Option<(Recording, String)>, String> {
+    if !is_id(id) {
+        return Ok(None);
     }
-    Ok(notes)
+    match get(&open(dir)?, id)? {
+        Some(row) => row.outcome(id),
+        None => Ok(None),
+    }
 }
 
 fn iso_time(id: &str) -> Option<String> {
@@ -464,27 +449,42 @@ pub fn correct(dir: &Path, id: &str, base: &str, text: &str) -> Result<(), Strin
     Ok(())
 }
 
-/// Stage SQL deletes first. Keep the row available for retry on a file error.
-pub fn remove(dir: &Path, id: &str) -> Result<bool, String> {
-    if !is_id(id) {
-        return Err(format!("{id:?} is not a recording's id"));
+/// One selection or retention sweep, with an independent transaction per ID.
+pub struct Deletions<'a> {
+    dir: &'a Path,
+    db: Option<Connection>,
+}
+
+impl<'a> Deletions<'a> {
+    pub fn new(dir: &'a Path) -> Self {
+        Self { dir, db: None }
     }
-    let mut db = open(dir)?;
-    let tx = db
-        .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(db_error)?;
-    let row = tx
-        .execute("DELETE FROM recordings WHERE id = ?", [id])
-        .map_err(db_error)?;
-    let legacy = tx
-        .execute("DELETE FROM imported_markdown WHERE id = ?", [id])
-        .map_err(db_error)?;
-    if legacy > 0 {
-        unlink(dir, format!("{id}.md"))?;
+
+    /// Stage SQL deletes first. Keep the row available for retry on a file error.
+    pub fn remove(&mut self, id: &str) -> Result<bool, String> {
+        if !is_id(id) {
+            return Err(format!("{id:?} is not a recording's id"));
+        }
+        let db = match &mut self.db {
+            Some(db) => db,
+            None => self.db.insert(open(self.dir)?),
+        };
+        let tx = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        let row = tx
+            .execute("DELETE FROM recordings WHERE id = ?", [id])
+            .map_err(db_error)?;
+        let legacy = tx
+            .execute("DELETE FROM imported_markdown WHERE id = ?", [id])
+            .map_err(db_error)?;
+        if legacy > 0 {
+            unlink(self.dir, format!("{id}.md"))?;
+        }
+        let audio = unlink(self.dir, format!("{id}.webm"))?;
+        tx.commit().map_err(db_error)?;
+        Ok(row > 0 || legacy > 0 || audio)
     }
-    let audio = unlink(dir, format!("{id}.webm"))?;
-    tx.commit().map_err(db_error)?;
-    Ok(row > 0 || legacy > 0 || audio)
 }
 
 /// A recording as it appears in the list.
@@ -501,10 +501,13 @@ pub struct Listed {
     pub audio: bool,
 }
 
-/// Retention includes audio-only captures without loading any transcript.
-pub fn ids(dir: &Path) -> Result<BTreeMap<String, (bool, bool)>, String> {
-    let db = open(dir)?;
-    let mut found = BTreeMap::<String, (bool, bool)>::new();
+/// Include audio-only captures without loading any transcript.
+pub fn ids(dir: &Path) -> Result<BTreeSet<String>, String> {
+    ids_in(&open(dir)?, dir)
+}
+
+fn ids_in(db: &Connection, dir: &Path) -> Result<BTreeSet<String>, String> {
+    let mut found = BTreeSet::new();
     let mut query = db.prepare("SELECT id FROM recordings").map_err(db_error)?;
     let rows = query
         .query_map([], |row| row.get::<_, String>(0))
@@ -512,19 +515,34 @@ pub fn ids(dir: &Path) -> Result<BTreeMap<String, (bool, bool)>, String> {
     for id in rows {
         let id = id.map_err(db_error)?;
         if is_id(&id) {
-            found.entry(id).or_default().0 = true;
+            found.insert(id);
         }
     }
-    for id in file_ids(dir, ".webm")? {
-        found.entry(id).or_default().1 = true;
-    }
+    found.extend(file_ids(dir, ".webm")?);
     Ok(found)
+}
+
+/// Pick the newest ID before reading text: never fall back to an older transcript.
+pub fn latest(
+    dir: &Path,
+    exclude: impl Fn(&str) -> bool,
+) -> Result<Option<(String, String)>, String> {
+    let mut db = open(dir)?;
+    let tx = db.transaction().map_err(db_error)?;
+    let Some(id) = ids_in(&tx, dir)?.into_iter().rfind(|id| !exclude(id)) else {
+        return Ok(None);
+    };
+    let text = match get(&tx, &id)? {
+        Some(row) => row.outcome(&id)?.map(|(_, text)| text).unwrap_or_default(),
+        None => String::new(),
+    };
+    Ok(Some((id, text)))
 }
 
 /// Merge one SQLite snapshot with available audio, oldest first.
 pub fn list(dir: &Path, exclude: impl Fn(&str) -> bool) -> Result<Vec<Listed>, String> {
     let db = open(dir)?;
-    let mut found = BTreeMap::<String, (bool, Option<Note>)>::new();
+    let mut found = BTreeMap::new();
     for id in file_ids(dir, ".webm")? {
         if !exclude(&id) {
             found.insert(id, (true, None));
@@ -537,16 +555,15 @@ pub fn list(dir: &Path, exclude: impl Fn(&str) -> bool) -> Result<Vec<Listed>, S
         if !is_id(&id) || exclude(&id) {
             continue;
         }
-        let note = Stored::from_row(row).map_err(db_error)?.note(id.clone())?;
-        found.entry(id).or_default().1 = note;
+        let outcome = Stored::from_row(row).map_err(db_error)?.outcome(&id)?;
+        found.entry(id).or_default().1 = outcome;
     }
     Ok(found
         .into_iter()
-        .map(|(id, (audio, note))| {
-            let (note, text) = match note {
-                Some(note) => (Some(Step::Ended(note.recording)), note.text),
-                None => (None, String::new()),
-            };
+        .map(|(id, (audio, outcome))| {
+            let (note, text) = outcome
+                .map(|(recording, text)| (Some(Step::Ended(recording)), text))
+                .unwrap_or_default();
             Listed {
                 at: recorded_at(&id),
                 id,
@@ -833,18 +850,12 @@ mod tests {
     }
 
     #[test]
-    fn a_note_of_every_status_reads_back_as_it_was_written() {
+    fn every_saved_outcome_round_trips() {
         let (_root, dir) = library();
-        let written = every_status();
-        let ids: Vec<String> = (0..written.len()).map(|n| format!("id-{n}")).collect();
-        for (id, (recording, text)) in ids.iter().zip(&written) {
-            write(&dir, id, recording, text).unwrap();
-        }
-        let notes = read(&dir, &ids).unwrap();
-        assert_eq!(notes.len(), written.len());
-        for (note, (recording, text)) in notes.iter().zip(&written) {
-            assert_eq!(&note.recording, recording);
-            assert_eq!(&note.text, text);
+        for (n, (recording, text)) in every_status().into_iter().enumerate() {
+            let id = format!("id-{n}");
+            write(&dir, &id, &recording, text).unwrap();
+            assert_eq!(read(&dir, &id).unwrap(), Some((recording, text.into())));
         }
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
     }
@@ -946,12 +957,13 @@ mod tests {
         assert_eq!(notes[0].text, "new text");
         assert_eq!(notes[0].note, Some(Step::Ended(copied(5, None))));
 
-        assert_eq!(remove(&dir, "a"), Ok(true));
+        let mut deletions = Deletions::new(&dir);
+        assert_eq!(deletions.remove("a"), Ok(true));
         assert!(!path.exists());
         assert!(!dir.join("a.webm").exists());
         std::fs::write(&path, original).unwrap();
         assert!(list(&dir, |_| false).unwrap().is_empty());
-        assert_eq!(remove(&dir, "a"), Ok(false));
+        assert_eq!(deletions.remove("a"), Ok(false));
         assert!(path.exists());
     }
 
@@ -1013,12 +1025,13 @@ mod tests {
         recover(&dir).unwrap();
         std::fs::remove_file(&source).unwrap();
         std::fs::create_dir(&source).unwrap();
-        assert!(remove(&dir, "a").is_err());
+        let mut deletions = Deletions::new(&dir);
+        assert!(deletions.remove("a").is_err());
         assert_eq!(list(&dir, |_| false).unwrap()[0].text, "sensitive");
         assert!(audio.exists());
         std::fs::remove_dir(&source).unwrap();
         std::fs::write(&source, "sensitive").unwrap();
-        assert_eq!(remove(&dir, "a"), Ok(true));
+        assert_eq!(deletions.remove("a"), Ok(true));
         assert!(!source.exists() && !audio.exists());
         assert!(list(&dir, |_| false).unwrap().is_empty());
     }
@@ -1115,8 +1128,10 @@ mod tests {
             [b'-', b'-', b'-', b'\n', b'-', b'-', b'-', b'\n', b'o', 0xff],
         )
         .unwrap();
-        let ids = ["a.b", "notes copy", "../secret", "a", "b"].map(String::from);
-        let notes = read(&dir, &ids).unwrap();
+        for id in ["a.b", "notes copy", "../secret", "a"] {
+            assert_eq!(read(&dir, id).unwrap(), None);
+        }
+        let notes = list(&dir, |_| false).unwrap();
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].id, "b");
         assert_eq!(notes[0].text, "o\u{fffd}");
@@ -1142,15 +1157,12 @@ mod tests {
             reason: "The server answered 500".into(),
         };
         save(&dir, "a", &mut failed, None, Save::First(&mut None)).unwrap();
-        assert_eq!(read(&dir, &["a".to_string()]).unwrap().remove(0).text, "");
+        assert_eq!(read(&dir, "a").unwrap().unwrap().1, "");
         write(&dir, "b", &copied(5, Some("raw")), "the old text").unwrap();
         save(&dir, "b", &mut failed, None, Save::First(&mut None)).unwrap();
-        let note = read(&dir, &["b".to_string()]).unwrap().remove(0);
+        let saved = read(&dir, "b").unwrap();
         assert!(matches!(&failed, Recording::Failed { original: Some(raw), .. } if raw == "raw"));
-        assert_eq!(
-            (note.recording, note.text.as_str()),
-            (failed, "the old text")
-        );
+        assert_eq!(saved, Some((failed, "the old text".into())));
     }
 
     #[test]
@@ -1208,7 +1220,7 @@ mod tests {
         let row = get(&open(&dir).unwrap(), "a").unwrap().unwrap();
         assert_eq!(row.original.as_deref(), Some("first"));
         assert_eq!(row.transcript.as_deref(), Some("third"));
-        remove(&dir, "a").unwrap();
+        Deletions::new(&dir).remove("a").unwrap();
         assert!(correct(&dir, "a", "third", "lost").is_err());
     }
 
@@ -1218,10 +1230,11 @@ mod tests {
         write(&dir, "a", &copied(5, None), "hello").unwrap();
         std::fs::write(dir.join("a.webm"), "audio").unwrap();
         std::fs::write(dir.join("b.webm"), "audio").unwrap();
-        assert_eq!(remove(&dir, "a"), Ok(true));
-        assert_eq!(remove(&dir, "b"), Ok(true));
-        assert_eq!(remove(&dir, "never"), Ok(false));
-        assert!(remove(&dir, "../a").is_err());
+        let mut deletions = Deletions::new(&dir);
+        assert_eq!(deletions.remove("a"), Ok(true));
+        assert_eq!(deletions.remove("b"), Ok(true));
+        assert_eq!(deletions.remove("never"), Ok(false));
+        assert!(deletions.remove("../a").is_err());
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
     }
 
