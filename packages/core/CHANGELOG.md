@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0 (2027-01-01)
+
+Use `keepSynced` for continuous document exchange. Compose storage directly: remove `data` from `defineEpicenter`, not from your apps. Cloud space handles support explicit binary transfers with a compatible issuer and fresh permission.
+
 ## 0.14.0 (2026-12-31)
 
 **Breaking runtime layout.** Serve now uses `.epicenter/run/` for its socket and lock. Rebuild UI assets into `.epicenter/build/` before switching. Stop the previous server before starting a new one: the two locks cannot exclude each other.

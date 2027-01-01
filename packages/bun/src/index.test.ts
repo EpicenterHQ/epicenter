@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { follow, handles, yjsPool } from '@epicenter/core/adapter';
+import { handles, keepSynced, yjsPool } from '@epicenter/core/adapter';
 import {
 	type DocumentReference,
 	sync as engineSync,
@@ -12,8 +12,17 @@ import {
 import { Err, Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 
-import { localFor } from './adapter.js';
-import { field, pull, read, stringify, sync } from './index.js';
+import {
+	document,
+	documents,
+	field,
+	markdown,
+	pull,
+	read,
+	sqlite,
+	stringify,
+	sync,
+} from './index.js';
 import { openStored } from './storage.js';
 
 function opened(result: Awaited<ReturnType<DocumentReference['open']>>) {
@@ -25,7 +34,7 @@ function temporary() {
 	const dir = mkdtempSync(join(tmpdir(), 'bun-library-'));
 	return {
 		dir,
-		local: localFor(dir),
+		directory: join(dir, '.epicenter/documents'),
 		[Symbol.dispose]() {
 			rmSync(dir, { recursive: true, force: true });
 		},
@@ -34,19 +43,19 @@ function temporary() {
 test('one editor per file, exchange both ways, pull without sending and reopen after disposal', async () => {
 	using home = temporary();
 	for (const name of ['', 'A', './tasks', '../tasks', 'a/b', 'a'.repeat(64)])
-		expect((await home.local.document(name).open()).error).not.toBeNull();
-	expect(expectOk(await home.local.documents())).toEqual([]);
+		expect((await document(name, undefined, home).open()).error).not.toBeNull();
+	expect(expectOk(await documents(home))).toEqual([]);
 	const [first, second] = await Promise.all([
-		home.local.document('a').open(),
-		home.local.document('a').open(),
+		document('a', undefined, home).open(),
+		document('a', undefined, home).open(),
 	]);
 	const a = opened(first),
 		again = opened(second);
 	expect(a).not.toBe(again);
 	expectOk(await again.close());
 	expect(a.name).toBe('a');
-	await using b = opened(await home.local.document('b').open());
-	expect(expectOk(await home.local.documents())).toEqual(['a', 'b']);
+	await using b = opened(await document('b', undefined, home).open());
+	expect(expectOk(await documents(home))).toEqual(['a', 'b']);
 	const tasks = a.collection('tasks');
 	const other = b.collection('tasks');
 	expectOk(tasks.set('one', { done: false }));
@@ -60,7 +69,7 @@ test('one editor per file, exchange both ways, pull without sending and reopen a
 	expect((await sync(a, b)).error).toBeNull();
 	expectOk(await a.close());
 	expect((await tasks.delete('one')).error).not.toBeNull();
-	await using reopened = opened(await home.local.document('a').open());
+	await using reopened = opened(await document('a', undefined, home).open());
 	const list = reopened.collection('tasks');
 	expect(list.get('one')).toEqual({
 		fields: { done: true },
@@ -72,10 +81,31 @@ test('one editor per file, exchange both ways, pull without sending and reopen a
 	expect((await sync(reopened, b)).error).toBeNull();
 	expect(other.get('one')).toBeUndefined();
 });
+test('default SQLite files reopen from the explicit legacy directory', () => {
+	using home = temporary();
+	const cwd = process.cwd();
+	process.chdir(home.dir);
+	try {
+		const db = expectOk(sqlite('example'));
+		try {
+			expectOk(db.exec('CREATE TABLE items(id INTEGER PRIMARY KEY)'));
+		} finally {
+			expectOk(db.close());
+		}
+	} finally {
+		process.chdir(cwd);
+	}
+	using db = new Database(join(home.dir, '.epicenter/sqlite/example.sqlite'), {
+		readonly: true,
+	});
+	expect(db.query('SELECT * FROM items').all()).toEqual([]);
+});
+
 test('SQL failures roll back the full transaction and leave the connection usable', () => {
 	using home = temporary();
-	expect(home.local.sqlite('../outside').error?.name).toBe('SqliteFailed');
-	const { data: db, error } = home.local.sqlite('example');
+	const options = { directory: join(home.dir, 'custom') };
+	expect(sqlite('../outside', options).error?.name).toBe('SqliteFailed');
+	const { data: db, error } = sqlite('example', options);
 	if (error) throw Error(error.message);
 	try {
 		expectOk(db.exec('CREATE TABLE items(id INTEGER PRIMARY KEY)'));
@@ -109,18 +139,18 @@ test('SQL failures roll back the full transaction and leave the connection usabl
 
 test('sync without an app handle releases both SQLite writers and keeps a live borrower', async () => {
 	using home = temporary();
-	const source = home.local.document('source'),
-		target = home.local.document('target');
-	expect(expectOk(await home.local.documents())).toEqual([]);
+	const source = document('source', undefined, home),
+		target = document('target', undefined, home);
+	expect(expectOk(await documents(home))).toEqual([]);
 	{
 		await using first = opened(await source.open());
 		expectOk(first.map('items').set('entry', 'Before'));
 	}
 	expectOk(await sync(source, target));
-	const independent = localFor(home.dir);
+
 	{
 		await using targetCopy = opened(
-			await independent.document('target').open(),
+			await document('target', undefined, home).open(),
 		);
 		expect(targetCopy.map('items').get('entry')).toBe('Before');
 		expectOk(targetCopy.map('items').set('entry', 'After'));
@@ -133,7 +163,7 @@ test('sync without an app handle releases both SQLite writers and keeps a live b
 
 test('a rejected SQLite append leaves text recoverable and blocks exchange', async () => {
 	using home = temporary();
-	const source = home.local.document('broken');
+	const source = document('broken', undefined, home);
 	expectOk(await opened(await source.open()).close());
 	const db = new Database(join(home.dir, '.epicenter/documents/broken.sqlite'));
 	try {
@@ -153,9 +183,9 @@ test('a rejected SQLite append leaves text recoverable and blocks exchange', asy
 	expect(states).toEqual(['failed']);
 	expect(live.map('items').get('entry')).toBe('Keep me');
 	expect((await live.whenSaved()).error?.name).toBe('StorageFailed');
-	expect((await sync(source, home.local.document('dest'))).error?.name).toBe(
-		'StorageFailed',
-	);
+	expect(
+		(await sync(source, document('dest', undefined, home))).error?.name,
+	).toBe('StorageFailed');
 	expectOk(await live.retrySave());
 	expect(states).toEqual(['failed', 'saved']);
 	expectOk(await live.close());
@@ -192,8 +222,8 @@ test('backup compaction cannot persist a rejected edit', async () => {
 test('two offline drawing apps merge arbitrary roots and reopen SQLite without Markdown', async () => {
 	using left = temporary(),
 		right = temporary();
-	const a = left.local.document('board'),
-		b = right.local.document('board');
+	const a = document('board', undefined, left),
+		b = document('board', undefined, right);
 	for (const [ref, key] of [
 		[a, 'Line'],
 		[b, 'line'],
@@ -205,7 +235,7 @@ test('two offline drawing apps merge arbitrary roots and reopen SQLite without M
 		expect('apply' in handle).toBe(false);
 	}
 	expectOk(await sync(a, b));
-	expect(expectOk(await left.local.documents())).toEqual(['board']);
+	expect(expectOk(await documents(left))).toEqual(['board']);
 	for (const ref of [a, b]) {
 		await using handle = opened(await ref.open());
 		expect(
@@ -258,7 +288,7 @@ test.each(['map', 'text', 'collection'])(
 	'a failed %s append blocks all edits until retry persists the change',
 	async (kind) => {
 		using home = temporary();
-		const ref = home.local.document('board');
+		const ref = document('board', undefined, home);
 		async function open() {
 			const opened = await ref.open();
 			if (opened.error) throw Error(opened.error.message);
@@ -295,7 +325,7 @@ test.each(['map', 'text', 'collection'])(
 			'StorageFailed',
 		);
 		expect(
-			(await sync(board, home.local.document('blocked'))).error?.name,
+			(await sync(board, document('blocked', undefined, home))).error?.name,
 		).toBe('StorageFailed');
 		expectOk(await board.retrySave());
 		expect(board.saveState.status).toBe('saved');
@@ -314,8 +344,8 @@ test.each(['map', 'text', 'collection'])(
 test('a collection persists in SQLite and syncs by reference without keeping an editor open', async () => {
 	using a = temporary(),
 		b = temporary();
-	const left = a.local.document('layout'),
-		right = b.local.document('layout');
+	const left = document('layout', undefined, a),
+		right = document('layout', undefined, b);
 	{
 		const result = await left.open();
 		if (result.error) throw Error(result.error.message);
@@ -325,7 +355,7 @@ test('a collection persists in SQLite and syncs by reference without keeping an 
 		expectOk(shapes.text('stage').insert(0, 'Stage'));
 	}
 	expectOk(await sync(left, right));
-	expect(expectOk(await b.local.documents())).toEqual(['layout']);
+	expect(expectOk(await documents(b))).toEqual(['layout']);
 	const opened = await right.open();
 	if (opened.error) throw Error(opened.error.message);
 	await using handle = opened.data;
@@ -338,8 +368,11 @@ test('a collection persists in SQLite and syncs by reference without keeping an 
 test('Markdown files support validated, independent reads, compare-and-swap writes and conflicts', async () => {
 	using home = temporary();
 	const schema = { title: field.text({ minLength: 1 }) };
-	const records = home.local.records('lessons', schema);
-	const other = localFor(home.dir).records('lessons', schema);
+	const records = markdown(
+		join(home.dir, '.epicenter/records/lessons'),
+		schema,
+	);
+	const other = markdown(join(home.dir, '.epicenter/records/lessons'), schema);
 	const lesson = { fields: { title: 'First' }, body: '你好' };
 	const edited = { ...lesson, body: 'Hello' };
 	expect(expectOk(await records.get('today'))).toBeNull();
@@ -366,15 +399,15 @@ test('Markdown files support validated, independent reads, compare-and-swap writ
 	).toBe('InvalidWrite');
 	expect((await other.get('../today')).error).not.toBeNull();
 	expect((await other.get('Today')).error).not.toBeNull();
-	expect(() => home.local.records('..')).toThrow();
+
 	expectOk(await records.write('today', { base: edited, next: null }));
 	expect(expectOk(await other.entries())).toEqual([]);
-	expect(expectOk(await home.local.documents())).toEqual([]);
+	expect(expectOk(await documents(home))).toEqual([]);
 });
 
 test('a failed first request binds before sending and survives reopening, even across account switches', async () => {
 	using home = temporary();
-	const original = home.local.document('vocab');
+	const original = document('vocab', undefined, home);
 	let sent = 0;
 	const peer = (id: string, server = 'https://issuer.example') =>
 		handles(
@@ -387,20 +420,20 @@ test('a failed first request binds before sending and survives reopening, even a
 		);
 	expect((await pull(original, peer('a'))).error?.name).toBe('AccessDenied');
 	expect(sent).toBe(1);
-	const reopened = localFor(home.dir).document('vocab');
+	const reopened = document('vocab', undefined, home);
 	expect((await sync(reopened, peer('b'))).error?.name).toBe(
 		'DestinationMismatch',
 	);
 	expect(
 		(await pull(reopened, peer('a', 'https://other.example'))).error?.name,
 	).toBe('DestinationMismatch');
-	const unmanaged = home.local.document('offline');
+	const unmanaged = document('offline', undefined, home);
 	expect((await sync(reopened, unmanaged)).error?.name).toBe(
 		'DestinationMismatch',
 	);
 	const handle = opened(await reopened.open());
 	const result = Promise.withResolvers<string | undefined>();
-	const stop = follow(
+	const stop = keepSynced(
 		handle,
 		{
 			async sync() {
@@ -434,8 +467,8 @@ test('a failed first request binds before sending and survives reopening, even a
 
 test('an unmanaged replica cannot later send local history to an OAuth space', async () => {
 	using home = temporary();
-	const a = home.local.document('first');
-	const b = home.local.document('second');
+	const a = document('first', undefined, home);
+	const b = document('second', undefined, home);
 	expectOk(await sync(a, b));
 	const peer = handles(
 		async () => {
@@ -451,12 +484,15 @@ test('an unmanaged replica cannot later send local history to an OAuth space', a
 test('independent roots race safely on a single new Markdown record', async () => {
 	using home = temporary();
 	const create = (body: string) =>
-		localFor(home.dir)
-			.records('recipes')
-			.write('tea', { base: null, next: { fields: {}, body } });
+		markdown(join(home.dir, '.epicenter/records/recipes')).write('tea', {
+			base: null,
+			next: { fields: {}, body },
+		});
 	const results = await Promise.all([create('mint'), create('ginger')]);
 	expect(results.filter((result) => !result.error)).toHaveLength(1);
-	const winner = expectOk(await home.local.records('recipes').get('tea'));
+	const winner = expectOk(
+		await markdown(join(home.dir, '.epicenter/records/recipes')).get('tea'),
+	);
 	expect(results.find((result) => result.error)?.error).toMatchObject({
 		name: 'Conflict',
 		current: winner,

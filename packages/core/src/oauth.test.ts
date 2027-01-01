@@ -133,22 +133,33 @@ test('connect requests exactly the selected scopes and returns only their handle
 test('reject invalid registration before interaction, cancellation, malformed state and refresh credentials', async () => {
 	const { cloud, state } = setup();
 	expect(
-		(await cloud({ ...options, server: 'http://example.com' }).space()).error
-			?.name,
+		(
+			await cloud.connect({
+				...options,
+				server: 'http://example.com',
+				space: true,
+			})
+		).error?.name,
 	).toBe('InvalidIssuer');
 	expect(state.authorizations).toBe(0);
 	state.deny = true;
-	expect((await cloud(options).space()).error?.name).toBe('ApprovalCancelled');
+	expect((await cloud.connect({ ...options, space: true })).error?.name).toBe(
+		'ApprovalCancelled',
+	);
 	state.deny = false;
 	state.wrongState = true;
-	expect((await cloud(options).space()).error?.name).toBe('AccessDenied');
+	expect((await cloud.connect({ ...options, space: true })).error?.name).toBe(
+		'AccessDenied',
+	);
 	state.wrongState = false;
 	state.refresh = true;
-	expect((await cloud(options).space()).error?.name).toBe('AccessDenied');
+	expect((await cloud.connect({ ...options, space: true })).error?.name).toBe(
+		'AccessDenied',
+	);
 });
 test('consent never transfers content and reconnect cannot rebind a local document', async () => {
 	const { cloud, state } = setup();
-	const space = unwrap(await cloud(options).space());
+	const { space } = unwrap(await cloud.connect({ ...options, space: true }));
 	expect(state.scope).toBe('data');
 	expect(space.name).toBe('Languages');
 	expect('text' in space).toBe(false);
@@ -160,7 +171,7 @@ test('consent never transfers content and reconnect cannot rebind a local docume
 });
 test('a rejected model stays quiet until explicit approval, and never replays a prompt', async () => {
 	const { cloud, state } = setup();
-	const model = unwrap(await cloud(options).model());
+	const { model } = unwrap(await cloud.connect({ ...options, model: true }));
 	expect(state.scope).toBe('intelligence');
 	expect('records' in model).toBe(false);
 	state.rejected = true;
@@ -181,8 +192,9 @@ test('a rejected model stays quiet until explicit approval, and never replays a 
 
 test('one prompt returns two independently renewable handles without sending content', async () => {
 	const { cloud, state } = setup();
-	const client = cloud(options);
-	const { space, model } = unwrap(await client.connect());
+	const { space, model } = unwrap(
+		await cloud.connect({ ...options, space: true, model: true }),
+	);
 	expect(state.authorizations).toBe(1);
 	expect(state.scope).toBe('data intelligence');
 	expect(state.calls).toBe(0);

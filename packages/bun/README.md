@@ -28,15 +28,23 @@ those names. Without a directory the default is `.epicenter/documents`.
 Moving a closed store to another directory keeps its name. Renaming its file
 does not grant permission to sync the history under another name. Legacy
 stores missing name metadata can still be read locally but not silently
-paired to a Cloud key.
+paired to a Cloud key. For an already paired legacy store, stop all writers and
+back up the database with its SQLite sidecars. Only if you independently know both
+the original document name and its recorded destination, the one-time
+`adoptLegacyDocumentName(path, { name, destination: { server, id } })` from
+`@epicenter/bun/adapter` checks the binding and history before recording the name.
+Use the original binding ID, not a space title. If in doubt, keep the store local.
 
-The earlier `local` and `localFor(home)` helpers remain available:
+Migrating from `localFor(home)`? Keep the old directory. Pass
+`{ directory: join(home, '.epicenter', 'documents') }` as the third
+argument of `document`, or use the corresponding SQLite directory as
+the second argument of `sqlite`. For Markdown pass the collection directory itself.
 
 | Capability | Storage under `.epicenter/` |
 | --- | --- |
 | `bun.document(name)` | `documents/<name>.sqlite` |
-| `local.records(name)` | `records/<name>/<key>.md` |
-| `local.sqlite(name)` | `sqlite/` |
+| `bun.markdown(".epicenter/records/books")` | `records/books/<key>.md` |
+| `bun.sqlite(name)` | `sqlite/` |
 
 `bun.documents()` lists local document names. `materialize(board)` produces
 a [Markdown export](../browser/README.md#markdown-export) in memory. Nothing
@@ -49,14 +57,14 @@ is written to the independent records directory.
 disposable handle. Handles share one SQLite writer until the last close.
 Collection mutations return synchronous Results. SQLite appends synchronously.
 Scope exit awaits cleanup and throws on failure. Long-lived owners can instead
-check `const { error } = await tasks.close()`. Check `await tasks.whenSaved()` for a portable local save confirmation.
+check `const { error } = await board.close()`. Check `await board.whenSaved()` for a portable local save confirmation.
 
 After an append failure, keep the handle open and pause edits. Check
-`const { error } = await tasks.retrySave()` to persist the current in-memory
+`const { error } = await board.retrySave()` to persist the current in-memory
 snapshot in one SQLite transaction. If that fails, copy any unsaved text
 before closing. Waiting for a save never retries it.
 
-`local.sqlite('index')` opens a separate SQL file. Check the Result from `db.close()`.
+`bun.sqlite('index')` opens a separate SQL file. Check the Result from `db.close()`.
 Use `db.transaction(tx => ...)` with the supplied synchronous driver.
 A thrown exception or returned `Err` rolls back. Returning `Ok` commits
 and passes the Result through.
@@ -87,8 +95,9 @@ its own independent values.
 ## OAuth from Bun
 
 A native public client needs an issuer that allows its exact loopback
-callback, for example `http://127.0.0.1:45123/callback`. Register that URI
-before using this driver. The issuer must also allow the requested scope.
+callback. Ask the issuer administrator to register the origin
+`http://127.0.0.1:45123` for the callback `http://127.0.0.1:45123/callback`.
+Use the returned client ID below. The issuer must allow the requested scope.
 
 ```ts
 import * as bun from '@epicenter/bun'

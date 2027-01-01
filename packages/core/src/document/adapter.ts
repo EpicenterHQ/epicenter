@@ -17,7 +17,7 @@ export { validName, yjsPool } from './pool.js';
 export type { Store } from './replica.js';
 export { complete } from './replica.js';
 export { nameSlot, validKey } from './shape.js';
-export { type AccountPeer, accountPeer, follow } from './sync.js';
+export { type AccountPeer, accountPeer, keepSynced } from './sync.js';
 export { writeText } from './text.js';
 export { errors as cloudErrors, isChange } from './transport.js';
 

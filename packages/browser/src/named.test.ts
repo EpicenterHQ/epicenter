@@ -4,7 +4,14 @@ import { ConnectionRequired, handles, yjsPool } from '@epicenter/core/adapter';
 import * as Y from '@y/y';
 import { expectOk } from 'wellcrafted/testing';
 
-import { field, local, pull, sync } from './index';
+import {
+	document,
+	documents,
+	field,
+	pull,
+	removeDocument,
+	sync,
+} from './index';
 
 const value = 'Before connecting';
 
@@ -33,12 +40,12 @@ function service() {
 	return { account, calls };
 }
 test('a single named editor syncs offline edits and pulls without uploading', async () => {
-	const doc = expectOk(await local.document('offline').open());
+	const doc = expectOk(await document('offline').open());
 	expect(doc.name).toBe('offline');
 	expectOk(await doc.map('items').set('one', value));
 	const a = service();
 	expect(expectOk(await a.account.documents())).toEqual(['books', 'words']);
-	expect(expectOk(await local.documents())).toContain('offline');
+	expect(expectOk(await documents())).toContain('offline');
 	expect('document' in a.account).toBe(false);
 	expect((await sync(doc, a.account)).error).toBeNull();
 	expect((await pull(doc, a.account)).error).toBeNull();
@@ -49,18 +56,18 @@ test('a single named editor syncs offline edits and pulls without uploading', as
 		['offline', true],
 		['offline', false],
 	]);
-	expect(expectOk(await local.document('offline').open())).not.toBe(doc);
+	expect(expectOk(await document('offline').open())).not.toBe(doc);
 	expect(doc.map('items').get('one')).toEqual(value);
 });
 test('the caller can deliberately exchange one history with two peers', async () => {
-	const doc = expectOk(await local.document('changed').open());
+	const doc = expectOk(await document('changed').open());
 	const a = service(),
 		b = service();
 	expectOk(await doc.map('items').set('one', value));
 	expect((await sync(doc, a.account)).error).toBeNull();
 	expect(b.calls).toHaveLength(0);
 	expect((await sync(doc, b.account)).error).toBeNull();
-	const copy = expectOk(await local.document('copy').open());
+	const copy = expectOk(await document('copy').open());
 	expect((await pull(copy, b.account)).error).toBeNull();
 	expect(copy.map('items').get('one')).toEqual(value);
 	expectOk(await doc.map('items').delete('one'));
@@ -77,32 +84,32 @@ test('local names are immutable and a removed editor cannot write', async () => 
 		'a'.repeat(64),
 		{ address: 'notes' },
 	]) {
-		expect((await local.document(name as string).open()).error).not.toBeNull();
-		expect((await local.removeDocument(name as string)).error).not.toBeNull();
+		expect((await document(name as string).open()).error).not.toBeNull();
+		expect((await removeDocument(name as string)).error).not.toBeNull();
 	}
 	const name = 'temporary';
-	const doc = expectOk(await local.document(name).open());
+	const doc = expectOk(await document(name).open());
 	expect(Reflect.set(doc, 'name', 'other')).toBe(false);
 	expectOk(await doc.map('items').set('one', value));
 	// @ts-expect-error A stale request must never erase a different store.
-	expect((await local.removeDocument(name, 'markdown')).error?.name).toBe(
+	expect((await removeDocument(name, 'markdown')).error?.name).toBe(
 		'RemovalFailed',
 	);
 	expect(doc.map('items').get('one')).toBe(value);
-	expectOk(await local.removeDocument(name));
-	expect(expectOk(await local.documents())).not.toContain(name);
+	expectOk(await removeDocument(name));
+	expect(expectOk(await documents())).not.toContain(name);
 	expect(() => doc.map('items')).toThrow();
 	expect(() => doc.map('items').entries()).toThrow();
 	expect(() => doc.map('items').get('one')).toThrow();
 	expect(
-		expectOk(await local.document(name).open())
+		expectOk(await document(name).open())
 			.map('items')
 			.entries(),
 	).toEqual([]);
 });
 
 test('disconnect stops both directions even for deletion-only history', async () => {
-	const doc = expectOk(await local.document('deleted').open());
+	const doc = expectOk(await document('deleted').open());
 	expectOk(await doc.map('items').set('one', value));
 	expectOk(await doc.map('items').delete('one'));
 	const stop = new AbortController();
@@ -117,7 +124,7 @@ test('disconnect stops both directions even for deletion-only history', async ()
 	expect(requests).toBe(0);
 });
 test('removing a document aborts its active account transfer', async () => {
-	const doc = expectOk(await local.document('pending').open());
+	const doc = expectOk(await document('pending').open());
 	const started = Promise.withResolvers<AbortSignal>();
 	const account = handles(async (_, init) => {
 		const signal = init.signal!;
@@ -128,13 +135,13 @@ test('removing a document aborts its active account transfer', async () => {
 	});
 	const result = pull(doc, account);
 	const signal = await started.promise;
-	expectOk(await local.removeDocument(doc.name));
+	expectOk(await removeDocument(doc.name));
 	expect(signal.aborted).toBe(true);
 	expect((await result).error?.name).toBe('Aborted');
 });
 
 test('a stalled transfer cannot block a second sync or apply its late reply after disconnect', async () => {
-	const doc = expectOk(await local.document('overlap').open());
+	const doc = expectOk(await document('overlap').open());
 	const started = Promise.withResolvers<void>();
 	const reply = Promise.withResolvers<Response>();
 	const stop = new AbortController();
@@ -189,9 +196,9 @@ test('Markdown distinguishes missing files, conflicts and failed reads', async (
 });
 
 test('references exchange with no app handles, share live changes and release independently', async () => {
-	const here = local.document('cold-left'),
-		there = local.document('cold-right');
-	expect(expectOk(await local.documents())).not.toContain(here.name);
+	const here = document('cold-left'),
+		there = document('cold-right');
+	expect(expectOk(await documents())).not.toContain(here.name);
 	{
 		await using first = expectOk(await here.open());
 		expectOk(first.map('items').set('a', value));
@@ -223,7 +230,7 @@ test('references exchange with no app handles, share live changes and release in
 
 test('invalid references fail before contacting a peer', async () => {
 	let called = false;
-	const answer = await pull(local.document('../bad'), async () => {
+	const answer = await pull(document('../bad'), async () => {
 		called = true;
 		throw Error('Unexpected request');
 	});
@@ -469,7 +476,7 @@ test('typed records check reads, complete lists, both write values and racing co
 });
 
 test('Cloud removal resets only the named remote copy and reports repeated removal', async () => {
-	const localCopy = expectOk(await local.document('cloud-removal').open());
+	const localCopy = expectOk(await document('cloud-removal').open());
 	expectOk(localCopy.collection('notes').set('one', { title: 'Local' }));
 	const calls: string[] = [];
 	const controller = new AbortController();
@@ -532,7 +539,7 @@ test('a paused connection never reports local edits as unconfirmed or replays a 
 		calls++;
 		throw new ConnectionRequired();
 	});
-	const doc = expectOk(await local.document('paused').open());
+	const doc = expectOk(await document('paused').open());
 	expectOk(await doc.map('items').set('one', value));
 	const notes = account.records('notes');
 	for (const result of [

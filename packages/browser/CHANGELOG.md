@@ -1,5 +1,9 @@
 # @epicenter/browser
 
+## 0.23.0 (2027-01-01)
+
+Import `document`, `documents`, `removeDocument` and `blobs` directly, SQLite from `/worker`, and `connect`, `Space` and `Model` from `/cloud`. Replace `follow` with `keepSynced`. The standalone URL module exposes `cloud.connect`. Existing IndexedDB names stay unchanged.
+
 ## 0.22.0 (2026-12-31)
 
 Declare collections with `local.document(name, schema)`. Read independently validated snapshots, edit fields with `create` and `patch`, and subscribe to one key or a collection.

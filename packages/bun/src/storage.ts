@@ -12,16 +12,99 @@
  */
 import { Database, SQLiteError } from 'bun:sqlite';
 import { lstatSync, mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { basename, dirname } from 'node:path';
 
 import {
 	claimDestination,
+	complete,
+	type Destination,
 	documentErrors,
 	type Store,
+	validName,
 } from '@epicenter/core/adapter';
 import * as Y from '@y/y';
 
 const UPDATES_PER_COMPACTION = 1024;
+const updatesSchema =
+	'CREATE TABLE updates (id INTEGER PRIMARY KEY, bytes BLOB NOT NULL)';
+const legacySchema =
+	'CREATE TABLE metadata (id INTEGER PRIMARY KEY CHECK (id = 1), destination TEXT)';
+
+function checkFile(path: string, required: boolean) {
+	const file = lstatSync(path, { throwIfNoEntry: required });
+	if (file && (!file.isFile() || file.nlink !== 1))
+		throw Error('A document must be a regular file without links.');
+}
+
+/**
+ * Only for a closed legacy store whose original name the operator verified
+ * independently. The store proves the space, never the name within it.
+ */
+export function adoptLegacyDocumentName(
+	path: string,
+	{
+		name,
+		destination: { server, id },
+	}: { name: string; destination: Destination },
+) {
+	if (!validName(name) || basename(path) !== `${name}.sqlite`)
+		throw Error('Expected document name does not match the store path.');
+	const origin = typeof server === 'string' && URL.parse(server);
+	if (
+		!origin ||
+		origin.origin !== server ||
+		(origin.protocol !== 'https:' &&
+			!(
+				origin.protocol === 'http:' &&
+				['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)
+			)) ||
+		typeof id !== 'string' ||
+		!id.trim()
+	)
+		throw Error('Expected a known space destination.');
+	checkFile(path, true);
+	using db = new Database(path, { readwrite: true, create: false });
+	db.transaction(() => {
+		// Accept only the exact schema and binding written by the old adapter.
+		const schema = db
+			.query<{ sql: string }, []>('SELECT sql FROM sqlite_schema ORDER BY name')
+			.all();
+		if (
+			schema.length !== 2 ||
+			schema[0]?.sql !== legacySchema ||
+			schema[1]?.sql !== updatesSchema
+		)
+			throw Error('Not a destination-only legacy document.');
+		const rows = db
+			.query<{ id: number; destination: string | null }, []>(
+				'SELECT id, destination FROM metadata',
+			)
+			.all();
+		if (
+			rows.length !== 1 ||
+			rows[0]?.id !== 1 ||
+			rows[0].destination !== JSON.stringify({ server, id })
+		)
+			throw Error('Legacy document destination does not match.');
+		const updates = db
+			.query<{ bytes: Uint8Array }, []>('SELECT bytes FROM updates ORDER BY id')
+			.all();
+		if (!updates.length) throw Error('Missing document history.');
+		const doc = new Y.Doc();
+		try {
+			for (const { bytes } of updates) {
+				if (!(bytes instanceof Uint8Array) || !bytes.length)
+					throw Error('Invalid document history.');
+				Y.applyUpdateV2(doc, bytes);
+			}
+			complete(doc);
+		} finally {
+			doc.destroy();
+		}
+		db.run('ALTER TABLE metadata ADD COLUMN name TEXT');
+		db.run('UPDATE metadata SET name = ? WHERE id = 1', [name]);
+	}).exclusive();
+}
 
 /**
  * Open the document stored at `path`. `fill` runs before anything is
@@ -36,9 +119,7 @@ export async function openStored(
 ) {
 	mkdirSync(dirname(path), { recursive: true });
 	// SQLite's WAL and lock files must have a single filesystem address.
-	const file = lstatSync(path, { throwIfNoEntry: false });
-	if (file && (!file.isFile() || file.nlink !== 1))
-		throw Error('A document must be a regular file without links.');
+	checkFile(path, false);
 	const db = new Database(path, { create: true });
 	try {
 		// Before the first read, so the lock is held from it until close.

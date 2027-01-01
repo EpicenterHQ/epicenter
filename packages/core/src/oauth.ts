@@ -1,6 +1,6 @@
 import * as oauth from 'oauth4webapi';
 import { defineErrors, type InferErrors } from 'wellcrafted/error';
-import { Err, Ok, type Result } from 'wellcrafted/result';
+import { Ok, type Result } from 'wellcrafted/result';
 
 import { handles } from './document/cloud-client.js';
 import { ConnectionRequired } from './document/transport.js';
@@ -248,12 +248,34 @@ export type Model = Connected<Service>;
 
 /** A platform supplies only the interactive redirect. Credentials remain in this closure. */
 export function oauthClient<T extends Registration>(begin: Begin<T>) {
-	function cloud(registration: T) {
-		const options = { ...registration };
+	/** Call directly from a user gesture. Omit permissions you don't need. */
+	function connect(options: T & { space: true; model: true }): Approval<{
+		space: Space;
+		model: Model;
+	}>;
+	function connect(
+		options: T & { space: true; model?: never },
+	): Approval<{ space: Space }>;
+	function connect(
+		options: T & { model: true; space?: never },
+	): Approval<{ model: Model }>;
+	async function connect(
+		options: T & { space?: true; model?: true },
+	): Approval<{ space: Space } | { model: Model }> {
+		const request = { ...options };
+		const wantsSpace = Object.hasOwn(request, 'space');
+		const wantsModel = Object.hasOwn(request, 'model');
+		if (
+			(wantsSpace && request.space !== true) ||
+			(wantsModel && request.model !== true) ||
+			(!wantsSpace && !wantsModel)
+		)
+			return accessErrors.InvalidIssuer();
+
 		const origin = issuerOrigin(
-			Object.hasOwn(options, 'server') ? options.server! : hosted,
+			Object.hasOwn(request, 'server') ? request.server! : hosted,
 		);
-		const clientId = options.clientId;
+		const clientId = request.clientId;
 		async function open(
 			scope: Access,
 			signal = new AbortController().signal,
@@ -266,7 +288,7 @@ export function oauthClient<T extends Registration>(begin: Begin<T>) {
 			)
 				return accessErrors.InvalidIssuer();
 			try {
-				const callback = begin(options, origin);
+				const callback = begin(request, origin);
 				if (!callback) return accessErrors.PopupBlocked();
 				const grant = await authorize(
 					origin,
@@ -321,60 +343,16 @@ export function oauthClient<T extends Registration>(begin: Begin<T>) {
 				(signal) => open('intelligence', signal),
 			);
 		}
-		return {
-			/** Approve one space and model usage together in one user interaction. */
-			async connect(): Approval<{ space: Space; model: Model }> {
-				const result = await open('data intelligence');
-				return result.error
-					? result
-					: Ok({ space: space(result.data), model: intelligence(result.data) });
-			},
-			async space(): Approval<Space> {
-				const result = await open('data');
-				return result.error ? result : Ok(space(result.data));
-			},
-			async model(): Approval<Model> {
-				const result = await open('intelligence');
-				return result.error ? result : Ok(intelligence(result.data));
-			},
-		};
+		const result = await open(
+			wantsSpace ? (wantsModel ? 'data intelligence' : 'data') : 'intelligence',
+		);
+		if (result.error) return result;
+		const grant = result.data;
+		if (!wantsSpace) return Ok({ model: intelligence(grant) });
+		if (!wantsModel) return Ok({ space: space(grant) });
+		return Ok({ space: space(grant), model: intelligence(grant) });
 	}
-
-	/** Call directly from a user gesture. Omit permissions you don't need. */
-	function connect(options: T & { space: true; model: true }): Approval<{
-		space: Space;
-		model: Model;
-	}>;
-	function connect(
-		options: T & { space: true; model?: never },
-	): Approval<{ space: Space }>;
-	function connect(
-		options: T & { model: true; space?: never },
-	): Approval<{ model: Model }>;
-	async function connect(
-		options: T & { space?: true; model?: true },
-	): Approval<{ space: Space } | { model: Model }> {
-		const request = { ...options };
-		const space = Object.hasOwn(request, 'space');
-		const model = Object.hasOwn(request, 'model');
-		if (
-			(space && request.space !== true) ||
-			(model && request.model !== true) ||
-			(!space && !model)
-		)
-			return accessErrors.InvalidIssuer();
-
-		const client = cloud(request);
-		if (space && model) return client.connect();
-		if (space) {
-			const { data, error } = await client.space();
-			return error ? Err(error) : Ok({ space: data });
-		}
-		const { data, error } = await client.model();
-		return error ? Err(error) : Ok({ model: data });
-	}
-
-	return Object.assign(cloud, { connect });
+	return { connect };
 }
 type Send = (op: string, init: RequestInit) => Promise<Response>;
 

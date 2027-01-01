@@ -147,9 +147,3 @@ async function removeDocument(name: string) {
 
 export const document = pool.document;
 export { documents, removeDocument };
-
-export const local = {
-	document,
-	documents,
-	removeDocument,
-};

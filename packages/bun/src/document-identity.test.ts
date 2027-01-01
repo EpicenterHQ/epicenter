@@ -16,7 +16,8 @@ import { field, sync } from '@epicenter/core/document';
 import * as Y from '@y/y';
 import { unwrap } from 'wellcrafted/result';
 
-import { document, documents, localFor, markdown } from './local.js';
+import { adoptLegacyDocumentName } from './adapter.js';
+import { document, documents, markdown } from './index.js';
 
 function fixture() {
 	const root = mkdtempSync(join(tmpdir(), 'document-identity-'));
@@ -63,13 +64,13 @@ test('default and relative paths stay put after construction; aliases share a wr
 	const [first, second] = await Promise.all([refs[0].open(), refs[1].open()]);
 	await using plain = unwrap(first);
 	await using typed = unwrap(second);
-	await using legacy = unwrap(
-		await localFor(home.root).document('notes').open(),
+	await using explicit = unwrap(
+		await document('notes', undefined, home).open(),
 	);
 	unwrap(typed.collections.items.create('one', { title: 'Hello' }));
 	expect(plain.collection('items').get('one')?.fields.title).toBe('Hello');
 	unwrap(await plain.close());
-	expect(legacy.collection('items').get('one')?.fields.title).toBe('Hello');
+	expect(explicit.collection('items').get('one')?.fields.title).toBe('Hello');
 	expect(unwrap(await documents(home))).toEqual(['notes']);
 });
 
@@ -87,15 +88,13 @@ test('discovery and open are scoped to the selected directory, not just the key'
 	unwrap(first.map('entries').set('one', true));
 	expect(second.map('entries').get('one')).toBeUndefined();
 	expect(unwrap(await documents(other))).toEqual(['abc', 'notes']);
-	expect(unwrap(await localFor(home.root).documents())).toEqual(['notes']);
+	expect(unwrap(await documents(home))).toEqual(['notes']);
 });
 
 test('the first snapshot pins a key even before any exchange', async () => {
 	using home = fixture();
 	{
-		await using doc = unwrap(
-			await localFor(home.root).document('draft').open(),
-		);
+		await using doc = unwrap(await document('draft', undefined, home).open());
 		unwrap(doc.map('items').set('private', true));
 	}
 	const original = join(home.directory, 'draft.sqlite');
@@ -156,14 +155,12 @@ test.each(['symlink', 'hardlink'])(
 	},
 );
 
-test('destination-only metadata stays intact and cannot authenticate a legacy filename', async () => {
-	using home = fixture();
+const destination = { server: 'https://fixture.example', id: 'one' };
+const binding = JSON.stringify(destination);
+
+function legacyStore(home: ReturnType<typeof fixture>) {
 	mkdirSync(home.directory, { recursive: true });
 	const path = join(home.directory, 'unknown.sqlite');
-	const binding = JSON.stringify({
-		server: 'https://fixture.example',
-		id: 'one',
-	});
 	{
 		using db = new Database(path, { create: true });
 		db.run(
@@ -180,7 +177,13 @@ test('destination-only metadata stays intact and cannot authenticate a legacy fi
 		]);
 		doc.destroy();
 	}
-	const ref = localFor(home.root).document('unknown');
+	return path;
+}
+
+test('destination-only metadata stays intact and cannot authenticate a legacy filename', async () => {
+	using home = fixture();
+	const path = legacyStore(home);
+	const ref = document('unknown', undefined, home);
 	{
 		await using local = unwrap(await ref.open());
 		expect(local.map('items').get('original')).toBe('kept');
@@ -198,7 +201,72 @@ test('destination-only metadata stays intact and cannot authenticate a legacy fi
 	});
 });
 
-test('standalone Markdown uses the directory itself and interoperates with legacy records', async () => {
+test('an operator can pin a verified legacy name once without replacing history or changing spaces', async () => {
+	using home = fixture();
+	const path = legacyStore(home);
+	const expected = { name: 'unknown', destination };
+	expect(() =>
+		adoptLegacyDocumentName(path, { ...expected, name: 'wrong' }),
+	).toThrow();
+	for (const other of [
+		{ ...destination, id: 'two' },
+		{ ...destination, server: 'https://other.example' },
+	])
+		expect(() =>
+			adoptLegacyDocumentName(path, { ...expected, destination: other }),
+		).toThrow();
+
+	adoptLegacyDocumentName(path, expected);
+	expect(() => adoptLegacyDocumentName(path, expected)).toThrow();
+	const ref = document('unknown', undefined, home);
+	const requests: string[] = [];
+	expect((await sync(ref, space('two', requests))).error?.name).toBe(
+		'DestinationMismatch',
+	);
+	expect((await sync(ref, space('one', requests))).error?.name).toBe(
+		'AccessDenied',
+	);
+	expect(requests).toHaveLength(1);
+	{
+		await using doc = unwrap(await ref.open());
+		expect(doc.map('items').get('original')).toBe('kept');
+	}
+	const renamed = join(home.directory, 'other.sqlite');
+	renameSync(path, renamed);
+	expect(() =>
+		adoptLegacyDocumentName(renamed, { ...expected, name: 'other' }),
+	).toThrow();
+	expect((await document('other', undefined, home).open()).error?.name).toBe(
+		'OpenFailed',
+	);
+});
+
+test.each([
+	'DELETE FROM metadata',
+	'UPDATE metadata SET destination = NULL',
+	"UPDATE metadata SET destination = 'not JSON'",
+	'ALTER TABLE metadata ADD COLUMN name TEXT',
+	'DELETE FROM updates',
+	"UPDATE updates SET bytes = X''",
+])('legacy adoption refuses unknown state: %s', (mutation) => {
+	using home = fixture();
+	const path = legacyStore(home);
+	{
+		using db = new Database(path);
+		db.run(mutation);
+	}
+	function metadata() {
+		using db = new Database(path, { readonly: true });
+		return db.query('SELECT * FROM metadata').all();
+	}
+	const before = metadata();
+	expect(() =>
+		adoptLegacyDocumentName(path, { name: 'unknown', destination }),
+	).toThrow();
+	expect(metadata()).toEqual(before);
+});
+
+test('standalone Markdown uses the directory itself', async () => {
 	using home = fixture();
 	const fields = { title: field.text() };
 	const folder = join(home.root, '.epicenter/records/lessons');
@@ -206,8 +274,5 @@ test('standalone Markdown uses the directory itself and interoperates with legac
 	unwrap(
 		await markdown(folder, fields).write('one', { base: null, next: lesson }),
 	);
-	expect(
-		unwrap(await localFor(home.root).records('lessons').get('one')),
-	).toEqual(lesson);
 	expect(unwrap(await markdown(folder).get('one'))).toEqual(lesson);
 });

@@ -1,8 +1,8 @@
 // A stage manager adds cues. Collaborators append spoken or emphasized directions.
-import { type Exchange, local, sync } from '@epicenter/browser';
+import { document as doc, type Exchange, sync } from '@epicenter/browser';
 import { unwrap } from 'wellcrafted/result';
 
-export const sheet = unwrap(await local.document('show').open());
+export const sheet = unwrap(await doc('show').open());
 document.body.innerHTML = `
  <h1>Rehearsal cues</h1><ol></ol>
  <form>

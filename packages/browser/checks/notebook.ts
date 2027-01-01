@@ -1,9 +1,9 @@
-import { local, sync } from '@epicenter/browser';
+import { document as doc, sync } from '@epicenter/browser';
 import { unwrap } from 'wellcrafted/result';
 
 import { editNote } from './codemirror';
-const notebook = local.document('notebook'),
-	copy = local.document('copy');
+const notebook = doc('notebook'),
+	copy = doc('copy');
 const session = unwrap(await notebook.open());
 const notes = session.collection('notes');
 if (!notes.get('one')) {

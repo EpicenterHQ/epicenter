@@ -173,27 +173,9 @@ export function markdown(directory: string, fields?: Fields) {
 	return fields ? fileRecords(folder, lock, fields) : fileRecords(folder, lock);
 }
 
-export function localFor(home: string) {
-	const root = resolve(home, '.epicenter');
-	const directory = join(root, 'documents');
-	function records(name: string): Records;
-	function records<const F extends Fields>(
-		name: string,
-		fields: F,
-	): Records<RecordValues<F>>;
-	function records(name: string, fields?: Fields) {
-		if (!validName(name)) throw Error('Invalid collection name.');
-		const folder = join(root, 'records', name);
-		return fields ? markdown(folder, fields) : markdown(folder);
-	}
-	const files = bunLocal(join(root, 'sqlite'));
-	return {
-		document: poolFor(directory).document,
-		records,
-		documents: () => documents({ directory }),
-		sqlite(name: string): ReturnType<typeof sql<Connection>> {
-			return sql(() => database(files.sqlite(name)));
-		},
-	};
+export function sqlite(
+	name: string,
+	{ directory = '.epicenter/sqlite' }: Options = {},
+): ReturnType<typeof sql<Connection>> {
+	return sql(() => database(bunLocal(directory).sqlite(name)));
 }
-export const local = localFor(process.cwd());

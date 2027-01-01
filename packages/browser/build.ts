@@ -19,7 +19,7 @@ const installed = await Bun.build({
 });
 if (!installed.success) throw new AggregateError(installed.logs);
 const standalone = await Bun.build({
-	entrypoints: ['src/index.ts'],
+	entrypoints: ['src/standalone.ts'],
 	target: 'browser',
 	minify: true,
 });

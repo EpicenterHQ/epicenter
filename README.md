@@ -28,7 +28,13 @@
   </p>
 </div>
 
-Epicenter is an open-source TypeScript framework for personal software. Put each app in its own folder and run them all with `epicenter serve`.
+Build personal software in TypeScript. Start with the smallest piece you need:
+
+- **[A notebook in your browser](packages/browser/README.md#run-the-notebook)**: write and reopen notes offline. Add Cloud sync when you want another device to read them.
+- **[A script on your computer](packages/bun/README.md)**: edit a collaborative document, query SQLite, or read and write a directory of Markdown files.
+- **[A private home for your apps](#set-it-up)**: put each app in its own folder and run them together with `epicenter serve`.
+
+The browser and Bun libraries work without a server or account. Connecting to Cloud grants access to a chosen space, a model, or both. It does not start synchronization.
 
 Start with a task list. Define an action to add a task, then call it from your terminal or a coding agent. A web page can call the same action from your phone.
 

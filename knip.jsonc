@@ -23,6 +23,8 @@
 				"src/index.ts",
 				"src/adapter.ts",
 				"src/**/*.test.ts",
+				"src/standalone.ts",
+				"starter/*.ts",
 				"checks/*",
 			],
 			// build.ts reads the bundled OAuth library license for NOTICE.txt.

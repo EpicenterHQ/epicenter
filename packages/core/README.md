@@ -68,9 +68,9 @@ export default defineEpicenter({
 
 ### Local state
 
-Local means local to the process or browser that opened the store. Bind
-Bun storage to the home with `localFor(home)` from `@epicenter/bun`. An
-app can use that store inside an action. The browser calls the action,
+Local means local to the process or browser that opened the store. For example,
+`bun.document('tasks', schema, { directory: join(home, '.epicenter', 'documents') })`
+from `@epicenter/bun` gives an action a document in a specific home. The browser calls the action,
 not the store. Opening a same-named document or database in the browser
 uses independent storage. Document sync is explicit; SQL files do not sync.
 

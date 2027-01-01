@@ -25,8 +25,8 @@ for mode in esnext nodenext; do
   "$tsc" --pretty false --strict --noEmit --target esnext --module "$mode" index.ts
 done
 bun --eval '
-import { local, read, stringify } from "@epicenter/browser"
-const {data:notes} = await local.document("notes").open()
+import { document, read, stringify } from "@epicenter/browser"
+const {data:notes} = await document("notes").open()
 const rows = notes.collection("shopping")
 if (rows.set("key",{}).error) throw Error("Edit failed")
 if (rows.text("key").insert(0,"Milk and honey").error) throw Error("Edit failed")

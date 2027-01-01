@@ -7,7 +7,14 @@ import { Err, Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 
 import { localDoc, yjsHandle } from '../../core/dist/document/replica.js';
-import { follow, local, pull, sync, type SyncError } from './index';
+import {
+	document,
+	keepSynced,
+	pull,
+	removeDocument,
+	sync,
+	type SyncError,
+} from './index';
 
 function replica() {
 	const doc = new Y.Doc();
@@ -33,7 +40,7 @@ const value = 'First';
 
 test('a lazy Home action group exposes sync by property access, not enumeration', async () => {
 	const remote = replica();
-	await using doc = expectOk(await local.document('home-actions').open());
+	await using doc = expectOk(await document('home-actions').open());
 	const actions = new Proxy({} as { sync: typeof remote.exchange }, {
 		get: (_, key) => (key === 'sync' ? remote.exchange : undefined),
 	});
@@ -47,7 +54,7 @@ test('a lazy Home action group exposes sync by property access, not enumeration'
 });
 
 test('one call exchanges both ways without a stream and leaves no subscription', async () => {
-	const a = expectOk(await local.document('once').open());
+	const a = expectOk(await document('once').open());
 	const b = replica();
 	expectOk(await a.map('items').set('left', value));
 	expectOk(await b.values.map('items').set('right', value));
@@ -83,8 +90,8 @@ test('a failed push can be retried after the peer committed it', async () => {
 });
 
 test('local to local sync sends deletions and does not keep following', async () => {
-	const a = expectOk(await local.document('one').open()),
-		b = expectOk(await local.document('two').open());
+	const a = expectOk(await document('one').open()),
+		b = expectOk(await document('two').open());
 	expectOk(await a.map('items').set('a', value));
 	expectOk(await b.map('items').set('b', value));
 	expect((await sync(a, b)).error).toBeNull();
@@ -128,7 +135,7 @@ test('one-shot operations use only the exchange of a watching peer', async () =>
 const destination = { server: 'https://example.org', id: 'one' };
 
 test('following a space uses the document name and stops on disconnect', async () => {
-	await using doc = expectOk(await local.document('follow-space').open());
+	await using doc = expectOk(await document('follow-space').open());
 	const b = replica();
 	const connection = new AbortController();
 	const started = Promise.withResolvers<AbortSignal>();
@@ -152,7 +159,7 @@ test('following a space uses the document name and stops on disconnect', async (
 	expect(paths).toEqual([]);
 	const ready = Promise.withResolvers<void>();
 	let reports = 0;
-	const stop = follow(doc, space, ({ error }) => {
+	const stop = keepSynced(doc, space, ({ error }) => {
 		reports++;
 		if (error) ready.reject(error);
 		else ready.resolve();
@@ -178,7 +185,7 @@ test('following a space uses the document name and stops on disconnect', async (
 });
 
 test('a bound document refuses other spaces and unmanaged exchanges before sending or watching', async () => {
-	await using doc = expectOk(await local.document('follow-bound').open());
+	await using doc = expectOk(await document('follow-bound').open());
 	const b = replica();
 	const signal = new AbortController().signal;
 	const original = accountPeer(signal, () => b.exchange, true, destination);
@@ -197,7 +204,7 @@ test('a bound document refuses other spaces and unmanaged exchanges before sendi
 	expect((await sync(doc, actions)).error?.name).toBe('DestinationMismatch');
 	for (const peer of [original, other, actions, b.exchange]) {
 		const reported = Promise.withResolvers<SyncError | null>();
-		const stop = follow(doc, peer, ({ error }) => reported.resolve(error));
+		const stop = keepSynced(doc, peer, ({ error }) => reported.resolve(error));
 		try {
 			expect((await reported.promise)?.name).toBe(
 				peer === original ? 'AccessDenied' : 'DestinationMismatch',
@@ -210,13 +217,13 @@ test('a bound document refuses other spaces and unmanaged exchanges before sendi
 	expect(watches).toBe(0);
 });
 
-test('follow checks account size again after an initial successful exchange', async () => {
+test('keepSynced checks account size again after an initial successful exchange', async () => {
 	const a = replica();
 	const b = replica();
 	const space = accountPeer(new AbortController().signal, () => b.exchange);
 	const ready = Promise.withResolvers<void>();
 	const failed = Promise.withResolvers<SyncError>();
-	const stop = follow(a.values, space, ({ error }) => {
+	const stop = keepSynced(a.values, space, ({ error }) => {
 		if (error) failed.resolve(error);
 		else ready.resolve();
 	});
@@ -235,7 +242,7 @@ test('a missing watch cannot block a send, including edits during an upload', as
 	const b = replica();
 	const ready = Promise.withResolvers<void>();
 	const reports: number[] = [];
-	const stop = follow(
+	const stop = keepSynced(
 		a,
 		{
 			async sync(input) {
@@ -272,7 +279,7 @@ test('a stream can push edits, then fail without suppressing ordinary uploads', 
 	const sent = Promise.withResolvers<void>();
 	const stopped = Promise.withResolvers<void>();
 	let push!: (change: { update: string }) => void;
-	const stop = follow(
+	const stop = keepSynced(
 		a,
 		{
 			sync: b.exchange,
@@ -312,7 +319,7 @@ test('stop aborts requests and ignores late stream and exchange replies', async 
 	const started = Promise.withResolvers<AbortSignal>();
 	let watchSignal!: AbortSignal;
 	let reports = 0;
-	const stop = follow(
+	const stop = keepSynced(
 		a,
 		{
 			async sync(input, { signal }) {
@@ -374,14 +381,14 @@ test('a malformed reply cannot modify the local editor', async () => {
 	expect(a.values.map('items').entries()).toEqual([]);
 });
 
-test('follow re-probes a restored peer before reporting the pending edit saved', async () => {
+test('keepSynced re-probes a restored peer before reporting the pending edit saved', async () => {
 	const a = replica();
 	let b = replica();
 	expectOk(await a.values.map('items').set('old', value));
 	const ready = Promise.withResolvers<void>();
 	const saved = Promise.withResolvers<void>();
 	let first = true;
-	const stop = follow(
+	const stop = keepSynced(
 		a.values,
 		{ sync: (input) => b.exchange(input) },
 		({ error }) => {
@@ -419,7 +426,7 @@ test('custom errors keep their metadata through one-shot and continuous exchange
 		expect(sent.error).toBe(error);
 		expect(received.error).toBe(error);
 		const reported = Promise.withResolvers<typeof error>();
-		const stop = follow(values, peer, ({ error }) => {
+		const stop = keepSynced(values, peer, ({ error }) => {
 			if (error?.name === 'Paused') reported.resolve(error);
 			else reported.reject(error);
 		});
@@ -437,7 +444,7 @@ test('a peer reporting an error named Unacknowledged does not trigger a retry', 
 	const ready = Promise.withResolvers<void>();
 	const failed = Promise.withResolvers<{ message: string }>();
 	let attempts = 0;
-	const stop = follow(
+	const stop = keepSynced(
 		a.values,
 		{
 			sync: async (input) => {
@@ -499,7 +506,7 @@ function incoming(doc: Y.Doc, bytes = Y.encodeStateAsUpdateV2(doc)) {
 }
 
 test('drawing boards reject incomplete edits', async () => {
-	const ref = local.document('drawing');
+	const ref = document('drawing');
 	await using board = expectOk(await ref.open());
 	const drawing = new Y.Doc();
 	const shapes = drawing.get('shapes', 'shapes');
@@ -527,14 +534,14 @@ test('drawing boards reject incomplete edits', async () => {
 	expect(other.doc.get('shapes', 'shapes').getAttr('a')).toEqual([3, 4]);
 	expectOk(await board.close());
 	expect(() => board.collection('shapes')).toThrow();
-	expectOk(await local.removeDocument('drawing'));
+	expectOk(await removeDocument('drawing'));
 	drawing.destroy();
 	other.doc.destroy();
 });
 
 test('subscriptions notify without exposing updates or native objects', async () => {
-	await using board = expectOk(await local.document('preview').open());
-	await using source = expectOk(await local.document('source-board').open());
+	await using board = expectOk(await document('preview').open());
+	await using source = expectOk(await document('source-board').open());
 	const changes: unknown[][] = [];
 	const off = board.subscribe((...args) => changes.push(args));
 	expectOk(source.map('dots').set('one', 1));
@@ -555,7 +562,7 @@ test('a truncated update can mutate raw Yjs before throwing but cannot touch a b
 	expect(() => Y.applyUpdateV2(raw, truncated)).toThrow();
 	expect(raw.get('dots', 'dots').getAttr('x')).toBe(true);
 	raw.destroy();
-	await using board = expectOk(await local.document('bad-tail').open());
+	await using board = expectOk(await document('bad-tail').open());
 	const before = snapshot(board);
 	let changes = 0;
 	board.subscribe(() => changes++);
@@ -576,7 +583,7 @@ test('a truncated update can mutate raw Yjs before throwing but cannot touch a b
 });
 
 test('two views share edits but never mutable values or write access after close', async () => {
-	const ref = local.document('shared-board');
+	const ref = document('shared-board');
 	const first = expectOk(await ref.open());
 	await using second = expectOk(await ref.open());
 	const a = first.map('shapes'),
@@ -621,7 +628,7 @@ test('two views share edits but never mutable values or write access after close
 });
 
 test('a broken view cannot reject an edit or prevent other views from rendering', async () => {
-	await using board = expectOk(await local.document('views').open());
+	await using board = expectOk(await document('views').open());
 	const error = Error('Canvas unavailable');
 	const report = spyOn(globalThis, 'reportError').mockImplementation(() => {});
 	try {
@@ -642,7 +649,7 @@ test('a broken view cannot reject an edit or prevent other views from rendering'
 });
 
 test('map operations leave shared nodes under a custom editor’s control', async () => {
-	await using board = expectOk(await local.document('mixed').open());
+	await using board = expectOk(await document('mixed').open());
 	const doc = new Y.Doc();
 	doc.get('scene', 'scene').setAttr('group', new Y.Node('group'));
 	expectOk(await pull(board, incoming(doc)));
@@ -657,8 +664,8 @@ test('map operations leave shared nodes under a custom editor’s control', asyn
 });
 
 test('offline caption edits merge within one cue and reject stale input', async () => {
-	await using left = expectOk(await local.document('left-film').open());
-	await using right = expectOk(await local.document('right-film').open());
+	await using left = expectOk(await document('left-film').open());
+	await using right = expectOk(await document('right-film').open());
 	const a = left.text('cue/1'),
 		b = right.text('cue/1');
 	expectOk(left.map('timing').set('cue/1', [100, 2500]));
@@ -683,7 +690,7 @@ test('offline caption edits merge within one cue and reject stale input', async 
 });
 
 test('a caption view accepts complete editor updates and expires with its handle', async () => {
-	const ref = local.document('film');
+	const ref = document('film');
 	const editor = expectOk(await ref.open());
 	await using other = expectOk(await ref.open());
 	const cue = editor.text('cue');
@@ -711,7 +718,7 @@ test('a caption view accepts complete editor updates and expires with its handle
 });
 
 test('the plain text view cannot flatten a rich editor’s content', async () => {
-	await using film = expectOk(await local.document('formatted').open());
+	await using film = expectOk(await document('formatted').open());
 	const doc = new Y.Doc();
 	doc.get('bold', 'bold').insert(0, 'train', { bold: true });
 	doc.get('embed', 'embed').insert(0, ['train']);

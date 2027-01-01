@@ -4,10 +4,10 @@ import * as Y from '@y/y';
 import { expectOk } from 'wellcrafted/testing';
 
 import { localDoc } from '../../core/dist/document/replica.js';
-import { local, materialize, read } from './index';
+import { document, materialize, read } from './index';
 
 test('sessions share changes without exposing a document or raw update methods', async () => {
-	const notebook = local.document('private');
+	const notebook = document('private');
 	const left = expectOk(await notebook.open());
 	await using right = expectOk(await notebook.open());
 	for (const key of ['doc', 'node', 'apply', 'state'])
@@ -22,7 +22,7 @@ test('sessions share changes without exposing a document or raw update methods',
 });
 
 test('an index keeps its path when a root gains named children', async () => {
-	await using handle = expectOk(await local.document('workspace').open());
+	await using handle = expectOk(await document('workspace').open());
 	const root = localDoc(handle).get('settings');
 	root.setAttr('language', 'en');
 	root.setAttr('theme', 'dark');
@@ -43,7 +43,7 @@ test('an index keeps its path when a root gains named children', async () => {
 });
 
 test('nested note content and formatting export without mutating the document', async () => {
-	await using handle = expectOk(await local.document('notebook').open());
+	await using handle = expectOk(await document('notebook').open());
 	const note = new Y.Node('note');
 	localDoc(handle).get('notes').setAttr('shopping', note);
 	note.setAttr('pinned', true);

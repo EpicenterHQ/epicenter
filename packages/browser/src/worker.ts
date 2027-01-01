@@ -13,5 +13,3 @@ export function sqlite(name: string) {
 export function removeSqlite(name: string) {
 	return openSql(() => files.removeSqlite(name));
 }
-
-export const local = { sqlite, removeSqlite };

@@ -1,5 +1,5 @@
 // A labeled rectangle board. Only the SDK knows about Yjs.
-import { type Exchange, local, sync } from '@epicenter/browser';
+import { document as doc, type Exchange, sync } from '@epicenter/browser';
 import { unwrap } from 'wellcrafted/result';
 
 const canvas = document.querySelector('canvas')!;
@@ -9,7 +9,7 @@ caption.placeholder = 'Caption';
 const color = document.createElement('input');
 color.type = 'color';
 document.body.append(preview, caption, color);
-const board = unwrap(await local.document('board').open());
+const board = unwrap(await doc('board').open());
 const shapes = board.collection('shapes');
 
 function paint() {
