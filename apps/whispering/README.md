@@ -485,7 +485,6 @@ src/
     bindings.gen.ts          generated from `main.rs`: every command, and the types and constants Rust shares; the page's one way to call Rust
     queries.ts               the cache: TanStack Query over the commands, models, and microphones
     model-downloads.svelte.ts  how far each model download is, for any screen
-    recorder.ts              the recorder plugin's microphone meter
     local.ts                 the transcription plugin's models
     shortcut.ts              pure rules: a shortcut's keys from a key press, and as a person reads them
     languages.ts             the languages a person can say they dictate in
@@ -775,8 +774,8 @@ another opportunity to release the wrong build.
 
 - **Home, History and Settings share one route tree.** `recordings.ts`
   checks `isTauri()` once. Only the browser library
-  loads the Turso worker. The desktop plugin calls that need channels
-  live in `src/lib/recorder.ts` and `src/lib/local.ts`.
+  loads the Turso worker. Microphone settings open and close the
+  test meter. Model downloads use a progress channel in `src/lib/local.ts`.
 - **The page calls Rust only through the generated commands.** `commands`
   in `bindings.gen.ts` is generated from the one list in
   `main.rs`, so a call's name, its arguments, its answer and its error are

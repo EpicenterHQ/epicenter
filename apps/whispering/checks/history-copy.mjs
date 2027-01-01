@@ -189,6 +189,12 @@ try {
 					answers.needs_list = [];
 					window.dispatchEvent(new Event('focus'));
 				}
+				if (name === 'plugin:epicenter-recorder|open_meter')
+					return new Promise((resolve) => {
+						window.openMeter = resolve;
+					});
+				if (name === 'plugin:epicenter-recorder|close_meter')
+					window.closedMeter = args.id;
 				if (name === 'microphone_request') answers.microphone_pending = false;
 				if (name === 'microphone_practice') {
 					listen(String(++take));
@@ -659,6 +665,14 @@ try {
 		await page.evaluate(() => window.deleted),
 		Array.from({ length: 105 }, (_, index) => String(104 - index)),
 	);
+
+	// Stop before the native open answers: close the late meter, not a newer one.
+	await page.goto('https://app.test/settings#microphone');
+	await page.getByRole('button', { name: 'Test', exact: true }).click();
+	await page.waitForFunction(() => !!window.openMeter);
+	await page.getByRole('button', { name: 'Stop', exact: true }).click();
+	await page.evaluate(() => window.openMeter('late'));
+	await page.waitForFunction(() => window.closedMeter === 'late');
 
 	await page.goto('https://app.test/settings#storage');
 	const jump = page.getByRole('combobox', { name: 'Jump to section' });
