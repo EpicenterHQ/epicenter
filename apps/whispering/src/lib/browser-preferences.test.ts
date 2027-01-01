@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 
-import { readDictionary, saveDictionary, transcribe } from './browser-preferences';
+import {
+	readDictionary,
+	saveDictionary,
+	transcribe,
+} from './browser-preferences';
 
 const audio = new File(['synthetic audio'], 'private-id.webm', {
 	type: 'audio/webm',
@@ -49,7 +53,8 @@ test('only a requested transcription sends audio and unique spelling hints to th
 		Response.json({ text: 'Um, my address in 東京.' }),
 	);
 	expect(await readDictionary()).toBe('');
-	const dictionary = 'Tauri\r\n東京\r\nTauri\r\nmy address -> 1 Main St\r\num ->';
+	const dictionary =
+		'Tauri\r\n東京\r\nTauri\r\nmy address -> 1 Main St\r\num ->';
 	await saveDictionary(dictionary);
 	expect(await files.get('dictionary.txt')?.text()).toBe(dictionary);
 	expect(send).not.toHaveBeenCalled();
@@ -94,7 +99,10 @@ test('corrections stay local, match whole phrases once and preserve unrelated sp
 			'um ->',
 		].join('\n'),
 	);
-	const result = await transcribe(audio, 'http://[::1]:8000/v1/audio/transcriptions');
+	const result = await transcribe(
+		audio,
+		'http://[::1]:8000/v1/audio/transcriptions',
+	);
 	expect(result).toBe('NY City, Écoute!  réécoute.\nTokyo 東京都 $1.');
 	const body = send.mock.calls[0]![1]?.body;
 	expect(body instanceof FormData && !body.has('prompt')).toBe(true);

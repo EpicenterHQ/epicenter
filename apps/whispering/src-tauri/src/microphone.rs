@@ -353,7 +353,8 @@ impl<H: Hands> Machine<H> {
             ) => {
                 let _ = answer.send(Err(NotRecorded {
                     name: NotRecordedName::NotStarted,
-                    message: "The microphone is starting or stopping. Wait for it to settle.".into(),
+                    message: "The microphone is starting or stopping. Wait for it to settle."
+                        .into(),
                     ended: None,
                 }));
             }
@@ -393,7 +394,10 @@ impl<H: Hands> Machine<H> {
                     }
                     (Press::Start, Microphone::Listening { .. }) => Some(Pressed {
                         recording: true,
-                        id: self.under_way.as_ref().map(|under_way| under_way.id.clone()),
+                        id: self
+                            .under_way
+                            .as_ref()
+                            .map(|under_way| under_way.id.clone()),
                     }),
                     // Idle with nothing to stop, or opening or closing: the
                     // pill says starting or saving, and a press there is
@@ -461,7 +465,11 @@ impl<H: Hands> Machine<H> {
     /// Whether the recording `id` is the one opening now. A device given
     /// up on at the limit answers after it.
     fn opening(&self, id: &str, state: &Microphone) -> bool {
-        *state == Microphone::Opening && self.under_way.as_ref().is_some_and(|under_way| under_way.id == id)
+        *state == Microphone::Opening
+            && self
+                .under_way
+                .as_ref()
+                .is_some_and(|under_way| under_way.id == id)
     }
 
     /// Start a recording: read the settings, then pause media when they
@@ -508,7 +516,11 @@ impl<H: Hands> Machine<H> {
         let Some(under_way) = self.under_way.as_ref() else {
             return;
         };
-        let (id, hands, inputs) = (under_way.id.clone(), self.hands.clone(), self.inputs.clone());
+        let (id, hands, inputs) = (
+            under_way.id.clone(),
+            self.hands.clone(),
+            self.inputs.clone(),
+        );
         let settings = under_way.settings.as_ref().ok().cloned();
         let limit = hands.opening_limit();
         let overdue = (inputs.clone(), id.clone());
@@ -533,12 +545,7 @@ impl<H: Hands> Machine<H> {
                 }
                 result
             },
-            move |opened| {
-                Input::Opened(
-                    id,
-                    opened.unwrap_or_else(|message| Err(failed(message))),
-                )
-            },
+            move |opened| Input::Opened(id, opened.unwrap_or_else(|message| Err(failed(message)))),
         );
     }
 
@@ -623,7 +630,11 @@ impl<H: Hands> Machine<H> {
 
     fn signal(&mut self, id: &str, signal: RecordingSignal, state: Microphone) {
         // A recording that is over has nothing to say about this one.
-        let Some(under_way) = self.under_way.as_mut().filter(|under_way| under_way.id == id) else {
+        let Some(under_way) = self
+            .under_way
+            .as_mut()
+            .filter(|under_way| under_way.id == id)
+        else {
             return;
         };
         match (signal, state) {
@@ -663,11 +674,7 @@ impl<H: Hands> Machine<H> {
         let hands = self.hands.clone();
         self.off_task(
             move || hands.close(),
-            |stopped| {
-                Input::Stopped(
-                    stopped.unwrap_or_else(|message| Err(failed(message))),
-                )
-            },
+            |stopped| Input::Stopped(stopped.unwrap_or_else(|message| Err(failed(message)))),
         );
     }
 
@@ -787,16 +794,22 @@ impl Engine {
 
     /// Enqueue immediately, in order with other key presses. Only the reply
     /// waits, so a second shortcut can still stop this take.
-    pub fn practice(&self) -> impl Future<Output = Result<crate::worker::Review, String>> + Send + use<> {
+    pub fn practice(
+        &self,
+    ) -> impl Future<Output = Result<crate::worker::Review, String>> + Send + use<> {
         let (answer, started) = oneshot::channel();
         let (reply, text) = oneshot::channel();
         let _ = self.inputs.send(Input::Dictate(answer, reply));
         async move {
-            let started = started.await.unwrap_or(Ok(NOTHING)).map_err(|failure| failure.message)?;
+            let started = started
+                .await
+                .unwrap_or(Ok(NOTHING))
+                .map_err(|failure| failure.message)?;
             if !started.recording {
                 return Err("The microphone is busy.".into());
             }
-            text.await.unwrap_or_else(|_| Err("Recording cancelled. Try again.".into()))
+            text.await
+                .unwrap_or_else(|_| Err("Recording cancelled. Try again.".into()))
         }
     }
 
@@ -929,7 +942,9 @@ pub async fn microphone_request<R: Runtime>(app: AppHandle<R>) -> Result<(), Str
 /// recording cannot supply these words, and only Copy changes the clipboard.
 #[tauri::command]
 #[specta::specta]
-pub async fn microphone_practice(engine: State<'_, Engine>) -> Result<crate::worker::Review, String> {
+pub async fn microphone_practice(
+    engine: State<'_, Engine>,
+) -> Result<crate::worker::Review, String> {
     engine.practice().await
 }
 
@@ -971,9 +986,7 @@ pub async fn microphone_press(
     match press {
         WindowPress::Start => engine.press(Press::Start).await,
         WindowPress::Stop { id } => engine.press_for(Press::Stop, Target::Recording(id)).await,
-        WindowPress::Cancel { id } => {
-            engine.press_for(Press::Cancel, Target::Recording(id)).await
-        }
+        WindowPress::Cancel { id } => engine.press_for(Press::Cancel, Target::Recording(id)).await,
     }
 }
 
@@ -1389,15 +1402,23 @@ pub(crate) mod tests {
         assert_ne!(first.id, second.id);
         for press in [Press::Stop, Press::Cancel] {
             assert_eq!(
-                wait(world.engine.press_for(press, Target::Recording(first.id.clone().unwrap()))),
+                wait(
+                    world
+                        .engine
+                        .press_for(press, Target::Recording(first.id.clone().unwrap()))
+                ),
                 Ok(NOTHING)
             );
             assert_eq!(world.press(Press::Start), Ok(second.clone()));
         }
         assert_eq!(
-            wait(world.engine.press_for(Press::Stop, Target::Recording(second.id.clone().unwrap())))
-                .unwrap()
-                .id,
+            wait(
+                world
+                    .engine
+                    .press_for(Press::Stop, Target::Recording(second.id.clone().unwrap()))
+            )
+            .unwrap()
+            .id,
             second.id
         );
     }
@@ -1524,7 +1545,11 @@ pub(crate) mod tests {
         assert!(wait(world.engine.practice()).is_err());
         world.engine.key(ShortcutName::Toggle);
         world.until(|state| matches!(state, Microphone::Idle { .. }));
-        assert!(!world.job().unwrap().id.ends_with(crate::worker::COMMAND_SUFFIX));
+        assert!(!world
+            .job()
+            .unwrap()
+            .id
+            .ends_with(crate::worker::COMMAND_SUFFIX));
     }
 
     #[test]
@@ -1757,7 +1782,13 @@ pub(crate) mod tests {
         assert_eq!(world.failures().len(), 2);
         assert_eq!(
             world.hands.log(),
-            ["pause media", "open default", "resume music", "pause media", "resume music"]
+            [
+                "pause media",
+                "open default",
+                "resume music",
+                "pause media",
+                "resume music"
+            ]
         );
 
         // The device answers after all, having written more by then: it is
@@ -1886,5 +1917,4 @@ pub(crate) mod tests {
         signals(RecordingSignal::Level { level: 0.25 });
         world.until(|microphone| matches!(microphone, Microphone::Listening { silent: false, .. }));
     }
-
 }

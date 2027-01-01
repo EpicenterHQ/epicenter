@@ -97,7 +97,9 @@ try {
 					if (args.save) {
 						window.submitted = args.save;
 						const saved = JSON.parse(localStorage.snapshot);
-						await new Promise((resolve) => { window.finishSave = resolve; });
+						await new Promise((resolve) => {
+							window.finishSave = resolve;
+						});
 						Object.assign(updated, saved, { [args.save.key]: args.save.next });
 					}
 					localStorage.setItem('snapshot', JSON.stringify(updated));
@@ -128,10 +130,17 @@ try {
 		exact: true,
 	});
 	await page.evaluate(() => {
-		localStorage.setItem('dictionary-draft:https://home.example', JSON.stringify({
-			original: { home: 'https://home.example', revision: 'old', text: 'First spelling' },
-			text: 'Unsent',
-		}));
+		localStorage.setItem(
+			'dictionary-draft:https://home.example',
+			JSON.stringify({
+				original: {
+					home: 'https://home.example',
+					revision: 'old',
+					text: 'First spelling',
+				},
+				text: 'Unsent',
+			}),
+		);
 	});
 	await page.reload();
 	assert.equal(await dictionary.inputValue(), 'Unsent');
@@ -143,7 +152,9 @@ try {
 	await page.getByText('Replace with my draft').click();
 	await page.waitForFunction(() => !!window.finishSave);
 	assert.deepEqual(await page.evaluate(() => window.submitted), {
-		key: 'dictionary', base: 'New spelling', next: 'Reviewed',
+		key: 'dictionary',
+		base: 'New spelling',
+		next: 'Reviewed',
 	});
 	await dictionary.fill('Later words');
 	await page.evaluate(() => window.finishSave());
@@ -153,13 +164,20 @@ try {
 	await page.getByText('Discard draft').click();
 	assert.equal(await dictionary.inputValue(), 'Reviewed');
 
-	const personalPrompt = page.getByRole('textbox', { name: 'Shared cleanup prompt', exact: true });
+	const personalPrompt = page.getByRole('textbox', {
+		name: 'Shared cleanup prompt',
+		exact: true,
+	});
 	await personalPrompt.fill('Keep names.');
-	await page.evaluate(() => { window.finishSave = null; });
+	await page.evaluate(() => {
+		window.finishSave = null;
+	});
 	await page.getByRole('button', { name: 'Save prompt' }).click();
 	await page.waitForFunction(() => !!window.finishSave);
 	assert.deepEqual(await page.evaluate(() => window.submitted), {
-		key: 'cleanupPrompt', base: null, next: 'Keep names.',
+		key: 'cleanupPrompt',
+		base: null,
+		next: 'Keep names.',
 	});
 	await page.evaluate(() => window.finishSave());
 	await page.getByRole('button', { name: 'Use built-in default' }).waitFor();

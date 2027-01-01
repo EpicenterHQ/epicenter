@@ -424,12 +424,7 @@ mod tests {
         let open = app.world.hands.opening.shut();
         let caller = app.calling("{\"action\":\"dictate\"}\n");
         // Wait until the fake device holds the recording, before it answers open.
-        eventually(|| {
-            app.world
-                .files()
-                .iter()
-                .any(|f| f.ends_with(".webm"))
-        });
+        eventually(|| app.world.files().iter().any(|f| f.ends_with(".webm")));
         drop(caller);
         app.world
             .until(|state| matches!(state, Microphone::Idle { .. }));

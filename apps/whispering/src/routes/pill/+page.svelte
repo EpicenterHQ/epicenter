@@ -48,10 +48,18 @@
 		if (result.unsaved) return { tone: 'bad', label: 'Unsaved · Open History' };
 		// Leave the full reason in History so the next action fits the pill.
 		if (result.note.problem === 'NotCopied')
-			return { tone: 'bad', label: 'Saved to History', detail: 'Open History to copy.' };
+			return {
+				tone: 'bad',
+				label: 'Saved to History',
+				detail: 'Open History to copy.',
+			};
 		return showResult(result.note);
 	});
-	const holdMs = $derived(shown?.tone === 'good' && shown.detail ? 4000 : shown && HOLD_MS[shown.tone]);
+	const holdMs = $derived(
+		shown?.tone === 'good' && shown.detail
+			? 4000
+			: shown && HOLD_MS[shown.tone],
+	);
 
 	// Each result arrives as a new object, so one that reads as the last did
 	// gets its own moment.

@@ -64,18 +64,18 @@ try {
 			window.library = await openRecordings();
 			const root = await navigator.storage.getDirectory();
 			window.files = await root.getDirectoryHandle('recordings');
-			return library.list();
+			return window.library.list();
 		}, `/${entry.fileName}`);
 
 	assert.deepEqual(await open(), []);
 	await page.evaluate(async (sample) => {
-		await library.save(sample, new Blob(['first']));
-		await library.correct(sample.id, sample.transcript, 'Friday!');
-		await library.correct(sample.id, 'Friday!', 'Friday.');
+		await window.library.save(sample, new Blob(['first']));
+		await window.library.correct(sample.id, sample.transcript, 'Friday!');
+		await window.library.correct(sample.id, 'Friday!', 'Friday.');
 	}, sample);
 	await assert.rejects(
 		page.evaluate(
-			(sample) => library.save(sample, new Blob(['replacement'])),
+			(sample) => window.library.save(sample, new Blob(['replacement'])),
 			sample,
 		),
 		/already exists/,
@@ -83,7 +83,7 @@ try {
 
 	await assert.rejects(
 		page.evaluate(
-			(sample) => library.correct(sample.id, sample.transcript, 'stale'),
+			(sample) => window.library.correct(sample.id, sample.transcript, 'stale'),
 			sample,
 		),
 		/changed or was deleted/,
@@ -92,9 +92,11 @@ try {
 	// Seed both possible outcomes of a tab closing during save.
 	const orphan = '2026-10-31T10-30-59-456Z-abc';
 	await page.evaluate(async (id) => {
-		await library.close();
-		await files.getFileHandle('empty.webm', { create: true });
-		const handle = await files.getFileHandle(`${id}.webm`, { create: true });
+		await window.library.close();
+		await window.files.getFileHandle('empty.webm', { create: true });
+		const handle = await window.files.getFileHandle(`${id}.webm`, {
+			create: true,
+		});
 		const stream = await handle.createWritable();
 		await stream.write(new Blob(['second']));
 		await stream.close();
@@ -112,7 +114,7 @@ try {
 	]);
 	const audio = (id) =>
 		page.evaluate(async (id) => {
-			const blob = await library.audio(id);
+			const blob = await window.library.audio(id);
 			return [blob.type, await blob.text()];
 		}, id);
 	assert.deepEqual(await audio(sample.id), ['audio/webm', 'first']);
@@ -131,7 +133,7 @@ try {
 						throw new Error('Interrupted deletion');
 					};
 					try {
-						await library.remove(id);
+						await window.library.remove(id);
 					} finally {
 						FileSystemDirectoryHandle.prototype.removeEntry = remove;
 					}
@@ -141,12 +143,12 @@ try {
 			/Interrupted deletion/,
 		);
 	}
-	await page.evaluate(() => library.close());
+	await page.evaluate(() => window.library.close());
 	assert.deepEqual(await open(), []);
-	await page.evaluate(() => library.close());
+	await page.evaluate(() => window.library.close());
 	await page.reload();
 	assert.deepEqual(await open(), []);
-	await page.evaluate(() => library.close());
+	await page.evaluate(() => window.library.close());
 } finally {
 	await browser.close();
 }

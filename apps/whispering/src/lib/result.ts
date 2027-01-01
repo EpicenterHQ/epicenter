@@ -181,11 +181,12 @@ export function showResult(recording: Recording): Shown {
 	const detail = sentence(reason) ?? words.detail;
 	return {
 		tone,
-		label: tone === 'good' && detail && status === 'copied'
-			? 'Copied to clipboard'
-			: tone === 'good' && detail && status === 'transcribed'
-				? 'Saved to History'
-				: words.label ?? STATUS[status] + (words.after ?? ''),
+		label:
+			tone === 'good' && detail && status === 'copied'
+				? 'Copied to clipboard'
+				: tone === 'good' && detail && status === 'transcribed'
+					? 'Saved to History'
+					: (words.label ?? STATUS[status] + (words.after ?? '')),
 		...(detail ? { detail } : {}),
 		...(words.fix ? { fix: words.fix } : {}),
 	};

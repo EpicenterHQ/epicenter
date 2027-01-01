@@ -138,7 +138,10 @@ fn main() {
             {
                 cloud_prefs::refresh_best_effort(app.handle().clone());
             }
-            if startup_settings.as_ref().is_ok_and(|s| s.preferences_source == settings::PreferencesSource::Home) {
+            if startup_settings
+                .as_ref()
+                .is_ok_and(|s| s.preferences_source == settings::PreferencesSource::Home)
+            {
                 home_dictionary::refresh_best_effort(data.clone());
             }
             // Held from here, before any window has loaded a page. This is

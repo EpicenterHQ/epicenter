@@ -85,10 +85,15 @@ export function destination(endpoint: string) {
 }
 
 /** Called only after the person confirms the destination for this recording. */
-export async function transcribe(audio: Blob, endpoint: string): Promise<string> {
+export async function transcribe(
+	audio: Blob,
+	endpoint: string,
+): Promise<string> {
 	const url = destination(endpoint);
 	if (!url) {
-		throw new Error('Enter an HTTPS transcription URL or use HTTP on localhost.');
+		throw new Error(
+			'Enter an HTTPS transcription URL or use HTTP on localhost.',
+		);
 	}
 	if (!audio.size) throw new Error('The recording is empty.');
 	const { prompt, correct } = dictionary(await readDictionary());
@@ -111,7 +116,9 @@ export async function transcribe(audio: Blob, endpoint: string): Promise<string>
 		);
 	});
 	if (!response.ok) {
-		throw new Error(`The transcription server returned HTTP ${response.status}.`);
+		throw new Error(
+			`The transcription server returned HTTP ${response.status}.`,
+		);
 	}
 	const answer: unknown = await response.json().catch(() => null);
 	if (

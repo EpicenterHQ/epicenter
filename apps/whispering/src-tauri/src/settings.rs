@@ -395,16 +395,23 @@ mod tests {
         )
         .unwrap();
         let original = file(&dir);
-        assert_eq!(Settings::read(data).unwrap().preferences_source, PreferencesSource::Home);
+        assert_eq!(
+            Settings::read(data).unwrap().preferences_source,
+            PreferencesSource::Home
+        );
         assert_eq!(file(&dir), original);
         Settings::update(data, change(json!({"output.sounds":false}))).unwrap();
         let reopened = Settings::read(data).unwrap();
         assert_eq!(reopened.preferences_source, PreferencesSource::Home);
         assert_eq!(reopened.cleanup_provider, CleanupProvider::Server);
         assert_eq!(file(&dir)["extra"], 42);
-        Settings::update(data, change(json!({
-            "preferences.source":"off", "cleanup.provider":"off"
-        }))).unwrap();
+        Settings::update(
+            data,
+            change(json!({
+                "preferences.source":"off", "cleanup.provider":"off"
+            })),
+        )
+        .unwrap();
         Settings::update(data, change(json!({"output.sounds":true}))).unwrap();
         let reopened = Settings::read(data).unwrap();
         assert_eq!(reopened.preferences_source, PreferencesSource::Off);

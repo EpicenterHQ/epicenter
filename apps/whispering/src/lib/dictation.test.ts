@@ -153,7 +153,11 @@ test('the pill says nothing at load, then each step of a recording as Rust sends
 	expect(watch.result()).toBeUndefined();
 
 	step('b', TRANSCRIBING);
-	expect(watch.result()).toEqual({ unsaved: false, id: 'b', note: TRANSCRIBING });
+	expect(watch.result()).toEqual({
+		unsaved: false,
+		id: 'b',
+		note: TRANSCRIBING,
+	});
 	step('b', COPIED);
 	expect(watch.result()).toEqual({ unsaved: false, id: 'b', note: COPIED });
 	// A change with no step (an edit, a delete, a sweep) moves nothing: even
@@ -178,7 +182,11 @@ test('an earlier recording that finishes later says nothing over a newer one', a
 	// Recording b stops while a is still with the worker, whose steps for a come after.
 	step('b', TRANSCRIBING);
 	step('a', COPIED);
-	expect(watch.result()).toEqual({ unsaved: false, id: 'b', note: TRANSCRIBING });
+	expect(watch.result()).toEqual({
+		unsaved: false,
+		id: 'b',
+		note: TRANSCRIBING,
+	});
 	step('b', FAILED);
 	expect(watch.result()).toEqual({ unsaved: false, id: 'b', note: FAILED });
 	// Nor does an earlier one transcribed again.
@@ -200,7 +208,11 @@ test('a new press clears a finished result, and not a recording still being work
 	say({ kind: 'opening' });
 	expect(watch.result()).toBeUndefined();
 	say({ kind: 'idle', failure: null });
-	expect(watch.result()).toEqual({ unsaved: false, id: 'b', note: TRANSCRIBING });
+	expect(watch.result()).toEqual({
+		unsaved: false,
+		id: 'b',
+		note: TRANSCRIBING,
+	});
 	// And one that finished during a press that came to nothing is said after it.
 	say({ kind: 'opening' });
 	step('b', COPIED);

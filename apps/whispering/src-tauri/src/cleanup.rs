@@ -87,7 +87,10 @@ pub fn will_clean(settings: &Settings, text: &str) -> bool {
 /// Callback event reported when Epicenter Intelligence rejects a request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EpicenterFailure {
-    Auth { token: String, next_state: GrantState },
+    Auth {
+        token: String,
+        next_state: GrantState,
+    },
     RateLimited,
 }
 
@@ -168,16 +171,16 @@ impl Request {
         read_key: impl FnOnce(KeyLookup<'_>) -> Result<Option<String>, String>,
     ) -> Result<Self, Cleanup> {
         let key = match &target {
-            Target::Epicenter => match read_key(KeyLookup::EpicenterIntelligence)
-                .map_err(Cleanup::not_cleaned)?
-            {
-                Some(token) => Some(token),
-                None => {
-                    return Err(Cleanup::not_cleaned(
+            Target::Epicenter => {
+                match read_key(KeyLookup::EpicenterIntelligence).map_err(Cleanup::not_cleaned)? {
+                    Some(token) => Some(token),
+                    None => {
+                        return Err(Cleanup::not_cleaned(
                         "Connect Epicenter Intelligence in Settings → Epicenter account to use it.",
                     ));
+                    }
                 }
-            },
+            }
             Target::Server { base_url, .. } => {
                 read_key(KeyLookup::ServerOrigin(base_url)).map_err(Cleanup::not_cleaned)?
             }
@@ -210,9 +213,11 @@ impl Request {
         .await;
         let cleaned = match answered {
             Ok(cleaned) => cleaned,
-            Err(ServerError::Unauthorized { status, code, message })
-                if matches!(self.target, Target::Epicenter) =>
-            {
+            Err(ServerError::Unauthorized {
+                status,
+                code,
+                message,
+            }) if matches!(self.target, Target::Epicenter) => {
                 let used_token = self.key.clone().unwrap_or_default();
                 if status == 401 {
                     on_epicenter_failure(EpicenterFailure::Auth {
@@ -351,12 +356,9 @@ mod tests {
             "PrivateName\nshortcut -> PrivateOutput",
         )
         .unwrap();
-        Request::read(
-            dir.path(),
-            server(base_url),
-            PreferencesSource::Off,
-            |_| Ok(Some("sk-test".to_string())),
-        )
+        Request::read(dir.path(), server(base_url), PreferencesSource::Off, |_| {
+            Ok(Some("sk-test".to_string()))
+        })
         .unwrap()
     }
 
@@ -688,7 +690,8 @@ mod tests {
         std::fs::write(
             data.join("home-dictionary.json"),
             r#"{"home":"https://home.example","dictionary":null,"cleanupPrompt":"Personal."}"#,
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(prompt(data, PreferencesSource::Home), "Personal.");
         assert_eq!(prompt(data, PreferencesSource::Off), DEFAULT_PROMPT);
         // Local cleanup.md overrides both shared sources.
@@ -698,7 +701,10 @@ mod tests {
             "Local override prompt."
         );
 
-        assert_eq!(prompt(data, PreferencesSource::Home), "Local override prompt.");
+        assert_eq!(
+            prompt(data, PreferencesSource::Home),
+            "Local override prompt."
+        );
         // Removing cleanup.md falls back to Cloud shared prompt.
         std::fs::remove_file(data.join("cleanup.md")).unwrap();
         assert_eq!(

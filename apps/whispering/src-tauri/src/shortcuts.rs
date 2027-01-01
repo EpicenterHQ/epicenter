@@ -257,7 +257,11 @@ impl Practice {
     fn take(&self, focused: impl FnOnce() -> bool) -> Option<String> {
         let mut token = self.0.lock().unwrap();
         token.as_ref()?;
-        if focused() { token.take() } else { None }
+        if focused() {
+            token.take()
+        } else {
+            None
+        }
     }
 }
 

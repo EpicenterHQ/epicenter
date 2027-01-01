@@ -57,7 +57,8 @@ try {
 				status: 'failed',
 				durationMs: 1,
 				problem: 'NotCopied',
-				reason: 'Clipboard changed or unavailable. Copy this text from History.',
+				reason:
+					'Clipboard changed or unavailable. Copy this text from History.',
 			};
 		}
 		const setup = location.pathname === '/' && !location.search;
@@ -71,7 +72,9 @@ try {
 			answers.needs_list = [{ need: 'model' }];
 		}
 		if (sessionStorage.interrupted) {
-			answers.recordings_list = [{ id: 'recovered', at: 500, audio: true, note: null, text: '' }];
+			answers.recordings_list = [
+				{ id: 'recovered', at: 500, audio: true, note: null, text: '' },
+			];
 			answers.needs_list = [];
 			answers.settings_read['transcription.provider'] = 'local';
 			answers.settings_read['transcription.local.model'] = 'TDT';
@@ -95,7 +98,9 @@ try {
 			answers.unsaved_list = [
 				{ id: 'a', note, text: 'New unsaved words', error: 'Out of space' },
 			];
-			answers.recordings_list = answers.recordings_list.filter((row) => row.id !== 'a');
+			answers.recordings_list = answers.recordings_list.filter(
+				(row) => row.id !== 'a',
+			);
 			window.recoveryRead = new Promise((resolve) => {
 				window.failRecoveryRead = resolve;
 			});
@@ -117,8 +122,11 @@ try {
 				if (name === 'files_legacy') return sessionStorage.legacy ?? null;
 				if (name === 'files_reveal') window.revealed = args.folder;
 				if (name === 'recording_correct') {
-					const row = answers.recordings_list.find(item => item.id === args.id);
-					if (!row || row.text !== args.base) throw new Error('Stale transcript');
+					const row = answers.recordings_list.find(
+						(item) => item.id === args.id,
+					);
+					if (!row || row.text !== args.base)
+						throw new Error('Stale transcript');
 					row.text = args.text;
 					return null;
 				}
@@ -227,25 +235,35 @@ try {
 	});
 	const stop = page.getByRole('button', { name: /^Stop\b/ });
 	await page.getByText(/Unified .*730 MB/).waitFor();
-	const upgrade = page.getByRole('button', { name: 'Where are my Whispering 7 files?' });
+	const upgrade = page.getByRole('button', {
+		name: 'Where are my Whispering 7 files?',
+	});
 	await page.waitForFunction(() => window.calls.includes('files_legacy'));
 	assert.equal(await upgrade.count(), 0);
 	for (const [folder, label] of [
 		['legacyRecordings', 'Open previous recordings folder'],
 		['legacyFiles', 'Open Whispering 7 folder'],
 	]) {
-		await page.evaluate((value) => { sessionStorage.legacy = value; }, folder);
+		await page.evaluate((value) => {
+			sessionStorage.legacy = value;
+		}, folder);
 		await page.reload();
 		await upgrade.click();
-		await page.getByRole('heading', { name: 'Your Whispering 7 files' }).waitFor();
+		await page
+			.getByRole('heading', { name: 'Your Whispering 7 files' })
+			.waitFor();
 		assert.equal(await page.evaluate(() => window.revealed), undefined);
 		await page.getByRole('button', { name: label }).click();
 		assert.equal(await page.evaluate(() => window.revealed), folder);
 		await page.getByRole('button', { name: 'Back to setup' }).click();
 		await upgrade.waitFor();
-		assert.ok(await page.evaluate(() => !window.calls.includes('microphone_request')));
+		assert.ok(
+			await page.evaluate(() => !window.calls.includes('microphone_request')),
+		);
 	}
-	await page.evaluate(() => { delete sessionStorage.legacy; });
+	await page.evaluate(() => {
+		delete sessionStorage.legacy;
+	});
 	await page.reload();
 	await page.getByText(/Unified .*730 MB/).waitFor();
 	assert.equal(await start.count(), 0);
@@ -409,14 +427,19 @@ try {
 	await unsaved.getByText('New unsaved words').waitFor();
 	await page.getByText('Checked transcript', { exact: true }).click();
 	await reader.getByText('Checked transcript').waitFor();
-	const recoverCopy = unsaved.getByRole('button', { name: 'Copy', exact: true });
+	const recoverCopy = unsaved.getByRole('button', {
+		name: 'Copy',
+		exact: true,
+	});
 	await recoverCopy.focus();
 	await page.keyboard.press('Control+c');
 	await page.keyboard.press('Meta+c');
 	assert.deepEqual(await page.evaluate(() => window.writes), []);
 	await page.keyboard.press('Enter');
 	await page.waitForFunction(() => window.writes.length === 1);
-	assert.deepEqual(await page.evaluate(() => window.writes), ['New unsaved words']);
+	assert.deepEqual(await page.evaluate(() => window.writes), [
+		'New unsaved words',
+	]);
 
 	await page.goto('https://app.test/recordings?id=a');
 	await reader.getByText('Open transcript').waitFor();
@@ -538,7 +561,12 @@ try {
 	const search = page.getByRole('searchbox');
 	await search.fill('checked');
 	await page.evaluate(() => window.emit('recordings-changed', null));
-	await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+	await page.evaluate(
+		() =>
+			new Promise((resolve) =>
+				requestAnimationFrame(() => requestAnimationFrame(resolve)),
+			),
+	);
 	assert.ok(await search.evaluate((el) => document.activeElement === el));
 	assert.equal(await search.inputValue(), 'checked');
 	await page
@@ -672,25 +700,44 @@ try {
 	await page.getByLabel('Cleanup instructions').waitFor({ state: 'hidden' });
 
 	// Restart after a first recording with audio but no completed note.
-	await page.evaluate(() => { sessionStorage.interrupted = 'yes'; });
+	await page.evaluate(() => {
+		sessionStorage.interrupted = 'yes';
+	});
 	await page.goto('https://app.test/');
 	const recovered = page.getByRole('region', { name: 'Latest' });
 	await recovered.getByText('No transcript', { exact: true }).first().waitFor();
 	await recovered.getByText('No transcript', { exact: true }).first().click();
-	const transcribe = reader.getByRole('button', { name: 'Transcribe', exact: true });
+	const transcribe = reader.getByRole('button', {
+		name: 'Transcribe',
+		exact: true,
+	});
 	await transcribe.waitFor();
 	assert.deepEqual(await page.evaluate(() => window.writes), []);
-	assert.ok(await page.evaluate(() => !window.calls.includes('recording_transcribe')));
+	assert.ok(
+		await page.evaluate(() => !window.calls.includes('recording_transcribe')),
+	);
 	await transcribe.click();
-	await page.waitForFunction(() => window.calls.includes('recording_transcribe'));
-	assert.equal(await page.evaluate(() => window.calls.filter((name) => name === 'recording_transcribe').length), 1);
-	await page.evaluate(() => { delete sessionStorage.interrupted; });
+	await page.waitForFunction(() =>
+		window.calls.includes('recording_transcribe'),
+	);
+	assert.equal(
+		await page.evaluate(
+			() =>
+				window.calls.filter((name) => name === 'recording_transcribe').length,
+		),
+		1,
+	);
+	await page.evaluate(() => {
+		delete sessionStorage.interrupted;
+	});
 
 	await page.goto('https://app.test/recordings?id=a&notCopied');
 	await reader.getByText('Open transcript').waitFor();
 	await reader.getByText(/Clipboard changed or unavailable/).waitFor();
 	await reader.getByRole('button', { name: 'Copy', exact: true }).click();
-	assert.deepEqual(await page.evaluate(() => window.writes), ['Open transcript']);
+	assert.deepEqual(await page.evaluate(() => window.writes), [
+		'Open transcript',
+	]);
 
 	// The native pill is 256 × 40. Keep long reasons in the reader.
 	await page.setViewportSize({ width: 256, height: 40 });
@@ -701,15 +748,26 @@ try {
 		['transcribed', 'Saved to History', 'Open History to copy.'],
 	]) {
 		await page.evaluate(
-			(note) => window.emit('recordings-changed', { id: 'fallback-' + note.status, note }),
+			(note) =>
+				window.emit('recordings-changed', {
+					id: 'fallback-' + note.status,
+					note,
+				}),
 			{ status, durationMs: 1, reason },
 		);
 		await page.getByText(label).waitFor();
 		await page.getByText(reason).waitFor();
 		await page.locator('[role=status] .text-success').waitFor();
-		assert.ok(await page.locator('[role=status] .truncate').evaluateAll(
-			(lines) => lines.length === 2 && lines.every((line) => line.scrollWidth <= line.clientWidth),
-		), reason);
+		assert.ok(
+			await page
+				.locator('[role=status] .truncate')
+				.evaluateAll(
+					(lines) =>
+						lines.length === 2 &&
+						lines.every((line) => line.scrollWidth <= line.clientWidth),
+				),
+			reason,
+		);
 	}
 	const note = {
 		status: 'failed',
@@ -725,14 +783,17 @@ try {
 	await page.getByText('Saved to History').waitFor();
 	await page.getByText('Open History to copy.').waitFor();
 	assert.ok(
-		await page.locator('[role=status] .truncate').evaluateAll(
-			(lines) =>
-				lines.length === 2 &&
-				lines.every((line) => line.scrollWidth <= line.clientWidth),
-		),
+		await page
+			.locator('[role=status] .truncate')
+			.evaluateAll(
+				(lines) =>
+					lines.length === 2 &&
+					lines.every((line) => line.scrollWidth <= line.clientWidth),
+			),
 	);
 	await page.evaluate(
-		(note) => window.emit('recordings-changed', { id: 'q', note, unsaved: true }),
+		(note) =>
+			window.emit('recordings-changed', { id: 'q', note, unsaved: true }),
 		note,
 	);
 	await page.getByText('Unsaved · Open History').waitFor();

@@ -198,7 +198,9 @@ test('deliberate fallback tells you where the words are without a warning', () =
 	] as const) {
 		const reason = 'Next action.';
 		expect(showResult({ status, durationMs: 1, reason })).toEqual({
-			tone: 'good', label, detail: reason,
+			tone: 'good',
+			label,
+			detail: reason,
 		});
 	}
 });
