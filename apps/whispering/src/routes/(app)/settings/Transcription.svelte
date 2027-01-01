@@ -2,11 +2,12 @@
 	import { buttonStyles, cn, SimpleSelect, Switch } from '@epicenter/ui';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { mutation, query, runMutation } from 'wellcrafted/query';
+	import { query } from 'wellcrafted/query';
 
-	import { toastOnError } from '#lib/feedback.ts';
+	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
+	import { saveSettings } from '#lib/feedback.ts';
 	import { LANGUAGES } from '#lib/languages.ts';
-	import { app, queryClient } from '#lib/queries.ts';
+	import { app } from '#lib/queries.ts';
 
 	import LocalModels from './LocalModels.svelte';
 	import ServerForm from './ServerForm.svelte';
@@ -25,32 +26,12 @@
 		),
 	);
 	const provider = $derived(
-		settings.data?.['transcription.provider'] ?? 'local',
+		settings.data?.['transcription.provider'] ?? DEFAULT_SETTINGS['transcription.provider'],
 	);
 
-	const language = $derived(settings.data?.['transcription.language'] ?? '');
-
-	async function preview(enabled: boolean) {
-		const { error: saveError } = await runMutation(
-			queryClient,
-			mutation(app.settings.update),
-			{
-				'transcription.livePreview': enabled,
-			},
-		);
-		toastOnError(saveError, 'Could not save the live preview setting');
-	}
-
-	async function chooseLanguage(code: string) {
-		const { error: saveError } = await runMutation(
-			queryClient,
-			mutation(app.settings.update),
-			{
-				'transcription.language': code,
-			},
-		);
-		toastOnError(saveError, 'Could not save the language');
-	}
+	const language = $derived(
+		settings.data?.['transcription.language'] ?? DEFAULT_SETTINGS['transcription.language'],
+	);
 
 	let managing = $state(false);
 </script>
@@ -94,7 +75,11 @@
 				<Switch
 					id="live-preview"
 					checked={settings.data?.['transcription.livePreview'] === true}
-					onCheckedChange={preview}
+					onCheckedChange={(enabled) =>
+						saveSettings(
+							{ 'transcription.livePreview': enabled },
+							'Could not save the live preview setting',
+						)}
 				/>
 			</SettingsRow>
 		</SettingsSection>
@@ -113,7 +98,10 @@
 				label="I dictate in"
 				options={LANGUAGE_OPTIONS}
 				class="w-44"
-				bind:value={() => language, (code) => void chooseLanguage(code)}
+				bind:value={() => language, (code) => void saveSettings(
+					{ 'transcription.language': code },
+					'Could not save the language',
+				)}
 			/>
 		</SettingsRow>
 	</SettingsSection>

@@ -25,7 +25,7 @@ import {
 	commands,
 	type HomeEdit,
 	type PrefKey,
-	type Settings,
+	type Settings_Serialize,
 	type TextFile,
 } from './bindings.gen.ts';
 import { local } from './local.ts';
@@ -93,7 +93,7 @@ export const app = {
 		/** What transcribes a recording, or null when the provider in use is not filled in. */
 		transcriber: () => said(commands.settingsTranscriber()),
 		/** Set the keys of `change`, keeping the rest as the file holds them now. */
-		update: (change: Partial<Settings>) =>
+		update: (change: Partial<Settings_Serialize>) =>
 			said(commands.settingsUpdate(change)),
 	}),
 

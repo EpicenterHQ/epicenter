@@ -1,7 +1,12 @@
 import { toast } from 'svelte-sonner';
+import { mutation, runMutation } from 'wellcrafted/query';
 
 import { copyCommands } from './actions.ts';
-import type { Listed_Serialize as Listed } from './bindings.gen.ts';
+import type {
+	Listed_Serialize as Listed,
+	Settings_Serialize,
+} from './bindings.gen.ts';
+import { app, queryClient } from './queries.ts';
 import { recordings } from './recordings.ts';
 import { isMac } from './shortcut.ts';
 
@@ -24,6 +29,20 @@ export function revealRecording(item: Listed) {
 /** Report a failed request. A recording's own outcome stays on its row. */
 export function toastOnError(error: { message: string } | null, title: string) {
 	if (error !== null) toast.error(title, { description: error.message });
+}
+
+/** Only continue with dependent work (retention, refresh) after a successful write. */
+export async function saveSettings(
+	change: Partial<Settings_Serialize>,
+	title = 'Could not save the setting',
+) {
+	const { error } = await runMutation(
+		queryClient,
+		mutation(app.settings.update),
+		change,
+	);
+	toastOnError(error, title);
+	return error === null;
 }
 
 /** Copy saved words on request. Rust handles delivery at the end of dictation. */

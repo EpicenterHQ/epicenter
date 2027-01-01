@@ -19,7 +19,7 @@
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
 	import { commands } from '#lib/bindings.gen.ts';
-	import { toastOnError } from '#lib/feedback.ts';
+	import { saveSettings, toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
 	import SettingsRow from './SettingsRow.svelte';
@@ -75,13 +75,7 @@
 	}
 
 	async function keep(days: number | null) {
-		const { error: saveError } = await runMutation(
-			queryClient,
-			mutation(app.settings.update),
-			{ 'recordings.keepDays': days },
-		);
-		if (saveError !== null)
-			return toastOnError(saveError, 'Could not save the setting');
+		if (!(await saveSettings({ 'recordings.keepDays': days }))) return;
 		if (days === null) return;
 		const { data: deletedCount, error: deleteError } = await runMutation(
 			queryClient,

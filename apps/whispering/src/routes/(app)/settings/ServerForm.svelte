@@ -12,7 +12,7 @@
 	import { toast } from 'svelte-sonner';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
-	import { toastOnError } from '#lib/feedback.ts';
+	import { saveSettings, toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 	import { originOf, PRESETS } from '#lib/transcription-server.ts';
 
@@ -68,18 +68,16 @@
 				return toastOnError(keyError, 'Could not save the API key');
 			}
 		}
-		const { error: saveError } = await runMutation(
-			queryClient,
-			mutation(app.settings.update),
+		const saved = await saveSettings(
 			{
 				'transcription.provider': 'server',
 				'transcription.server.baseUrl': server.baseUrl,
 				'transcription.server.model': server.model,
 			},
+			'Could not save the settings',
 		);
 		saving = false;
-		if (saveError !== null)
-			return toastOnError(saveError, 'Could not save the settings');
+		if (!saved) return;
 		key = '';
 		toast.success('Saved');
 	}

@@ -20,7 +20,7 @@
 	import microphone from '#lib/assets/studio-microphone.png';
 	import { commands } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { toastOnError } from '#lib/feedback.ts';
+	import { saveSettings, toastOnError } from '#lib/feedback.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
@@ -169,14 +169,13 @@
 	async function paste() {
 		if (!pasting) {
 			saving = true;
-			const { error } = await runMutation(
-				queryClient,
-				mutation(app.settings.update),
+			const saved = await saveSettings(
 				{ 'output.paste': true },
+				'Could not enable automatic paste',
 			);
-			if (error) {
+			if (!saved) {
 				saving = false;
-				return toastOnError(error, 'Could not enable automatic paste');
+				return;
 			}
 		}
 		saving = true;

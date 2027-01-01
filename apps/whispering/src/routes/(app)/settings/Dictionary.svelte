@@ -3,7 +3,8 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
-	import { toastOnError } from '#lib/feedback.ts';
+	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
+	import { saveSettings, toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
 	import Connect from './Connect.svelte';
@@ -16,7 +17,9 @@
 	const settings = createQuery(() => query(app.settings.read));
 	const epicenter = createQuery(() => query(app.epicenter.status));
 	const metadata = $derived(epicenter.data?.metadata);
-	const source = $derived(settings.data?.['preferences.source'] ?? 'off');
+	const source = $derived(
+		settings.data?.['preferences.source'] ?? DEFAULT_SETTINGS['preferences.source'],
+	);
 	const connected = $derived(metadata?.data?.state === 'active');
 	const needsCleanup = $derived(
 		settings.data?.['cleanup.provider'] === 'epicenter' &&
@@ -24,12 +27,7 @@
 	);
 	async function choose(value: string) {
 		if (value !== 'off' && value !== 'epicenter' && value !== 'home') return;
-		const { error } = await runMutation(
-			queryClient,
-			mutation(app.settings.update),
-			{ 'preferences.source': value },
-		);
-		if (error) return toastOnError(error, 'Could not save the setting');
+		if (!(await saveSettings({ 'preferences.source': value }))) return;
 		if (value === 'epicenter' && connected) {
 			const { error: refreshError } = await runMutation(
 				queryClient,

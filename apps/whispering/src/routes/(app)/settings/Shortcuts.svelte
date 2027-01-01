@@ -1,12 +1,12 @@
 <!-- The microphone owns the lifetime of the cancel shortcut. -->
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
-	import { mutation, query, runMutation } from 'wellcrafted/query';
+	import { query } from 'wellcrafted/query';
 
-	import { DEFAULT_SETTINGS, type Settings } from '#lib/bindings.gen.ts';
+	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { toastOnError } from '#lib/feedback.ts';
-	import { app, queryClient } from '#lib/queries.ts';
+	import { saveSettings } from '#lib/feedback.ts';
+	import { app } from '#lib/queries.ts';
 
 	import SettingsRow from './SettingsRow.svelte';
 	import SettingsSection from './SettingsSection.svelte';
@@ -19,15 +19,6 @@
 	const unheld = $derived(
 		dictation.needs().find((need) => need.need === 'shortcut')?.reason,
 	);
-
-	async function save(change: Partial<Settings>) {
-		const { error: saveError } = await runMutation(
-			queryClient,
-			mutation(app.settings.update),
-			change,
-		);
-		toastOnError(saveError, 'Could not save the shortcut');
-	}
 </script>
 
 <SettingsSection description="Select a shortcut to change, reset or clear it.">
@@ -43,7 +34,8 @@
 			id="shortcut-toggle"
 			keys={shortcuts['shortcut.toggle']}
 			defaultKeys={DEFAULT_SETTINGS['shortcut.toggle']}
-			onchange={(keys) => save({ 'shortcut.toggle': keys })}
+			onchange={(keys) =>
+				saveSettings({ 'shortcut.toggle': keys }, 'Could not save the shortcut')}
 		/>
 	</SettingsRow>
 	<SettingsRow
@@ -57,7 +49,8 @@
 			id="shortcut-cancel"
 			keys={shortcuts['shortcut.cancel']}
 			defaultKeys={DEFAULT_SETTINGS['shortcut.cancel']}
-			onchange={(keys) => save({ 'shortcut.cancel': keys })}
+			onchange={(keys) =>
+				saveSettings({ 'shortcut.cancel': keys }, 'Could not save the shortcut')}
 		/>
 	</SettingsRow>
 </SettingsSection>

@@ -10,7 +10,7 @@
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
 	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
-	import { toastOnError } from '#lib/feedback.ts';
+	import { saveSettings, toastOnError } from '#lib/feedback.ts';
 	import { local } from '#lib/local.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { app, queryClient } from '#lib/queries.ts';
@@ -31,17 +31,6 @@
 	);
 
 	const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
-
-	async function use(id: string) {
-		const { error: saveError } = await runMutation(
-			queryClient,
-			mutation(app.settings.update),
-			{
-				'transcription.local.model': id,
-			},
-		);
-		toastOnError(saveError, 'Could not choose the model');
-	}
 
 	async function download(id: string) {
 		const { error: downloadError } = await modelDownloads.start(id);
@@ -115,7 +104,15 @@
 					{#if model.id !== inUse}
 						<Button
 							variant="outline"
-							command={{ label: 'Use', run: () => use(model.id) }}
+							command={{
+								label: 'Use',
+								run: async () => {
+									await saveSettings(
+										{ 'transcription.local.model': model.id },
+										'Could not choose the model',
+									);
+								},
+							}}
 						/>
 					{/if}
 					<Button
