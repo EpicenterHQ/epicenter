@@ -544,7 +544,7 @@
 							{day.label}
 							{#snippet action()}
 								<MoreActions label={`Actions for ${day.label}`}>
-									<DropdownMenu.Command
+									<DropdownMenu.Item
 										variant="destructive"
 										command={{
 											label: `Delete ${count.toLocaleString()} ${count === 1 ? 'recording' : 'recordings'} from ${day.label}…`,

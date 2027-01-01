@@ -229,7 +229,7 @@
 		{/if}
 		<MoreActions label="Recording actions">
 			{#if item.audio && hasTranscript(item)}
-				<DropdownMenu.Command
+				<DropdownMenu.Item
 					command={{
 						label: 'Transcribe again…',
 						run: () => ontranscribe(item),
@@ -237,10 +237,10 @@
 					}}
 				/>
 			{/if}
-			<DropdownMenu.Command
+			<DropdownMenu.Item
 				command={{ ...revealRecording(item), disabled: busy }}
 			/>
-			<DropdownMenu.Command
+			<DropdownMenu.Item
 				variant="destructive"
 				command={{ label: 'Delete recording…', run: () => ondelete(item) }}
 			/>
