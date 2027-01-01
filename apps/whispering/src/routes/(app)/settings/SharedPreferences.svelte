@@ -15,9 +15,10 @@
 	let {
 		accountId,
 		personal,
+		inUse = true,
 	}:
-		| { accountId: string; personal?: never }
-		| { personal: HomeSnapshot; accountId?: never } = $props();
+		| { accountId: string; personal?: never; inUse?: boolean }
+		| { personal: HomeSnapshot; accountId?: never; inUse?: never } = $props();
 	const source = $derived(personal ? 'Your Epicenter' : 'Epicenter Cloud');
 
 	const snapshot = createQuery(() => ({
@@ -206,8 +207,9 @@
 </script>
 
 <SettingsSection
-	title={source + ' preferences'}
-	description="Save to share edits. Refresh to get changes from other devices. Local dictionary rules and cleanup.md take priority."
+	title={source}
+	level={3}
+	description="Save to share edits. Refresh to get changes from other devices."
 >
 	<div class="flex flex-col gap-5 px-4 py-3.5">
 		<div class="flex flex-wrap items-center justify-between gap-2">
@@ -216,9 +218,11 @@
 					<span class="text-destructive">{snapshot.error.message}</span>
 				{:else if !confirmed}
 					Refresh to load your shared preferences before saving.
+				{:else if !inUse}
+					These entries are not used on this device. Choose Epicenter Cloud
+					above to use them.
 				{:else}
-					Dictation uses the last confirmed copy, even offline or with this
-					window closed.
+					Whispering uses the last saved copy, even offline.
 				{/if}
 			</div>
 			<Button
@@ -245,6 +249,7 @@
 					<span class="text-sm font-medium">{field.label}</span>
 					<Textarea
 						rows={5}
+						class="field-sizing-fixed"
 						spellcheck="false"
 						placeholder={field.placeholder}
 						value={(draft ? draft.text : serverVal) ?? ''}

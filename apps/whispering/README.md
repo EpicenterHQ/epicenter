@@ -254,7 +254,11 @@ transcript and its instructions, with no dictionary attached.
 
 ## Shared preferences
 
-In **Settings → Dictation**, choose a shared source. None uses only this device’s files.
+In **Settings → Dictionary → Shared preferences**, choose a source.
+**None** uses only this device’s files. Connecting an account does not
+turn sharing on. With Cloud connected, you can still view and edit its
+dictionary while **None** is selected. Saving there changes the shared
+copy, not this device’s dictionary.
 **Your Epicenter** and **Epicenter Cloud** each share a dictionary and
 a cleanup prompt. Local rules win on the same phrase. A local `cleanup.md`
 replaces the shared prompt. Whispering never saves the combined result
@@ -265,7 +269,7 @@ back to either source.
 In **Settings → Epicenter account**, choose **Connect Epicenter** and
 enter the code in your browser. Choose **Intelligence** for cleanup,
 **Shared preferences** for your dictionary and cleanup prompt, or both.
-In **Settings → Dictation**, selecting both Cloud features before connecting
+Selecting both Cloud features in Dictation and Dictionary before connecting
 also gives you one code. Selecting just one requests only that permission.
 Rust keeps each credential in the
 OS credential store. Recording history and audio stay on this device.

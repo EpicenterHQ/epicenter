@@ -13,6 +13,7 @@
 	import SettingsSection from './SettingsSection.svelte';
 
 	const epicenter = createQuery(() => query(app.epicenter.status));
+	const settings = createQuery(() => query(app.settings.read));
 	const flow = $derived(epicenter.data?.flow);
 	const metadata = $derived(epicenter.data?.metadata ?? null);
 	const intelligence = $derived(metadata?.intelligence ?? null);
@@ -31,7 +32,12 @@
 			capability: 'data',
 			label: 'Shared preferences',
 			grant: dataGrant,
-			description: 'Share your dictionary and cleanup prompt across devices.',
+			description:
+				dataGrant?.state === 'active'
+					? settings.data?.['preferences.source'] === 'epicenter'
+						? 'Using the shared dictionary and cleanup prompt from Epicenter Cloud.'
+						: 'Cloud preferences are not selected. Choose Epicenter Cloud in Dictionary to use them.'
+					: 'Share your dictionary and cleanup prompt across devices.',
 		},
 	] as const);
 

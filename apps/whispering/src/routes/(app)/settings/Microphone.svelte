@@ -98,14 +98,14 @@
 <svelte:window onblur={() => (testing = false)} />
 
 <SettingsSection
-	description="A choice is used from the next recording on. While it is not connected, the system default is used."
+	description="Changes apply to your next recording. If the microphone disconnects, Whispering uses the system default."
 >
 	<SettingsRow label="Record from" for="record-from" error={listError}>
-		{#if refused}
-			<Permission kind="microphone" />
-		{/if}
 		<div class="w-64 max-w-full"><MicrophoneSelect id="record-from" /></div>
 	</SettingsRow>
+	{#if refused}
+		<Permission kind="microphone" row />
+	{/if}
 	<SettingsRow
 		label="Level"
 		description={!idle

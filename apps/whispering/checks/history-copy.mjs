@@ -672,7 +672,7 @@ try {
 			);
 		}
 		await page
-			.locator('#dictation')
+			.locator(capability === 'data' ? '#dictionary' : '#dictation')
 			.getByRole('button', { name, exact: true })
 			.click();
 		await page.waitForURL('**/settings#account');
