@@ -1065,7 +1065,9 @@ describe('keyboard', () => {
 
 	test('imperative commands hand the original URL to the app only when available', () => {
 		const opened: string[] = [];
-		const follow = (href: string) => { opened.push(href); };
+		const follow = (href: string) => {
+			opened.push(href);
+		};
 		const note = { label: 'Read', href: '#/n/a%2Fb?view=reader' } as const;
 		runCommand({ ...note, pending: true }, follow);
 		runCommand({ ...note, disabled: true }, follow);

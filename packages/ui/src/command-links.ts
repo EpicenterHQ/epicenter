@@ -1,4 +1,5 @@
 import { getContext, setContext } from 'svelte';
+
 import { followLink } from './commands.js';
 import type { AppHref } from './route.js';
 

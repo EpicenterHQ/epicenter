@@ -1,5 +1,6 @@
 import { getContext, setContext } from 'svelte';
 
+import { getCommandLinkHandler } from './command-links.js';
 import {
 	type Command,
 	commandBindings,
@@ -11,7 +12,6 @@ import {
 	type Keyboard,
 	type KeyboardOptions,
 } from './keyboard.js';
-import { getCommandLinkHandler } from './command-links.js';
 
 const KEYBOARD_SCOPE_CONTEXT = Symbol('epicenter.keyboard.scope');
 

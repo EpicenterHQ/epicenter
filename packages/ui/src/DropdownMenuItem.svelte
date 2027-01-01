@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { DropdownMenu as DropdownMenuPrimitive } from 'bits-ui';
 
+	import { getCommandLinkHandler } from './command-links.js';
 	import { type Command, isCommandAvailable, runCommand } from './commands.js';
 	import MenuShortcut from './DropdownMenuShortcut.svelte';
 	import { ariaKeyShortcut } from './keyboard.js';
-	import { getCommandLinkHandler } from './command-links.js';
 	import Shortcut from './Shortcut.svelte';
 	import Spinner from './Spinner.svelte';
 	import { cn } from './utils.js';

@@ -56,7 +56,9 @@
 	const doc = $derived(docs[name]);
 	const related = $derived(examples.filter((e) => e.parts.includes(name)));
 	const selected = $derived(
-		related.find((e) => e.name === new URLSearchParams(hashQuery).get('example')) ??
+		related.find(
+			(e) => e.name === new URLSearchParams(hashQuery).get('example'),
+		) ??
 			related[0] ??
 			examples.find((e) => e.name === name) ??
 			examples.find((e) => e.name === 'Tasks')!,
@@ -155,7 +157,9 @@
 			class="w-full"
 			label="Documentation"
 			options={pages.map((value) => ({ value, label: value }))}
-			bind:value={() => name, (n) => (location.hash = '#/' + encodeURIComponent(n))}
+			bind:value={
+				() => name, (n) => (location.hash = '#/' + encodeURIComponent(n))
+			}
 		/>
 	</div>
 	<main class="min-w-0">

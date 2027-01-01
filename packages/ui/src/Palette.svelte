@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getCommandLinkHandler } from './command-links.js';
 	import {
 		type CommandGroup,
 		type IdentifiedCommand,
@@ -9,7 +10,6 @@
 	import { paletteResults } from './palette.js';
 	import { createPicker } from './picker.svelte.js';
 	import { isPlainClick } from './route.js';
-	import { getCommandLinkHandler } from './command-links.js';
 	import Shortcut from './Shortcut.svelte';
 
 	let {
