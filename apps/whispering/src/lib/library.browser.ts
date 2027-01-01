@@ -1,5 +1,3 @@
-import type { Database } from '@tursodatabase/database-wasm/vite';
-
 import schema from '../../library.sql?raw';
 
 export type NewRecording = {
@@ -10,32 +8,19 @@ export type NewRecording = {
 	originalTranscript?: string | null;
 };
 
-// Turso's worker shares OPFS handles within a page. Closing a second
-// connection would release both files underneath the first one.
-let open = false;
+// Turso shares OPFS handles within a page. Share the opening promise too:
+// closing a second connection would release the first one's files.
+let opening: ReturnType<typeof connectLibrary> | undefined;
 
-export async function openRecordings() {
-	if (open) throw new Error('The recording library is already open.');
-	if (!crossOriginIsolated) {
-		throw new Error('The recording library requires cross-origin isolation.');
-	}
-
-	open = true;
-	try {
-		const root = await navigator.storage.getDirectory();
-		const files = await root.getDirectoryHandle('recordings', { create: true });
-		const { connect } = await import('@tursodatabase/database-wasm/vite');
-		const db = await connect('whispering.sqlite');
-		try {
-			return await library(db, files);
-		} catch (error) {
-			await db.close();
-			throw error;
-		}
-	} catch (error) {
-		open = false;
+export function openRecordings() {
+	return (opening ??= connectLibrary().catch((error) => {
+		opening = undefined;
 		throw error;
-	}
+	}));
+}
+
+export async function closeRecordings() {
+	if (opening) await (await opening).close();
 }
 
 // A timeId encodes the start of the take. The file timestamp is closer to
@@ -49,7 +34,15 @@ function recordedAt(id: string, file: File) {
 	return new Date(file.lastModified).toISOString();
 }
 
-async function library(db: Database, files: FileSystemDirectoryHandle) {
+async function connectLibrary() {
+	if (!crossOriginIsolated) {
+		throw new Error('The recording library requires cross-origin isolation.');
+	}
+	const root = await navigator.storage.getDirectory();
+	const files = await root.getDirectoryHandle('recordings', { create: true });
+	const { connect } = await import('@tursodatabase/database-wasm/vite');
+	const db = await connect('whispering.sqlite');
+
 	async function finishDelete(id: string) {
 		try {
 			await files.removeEntry(`${id}.webm`);
@@ -61,28 +54,33 @@ async function library(db: Database, files: FileSystemDirectoryHandle) {
 		await db.run('DELETE FROM recordings WHERE id = ?', id);
 	}
 
-	await db.exec(schema);
-	const known = new Set<string>();
-	for (const { id, status } of await db.all(
-		'SELECT id, status FROM recordings',
-	)) {
-		if (status === 'deleting') await finishDelete(id);
-		else known.add(id);
-	}
+	try {
+		await db.exec(schema);
+		const known = new Set<string>();
+		for (const { id, status } of await db.all(
+			'SELECT id, status FROM recordings',
+		)) {
+			if (status === 'deleting') await finishDelete(id);
+			else known.add(id);
+		}
 
-	// A tab can close between committing audio and inserting its row.
-	// An interrupted writable leaves an empty file, never a playable take.
-	for await (const file of files.values()) {
-		if (file.kind !== 'file' || !file.name.endsWith('.webm')) continue;
-		const id = file.name.slice(0, -'.webm'.length);
-		if (!id || known.has(id)) continue;
-		const audio = await file.getFile();
-		if (!audio.size) continue;
-		await db.run(
-			'INSERT INTO recordings (id, recorded_at) VALUES (?, ?)',
-			id,
-			recordedAt(id, audio),
-		);
+		// A tab can close between committing audio and inserting its row.
+		// An interrupted writable leaves an empty file, never a playable take.
+		for await (const file of files.values()) {
+			if (file.kind !== 'file' || !file.name.endsWith('.webm')) continue;
+			const id = file.name.slice(0, -'.webm'.length);
+			if (!id || known.has(id)) continue;
+			const audio = await file.getFile();
+			if (!audio.size) continue;
+			await db.run(
+				'INSERT INTO recordings (id, recorded_at) VALUES (?, ?)',
+				id,
+				recordedAt(id, audio),
+			);
+		}
+	} catch (error) {
+		await db.close();
+		throw error;
 	}
 
 	// Serialize the whole operation, including file I/O outside SQL.
@@ -200,7 +198,7 @@ async function library(db: Database, files: FileSystemDirectoryHandle) {
 			try {
 				await pending;
 			} finally {
-				open = false;
+				opening = undefined;
 			}
 		},
 	};
