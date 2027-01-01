@@ -1,4 +1,8 @@
-export { type StaticFilesOptions, staticFiles } from './command/files.js';
+export {
+	directory,
+	type StaticFilesOptions,
+	staticFiles,
+} from './command/files.js';
 import { type Collection, collection } from './collection.js';
 import type { Fields } from './field.js';
 import { fileRecords as mappedFiles } from './file-records.js';

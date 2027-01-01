@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test';
 
 import { encodedLimit } from './limits.js';
-import { serveDocument } from './serve-document.js';
+import { type DocumentPort, serveDocument } from './serve-document.js';
+
+const handlerFor = (port: DocumentPort) => (request: Request) =>
+	serveDocument(request, port);
 
 const pull = { format: 'yjs', stateVector: 'AA==', generation: 1 };
 function post(body: RequestInit['body'], watch = false) {
@@ -19,7 +22,7 @@ test('generation, shape and bytes are checked before opening a watch or writing'
 	const unexpected = async (): Promise<never> => {
 		throw Error('should not dispatch');
 	};
-	const serve = serveDocument({
+	const serve = handlerFor({
 		exchange: unexpected,
 		watch: { generation: 1, listen: unexpected },
 	});
@@ -49,7 +52,7 @@ test('generation, shape and bytes are checked before opening a watch or writing'
 
 test('read-only access is enforced by the server, not just by the SDK', async () => {
 	let calls = 0;
-	const serve = serveDocument({
+	const serve = handlerFor({
 		readOnly: true,
 		async exchange() {
 			calls++;
@@ -65,7 +68,7 @@ test('read-only access is enforced by the server, not just by the SDK', async ()
 
 test('revocation interrupts a stalled upload and suppresses a delayed reply', async () => {
 	const upload = new AbortController();
-	const handler = serveDocument({
+	const handler = handlerFor({
 		signal: upload.signal,
 		async exchange() {
 			throw Error('unexpected');
@@ -75,7 +78,7 @@ test('revocation interrupts a stalled upload and suppresses a delayed reply', as
 	upload.abort();
 	expect((await pending).status).toBe(403);
 	const grant = new AbortController();
-	const serve = serveDocument({
+	const serve = handlerFor({
 		signal: grant.signal,
 		async exchange(_, signal) {
 			grant.abort();
@@ -91,7 +94,7 @@ test('revocation interrupts a stalled upload and suppresses a delayed reply', as
 test('revocation ends an open subscription and discards queued changes', async () => {
 	const grant = new AbortController();
 	let stopped = false;
-	const serve = serveDocument({
+	const serve = handlerFor({
 		signal: grant.signal,
 		async exchange() {
 			throw Error('unexpected');

@@ -14,7 +14,7 @@ const input = t.Object(
 	{ additionalProperties: false },
 );
 
-type DocumentPort = {
+export type DocumentPort = {
 	/** Permit pulls and subscriptions, but never dispatch an upload. */
 	readOnly?: boolean;
 	/** Abort when the authorization expires or is revoked. */
@@ -35,39 +35,40 @@ type DocumentPort = {
 
 /** Mount behind authorization for one document. The host owns the route,
  * storage and grant lifetime. A watch must end when the grant is withdrawn. */
-export function serveDocument(port: DocumentPort) {
-	return async (request: Request): Promise<Response> => {
-		if (request.method !== 'POST')
-			return new Response(null, { status: 405, headers: { allow: 'POST' } });
-		const mediaType = request.headers
-			.get('content-type')
-			?.split(';')[0]
-			?.trim()
-			.toLowerCase();
-		if (mediaType !== 'application/json')
-			return new Response(null, { status: 415 });
-		const signal = port.signal
-			? AbortSignal.any([request.signal, port.signal])
-			: request.signal;
-		if (signal.aborted) return new Response(null, { status: 403 });
-		const body = await readJson(request, signal, 2 * encodedLimit + 4096);
-		if (signal.aborted) return new Response(null, { status: 403 });
-		if (body === tooLarge) return new Response(null, { status: 413 });
-		if (!Check(input, body)) return new Response(null, { status: 400 });
-		if (port.readOnly && body.update !== undefined)
-			return new Response(null, { status: 403 });
-		if (request.headers.get('accept') !== 'application/x-ndjson') {
-			const reply = await port.exchange(body, signal);
-			if (!signal.aborted) return reply;
-			void reply.body?.cancel().catch(() => {});
-			return new Response(null, { status: 403 });
-		}
-		if (!port.watch) return new Response(null, { status: 406 });
-		if (body.update !== undefined) return new Response(null, { status: 400 });
-		if (body.generation !== port.watch.generation)
-			return new Response(null, { status: 409 });
-		return stream(signal, port.watch.listen, body.stateVector);
-	};
+export async function serveDocument(
+	request: Request,
+	port: DocumentPort,
+): Promise<Response> {
+	if (request.method !== 'POST')
+		return new Response(null, { status: 405, headers: { allow: 'POST' } });
+	const mediaType = request.headers
+		.get('content-type')
+		?.split(';')[0]
+		?.trim()
+		.toLowerCase();
+	if (mediaType !== 'application/json')
+		return new Response(null, { status: 415 });
+	const signal = port.signal
+		? AbortSignal.any([request.signal, port.signal])
+		: request.signal;
+	if (signal.aborted) return new Response(null, { status: 403 });
+	const body = await readJson(request, signal, 2 * encodedLimit + 4096);
+	if (signal.aborted) return new Response(null, { status: 403 });
+	if (body === tooLarge) return new Response(null, { status: 413 });
+	if (!Check(input, body)) return new Response(null, { status: 400 });
+	if (port.readOnly && body.update !== undefined)
+		return new Response(null, { status: 403 });
+	if (request.headers.get('accept') !== 'application/x-ndjson') {
+		const reply = await port.exchange(body, signal);
+		if (!signal.aborted) return reply;
+		void reply.body?.cancel().catch(() => {});
+		return new Response(null, { status: 403 });
+	}
+	if (!port.watch) return new Response(null, { status: 406 });
+	if (body.update !== undefined) return new Response(null, { status: 400 });
+	if (body.generation !== port.watch.generation)
+		return new Response(null, { status: 409 });
+	return stream(signal, port.watch.listen, body.stateVector);
 }
 
 function stream(

@@ -63,7 +63,10 @@ export function fileRecords(
 	withLock: <T>(run: () => Promise<T>) => Promise<T>,
 ): SourceStore & {
 	accepts(key: string): boolean;
-	page(cursor?: string): Promise<{
+	page(
+		cursor?: string,
+		limit?: number,
+	): Promise<{
 		records: { key: string; source: string }[];
 		nextCursor: string | null;
 	}>;
@@ -112,15 +115,16 @@ export function fileRecords(
 	}
 	return {
 		accepts,
-		async page(cursor) {
+		async page(cursor, limit = 32) {
+			const size = Math.min(32, Math.max(1, Math.trunc(limit) || 32));
 			return withLock(async () => {
-				const items = await rows(cursor, 33);
+				const items = await rows(cursor, size + 1);
 				const records = items
-					.slice(0, 32)
+					.slice(0, size)
 					.map(([key, source]) => ({ key, source }));
 				return {
 					records,
-					nextCursor: items.length > 32 ? records[31]!.key : null,
+					nextCursor: items.length > size ? records[size - 1]!.key : null,
 				};
 			});
 		},
@@ -141,6 +145,7 @@ export function fileRecords(
 				else {
 					check(next);
 					await replace(path, next, saved?.mode ?? 0o600);
+					if (current === null) return { ok: true, created: true };
 				}
 				return { ok: true };
 			});

@@ -6,7 +6,10 @@ import { limit, validText } from './record-text.js';
 type Row = { key: string; source: string };
 // Existing storage services can page at the source and preserve quota errors.
 type Records = {
-	list(cursor?: string): Promise<{ records: Row[]; nextCursor: string | null }>;
+	list(
+		cursor?: string,
+		limit?: number,
+	): Promise<{ records: Row[]; nextCursor: string | null }>;
 	get(key: string): Promise<Row | null>;
 	write(
 		key: string,
@@ -17,7 +20,7 @@ type Records = {
 
 function folder(sources: MarkdownFolder['sources']): Records {
 	return {
-		list: (cursor) => sources.page(cursor),
+		list: (cursor, limit) => sources.page(cursor, limit),
 		async get(key) {
 			const source = await sources.get(key);
 			return source === null ? null : { key, source };
@@ -35,7 +38,10 @@ function folder(sources: MarkdownFolder['sources']): Records {
 						},
 					},
 				};
-			return { status: next === null ? 204 : 200, body: { ok: true } };
+			return {
+				status: next === null ? 204 : result.created ? 201 : 200,
+				body: { ok: true },
+			};
 		},
 	};
 }
@@ -49,7 +55,8 @@ export async function serveRecords(
 	{
 		readOnly = false,
 		signal: lifetime,
-	}: { readOnly?: boolean; signal?: AbortSignal } = {},
+		maxBodyBytes = 12 * limit + 1024,
+	}: { readOnly?: boolean; signal?: AbortSignal; maxBodyBytes?: number } = {},
 ): Promise<Response> {
 	const signal = lifetime
 		? AbortSignal.any([request.signal, lifetime])
@@ -65,9 +72,18 @@ export async function serveRecords(
 	if (key === undefined) {
 		if (method !== 'GET')
 			return new Response(null, { status: 405, headers: { allow: 'GET' } });
-		const cursor = new URL(request.url).searchParams.get('cursor') ?? undefined;
+		const query = new URL(request.url).searchParams;
+		const cursor = query.get('cursor') ?? undefined;
+		const requested = query.has('limit')
+			? Number(query.get('limit'))
+			: undefined;
+		if (
+			requested !== undefined &&
+			(!Number.isSafeInteger(requested) || requested < 1)
+		)
+			return invalid();
 		if (cursor !== undefined && !validRecordKey(cursor)) return invalid();
-		const page = await store.list(cursor);
+		const page = await store.list(cursor, requested);
 		return signal.aborted ? denied() : Response.json(page);
 	}
 	if (
@@ -98,7 +114,13 @@ export async function serveRecords(
 	)
 		return new Response(null, { status: 415 });
 	// Two sources, each byte potentially escaped as six JSON characters.
-	const body = await readJson(request, signal, 12 * limit + 1024);
+	if (!Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1)
+		throw Error('Invalid record body limit');
+	const body = await readJson(
+		request,
+		signal,
+		Math.min(maxBodyBytes, 12 * limit + 1024),
+	);
 	if (signal.aborted) return denied();
 	if (body === tooLarge) return new Response(null, { status: 413 });
 	if (
@@ -111,6 +133,13 @@ export async function serveRecords(
 		return invalid();
 	const next = remove ? null : 'next' in body ? body.next : undefined;
 	if (!remove && typeof next !== 'string') return invalid();
+	for (const text of [body.base, next]) {
+		if (
+			typeof text === 'string' &&
+			new TextEncoder().encode(text).length > limit
+		)
+			return new Response(null, { status: 413 });
+	}
 	if (
 		(body.base !== null && !validText(body.base)) ||
 		(next !== null && (typeof next !== 'string' || !validText(next)))

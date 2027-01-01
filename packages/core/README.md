@@ -399,30 +399,54 @@ returns the same structured API. Pass a trusted map of keys to paths and a
 host-provided exclusive lock shared by all writers, held until the callback
 settles. External editors ignoring the lock can race a save.
 
-## Compose a client from known URLs
+## Start with the URL you know
 
 ```ts
-import { httpDocument, httpRecords } from '@epicenter/core/http'
+import { httpDocument, httpRecords, httpFiles } from '@epicenter/core/http'
 
-const app = {
-  lessons: httpRecords(new URL('courses/mandarin', base), { signal, send }),
-  tasks: httpDocument(new URL('boards/today', base), {
-    documentId, generation, signal, send,
-  }),
-}
+const board = httpDocument('https://example.org/boards/today')
+const lessons = httpRecords('https://example.org/courses/mandarin')
+const assets = httpFiles('https://example.org/assets')
 ```
 
-Here `base` ends in a slash. The host chooses the paths. Construction makes
-no requests: the first operation uses the endpoint directly. A document URL
-is the exact exchange target. A collection URL is a prefix for item keys;
-listing uses the collection itself, with an optional pagination cursor.
-Neither assumes a Cloud account or a particular version prefix.
+Import only what you need. No discovery request, shared root, or client
+registration. An exchange goes to the document URL itself. Record keys
+and relative file keys go beneath their respective URLs.
 
-By default requests omit credentials and reject redirects. For protected
-resources, construct the handles inside the connection that verified the
-owner-scoped document ID and generation. Its `send(url, init)` must check the
-target before attaching credentials, preserve the signal and reject redirects.
-Do not forward an authorized sender to an arbitrary user-supplied URL.
+A URL-only document is for a **public, permanent** address. The replica stores
+that exact URL and pins generation 1. Never recycle it for a different owner
+or document. Changing the path is a different binding, even on the same host.
+Queries and fragments aren't allowed. The SDK can't detect a server that
+silently replaces the content at the same URL and reuses the same generation.
+
+For an authenticated document, keep the grant separate from the URL:
+
+```ts
+const privateBoard = httpDocument(url, { documentId, generation, signal, send })
+```
+
+Use the verified owner-scoped ID and generation, not a display name. Private
+and public bindings aren't interchangeable. For records and files, pass
+`{ signal, send }` when necessary. By default requests omit credentials and
+reject redirects. A connection's `send(url, init)` must check the target
+before attaching credentials, preserve cancellation and reject redirects.
+
+## One read-only file mount
+
+```ts
+import { directory } from '@epicenter/bun'
+import { serveFile } from '@epicenter/core/http'
+
+const assets = directory('./downloads')
+// Inside an authorized route:
+return serveFile(request, assets, key)
+```
+
+Use a trusted directory. The decoded key may be nested, e.g.
+`docs/intro.txt`. No listings, hidden files, uploads or deletes. On the client
+`await assets.get(key)` returns a Blob or undefined for 404. Other HTTP
+failures reject. A download buffers the file on the client; use Fetch
+directly to stream very large files.
 
 ## One collection over Fetch
 
@@ -448,17 +472,12 @@ and conditional writes. It doesn't depend on Bun or Elysia.
 
 ## One document over Fetch
 
-Use `serveDocument` from `@epicenter/core/adapter` after the host has
+Use `serveDocument` from `@epicenter/core/http` after the host has
 authorized a request for a specific document. The handler does not choose
 a route, look up a user or open a database.
 
 ```ts
-const handle = serveDocument({
-  signal: grant.signal,
-  readOnly: grant.access === 'read',
-  exchange: (input, signal) => board.exchange(input, signal),
-})
-return handle(request)
+return serveDocument(request, board)
 ```
 
 Here `board.exchange` returns a Fetch Response with the Yjs difference,
@@ -469,10 +488,8 @@ before writing: aborting a request cannot roll back a committed edit.
 Optionally provide `watch: { generation, listen }`. Send the initial difference
 and then subsequent updates. End the subscription on reset or loss of access.
 Without a watch, the handler returns 406 for a stream request and the client
-can continue exchanging changes. The matching client adapter is
-`httpDocument(send, { destination, generation, signal })`. Bind the sender
-and destination to the same authorization; a caller-selected URL alone
-is not a document identity.
+can continue exchanging changes. On a protected route, the host must supply the
+authorized exchange and enforce its lifetime and read-only restrictions.
 
 ## Cloud over HTTP
 

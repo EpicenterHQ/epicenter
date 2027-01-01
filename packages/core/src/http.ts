@@ -2,9 +2,11 @@ import { recordRequest } from './cloud-http.js';
 import { recordCollection } from './document/cloud-client.js';
 import { httpDocument as bind } from './document/http-document.js';
 import { operations } from './document/transport.js';
+import { validFileKey } from './file-key.js';
 
 export { serveRecords } from './serve-records.js';
-export { serveDocument } from './document/serve-document.js';
+export { serveFile } from './serve-file.js';
+export { serveDocument, type DocumentPort } from './document/serve-document.js';
 
 type Transport = {
 	signal: AbortSignal;
@@ -27,19 +29,30 @@ function endpoint(value: string | URL) {
 const direct = (url: string, init: RequestInit) =>
 	fetch(url, { ...init, credentials: 'omit', redirect: 'error' });
 
-/** One exchange URL. The connection must supply the verified owner-scoped
- * document identity and generation; a URL alone identifies neither. */
+/** For public documents the exact permanent URL is the identity. Never
+ * reuse it for a different document. Private connections provide a verified
+ * identity and lifetime instead, even when the URL stays the same. */
 export function httpDocument(
 	value: string | URL,
-	{
-		documentId,
-		generation,
-		signal,
-		readOnly,
-		send = direct,
-	}: Transport & { documentId: string; generation: number; readOnly?: boolean },
+	access?: Transport & {
+		documentId: string;
+		generation: number;
+		readOnly?: boolean;
+	},
 ) {
 	const url = endpoint(value);
+	if (access === undefined) {
+		if (url.href.includes('?') || url.href.includes('#'))
+			throw Error(
+				'A public document needs a permanent URL without query or fragment',
+			);
+		return bind((init) => direct(url.href, init), {
+			signal: new AbortController().signal,
+			generation: 1,
+			destination: { server: url.href, id: 'public' },
+		});
+	}
+	const { documentId, generation, signal, readOnly, send = direct } = access;
 	return bind((init) => send(url.href, init), {
 		signal,
 		generation,
@@ -65,4 +78,34 @@ export function httpRecords(
 		return send(plan.path, { ...plan.init, signal });
 	});
 	return recordCollection(call, signal);
+}
+
+/** A read-only file tree. Each key is relative to this mount, not a URL. */
+export function httpFiles(
+	value: string | URL,
+	{ signal, send = direct }: Partial<Transport> = {},
+) {
+	const url = endpoint(value);
+	if (url.href.includes('?') || url.href.includes('#'))
+		throw Error('Expected a file mount without a query or fragment');
+	const root = url.href.replace(/\/$/, '');
+	return {
+		async get(key: string) {
+			if (!validFileKey(key)) throw Error('Expected a relative file key');
+			signal?.throwIfAborted();
+			const response = await send(
+				root + '/' + key.split('/').map(encodeURIComponent).join('/'),
+				{ method: 'GET', signal, redirect: 'error' },
+			);
+			if (response.status !== 200 || signal?.aborted) {
+				void response.body?.cancel().catch(() => {});
+				signal?.throwIfAborted();
+				if (response.status === 404) return undefined;
+				throw Error('File request failed: ' + response.status);
+			}
+			const blob = await response.blob();
+			signal?.throwIfAborted();
+			return blob;
+		},
+	};
 }

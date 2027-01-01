@@ -68,7 +68,7 @@ test('refuse unauthorized or invalid writes without changing the folder', async 
 	expect(
 		(await serveRecords(write('x'.repeat(256 * 1024 + 1)), f.folder, 'today'))
 			.status,
-	).toBe(422);
+	).toBe(413);
 	const typed = fileRecords(f.dir, f.lock, {});
 	expect('sources' in typed).toBe(false);
 	// @ts-expect-error A schema-checked handle must never fall through to a raw write.
