@@ -19,7 +19,7 @@
 
 	let {
 		item,
-		search,
+		words,
 		opened,
 		checked,
 		travel,
@@ -27,7 +27,7 @@
 		ontranscribe,
 	}: {
 		item: Listed;
-		search: string;
+		words: string[];
 		opened: boolean;
 		checked?: boolean;
 		travel: boolean;
@@ -87,7 +87,7 @@
 				class="text-foreground block truncate @max-lg:line-clamp-2 @max-lg:whitespace-normal"
 				style:view-transition-name={name}
 			>
-				{#each excerpt(item.text, search, 160) as part}
+				{#each excerpt(item.text, words, 160) as part}
 					{#if part.hit}<mark class="rounded-sm bg-yellow-500/30 text-inherit"
 							>{part.text}</mark
 						>{:else}{part.text}{/if}

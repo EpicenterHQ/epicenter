@@ -21,7 +21,7 @@
 	import { messageOf } from 'wellcrafted/error';
 	import { mutation, query, resultMutationOptions, runMutation } from 'wellcrafted/query';
 
-	import { groupByDay, matches, recentRecordings } from '#lib/feed.ts';
+	import { groupByDay, matches, recentRecordings, searchWords } from '#lib/feed.ts';
 	import { copies, revealRecording, toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 	import { recordings } from '#lib/recordings.ts';
@@ -44,7 +44,8 @@
 	const rows = $derived(historyError ? [] : (list.data?.rows ?? []));
 	const newestFirst = $derived(rows.toReversed());
 	let search = $state('');
-	const searching = $derived(!!search.trim());
+	const words = $derived(searchWords(search));
+	const searching = $derived(words.length > 0);
 	const focus = createRovingFocus();
 	// No set outside Select mode. An empty set means Select is on with no targets.
 	let selected = $state.raw<ReadonlySet<string>>();
@@ -66,7 +67,7 @@
 
 	const found = $derived(
 		searching
-			? newestFirst.filter((r) => matches(r.text, search))
+			? newestFirst.filter((r) => matches(r.text, words))
 			: newestFirst,
 	);
 	const days = $derived(groupByDay(found));
@@ -620,7 +621,7 @@
 						{#each visible as r (r.id)}
 							<ListRow
 								item={r}
-								{search}
+								{words}
 								opened={r.id === openId}
 								checked={selected?.has(r.id)}
 								travel={newest.includes(r)}
