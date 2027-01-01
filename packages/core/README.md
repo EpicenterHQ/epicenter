@@ -68,9 +68,9 @@ export default defineEpicenter({
 
 ### Local state
 
-Local means local to the process or browser that opened the store. Bind
-Bun storage to the home with `localFor(home)` from `@epicenter/bun`. An
-app can use that store inside an action. The browser calls the action,
+Local means local to the process or browser that opened the store. For example,
+`bun.document('tasks', schema, { directory: join(home, '.epicenter', 'documents') })`
+from `@epicenter/bun` gives an action a document in a specific home. The browser calls the action,
 not the store. Opening a same-named document or database in the browser
 uses independent storage. Document sync is explicit; SQL files do not sync.
 
@@ -115,12 +115,15 @@ epicenter build [<app>]              build every app's UI (or one) with Vite
 
 ### Application authorization
 
-For an app that needs both permissions, configure `const client = cloud(registration)`
-and call `client.connect()` to receive the space and model together.
+Local-only apps need no registration. For Cloud access, register the app
+with the issuer once. The public client ID identifies the app, not a user or
+a destination. Each user chooses a space when approving data access.
 
-Browser and Bun each provide `cloud(registration).space()` for a single
-space and `cloud(registration).model()` for Intelligence. Both use Core's
-OAuth client with runtime-specific callbacks. Bind each local replica
+In [Browser](../browser/README.md) or [Bun](../bun/README.md), request only
+the capabilities you need with `await cloud.connect({ ...registration, space: true })`.
+Check the Result before using `data.space`. Request `model: true` instead
+for Intelligence, or include both flags for both handles. Browser uses an
+HTTPS callback; Bun needs a registered loopback port and a URL presenter. Bind each local replica
 to its original destination on first exchange. Connecting alone sends
 no edits. Reconnect explicitly after expiration. Applications never read
 or persist a refresh token.

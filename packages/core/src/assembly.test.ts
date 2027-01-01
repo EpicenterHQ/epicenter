@@ -42,7 +42,6 @@ test('pages and action groups register independently under the same or different
 			morning: { cron, action: 'archive.get', input: { id: 'a' } },
 			evening: { cron, action: 'tasks.list' },
 		},
-		data: {},
 		fetch: () => undefined,
 	});
 	expectTypeOf<ActionAddress<typeof home.registrations>>().toEqualTypeOf<
@@ -65,7 +64,6 @@ test('pages and action groups register independently under the same or different
 	expect(program.apps.archive?.description).toBe('archive');
 	expect(program.apps.archive?.ui).toBeUndefined();
 	expect(program.schedules?.[0]?.target.key).toEqual(['archive', 'get']);
-	expect(program.data).toEqual({});
 	expect(typeof program.fetch).toBe('function');
 });
 
@@ -89,6 +87,10 @@ test('a page can be the only entry in a home', () => {
 });
 
 test('misspelled options and invalid declarations cannot disappear during registration', () => {
+	expect(() =>
+		// @ts-expect-error Collections belong to the actions that use them.
+		defineEpicenter({ actions, data: {} }),
+	).toThrow('Unknown defineEpicenter option: data');
 	const typo = { actions, mcpTools: ['tasks.get'] };
 	expect(() => defineEpicenter(typo)).toThrow('mcpTools');
 	expect(() =>

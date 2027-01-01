@@ -2,11 +2,11 @@ import { expect, test } from 'bun:test';
 
 import { unwrap } from 'wellcrafted/result';
 
-import { local, materialize, read, sync } from './index';
+import { document, materialize, read, sync } from './index';
 
 test('two offline editors move and repaint one rectangle and merge its caption', async () => {
-	const left = local.document('floor-plan'),
-		right = local.document('second-device');
+	const left = document('floor-plan'),
+		right = document('second-device');
 	await using a = unwrap(await left.open());
 	await using b = unwrap(await right.open());
 	const shapes = a.collection('shapes');
@@ -33,7 +33,7 @@ test('two offline editors move and repaint one rectangle and merge its caption',
 });
 
 test('fields are detached, replacements retain text and late edits cannot recreate a row', async () => {
-	await using board = unwrap(await local.document('revisions').open());
+	await using board = unwrap(await document('revisions').open());
 	const shapes = board.collection('shapes');
 	const points = [1, 2];
 	unwrap(shapes.set('a', { points }));
@@ -59,7 +59,7 @@ test('fields are detached, replacements retain text and late edits cannot recrea
 });
 
 test('closing one editor cancels its listeners and revokes collection writes', async () => {
-	const ref = local.document('shared-plan');
+	const ref = document('shared-plan');
 	const a = unwrap(await ref.open());
 	await using b = unwrap(await ref.open());
 	const shapes = a.collection('shapes');
@@ -81,7 +81,7 @@ test('closing one editor cancels its listeners and revokes collection writes', a
 });
 
 test('one transaction accepts disjoint ranges or rejects the entire stale or invalid batch', async () => {
-	await using notebook = unwrap(await local.document('ranges').open());
+	await using notebook = unwrap(await document('ranges').open());
 	const notes = notebook.collection('notes');
 	unwrap(notes.set('one', {}));
 	const body = notes.text('one');

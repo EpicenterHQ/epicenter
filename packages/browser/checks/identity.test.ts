@@ -3,7 +3,8 @@ import { expect, test } from 'bun:test';
 import * as Y from '@y/y';
 import { chromium, webkit } from 'playwright';
 
-import type { DocumentHandle, Space } from '../src/index.js';
+import type { Space } from '../src/cloud.js';
+import type { DocumentHandle } from '../src/index.js';
 
 declare global {
 	interface Window {
@@ -122,16 +123,17 @@ for (const engine of [chromium, webkit]) {
 				await Promise.all([page.goto(site), other.goto(site)]);
 				await other.evaluate(async () => {
 					const url = '/client.js';
-					const { local } = await import(url);
+					const sdk = await import(url);
 					Object.assign(window, {
-						stale: (await local.document('tasks').open()).data,
+						stale: (await sdk.document('tasks').open()).data,
 					});
 				});
 				expect(
 					await page.evaluate(async () => {
 						const url = '/client.js';
-						const { local, pull } = await import(url);
-						const ref = local.document('tasks');
+						const sdk = await import(url);
+						const { pull } = sdk;
+						const ref = sdk.document('tasks');
 						return [
 							(await ref.open()).error?.name,
 							(
@@ -139,7 +141,7 @@ for (const engine of [chromium, webkit]) {
 									throw Error('unexpected exchange');
 								})
 							).error?.name,
-							(await local.removeDocument('tasks')).error?.name,
+							(await sdk.removeDocument('tasks')).error?.name,
 						];
 					}),
 				).toEqual(['DocumentBusy', 'DocumentBusy', 'DocumentBusy']);
@@ -149,8 +151,8 @@ for (const engine of [chromium, webkit]) {
 				await context.setOffline(true);
 				await page.evaluate(async () => {
 					const url = '/client.js';
-					const { local } = await import(url);
-					const tasks = (await local.document('tasks').open()).data;
+					const sdk = await import(url);
+					const tasks = (await sdk.document('tasks').open()).data;
 					if ((await tasks.map('tasks').set('one', 'offline')).error)
 						throw Error('Save failed');
 					if ((await tasks.close()).error) throw Error('Close failed');
@@ -167,13 +169,18 @@ for (const engine of [chromium, webkit]) {
 				const ask = async (tab: typeof page) =>
 					tab.evaluate(async (issuer) => {
 						const url = '/client.js';
-						const { local, cloud } = await import(url);
-						const { data: tasks, error } = await local.document('tasks').open();
+						const sdk = await import(url);
+						const { cloud } = sdk;
+						const { data: tasks, error } = await sdk.document('tasks').open();
 						if (error && error.name !== 'DocumentBusy')
 							throw Error(error.message);
 						const account = (
-							await cloud({ server: issuer, clientId: 'tasks' }).space()
-						).data;
+							await cloud.connect({
+								server: issuer,
+								clientId: 'tasks',
+								space: true,
+							})
+						).data.space;
 						Object.assign(window, { account, tasks });
 						return account.id;
 					}, issuer);
@@ -182,7 +189,8 @@ for (const engine of [chromium, webkit]) {
 				expect(
 					await page.evaluate(async () => {
 						const url = '/client.js';
-						const { local, sync } = await import(url);
+						const sdk = await import(url);
+						const { sync } = sdk;
 						const { account, tasks } = window;
 						const { error } = await sync(tasks, account);
 						if (error) throw Error(error.message);
@@ -192,12 +200,12 @@ for (const engine of [chromium, webkit]) {
 							(await sync(tasks, account)).error?.name === 'Aborted';
 						if ((await tasks.map('tasks').set('one', 'after disconnect')).error)
 							throw Error('Save failed');
-						const sibling = (await local.document('tasks').open()).data;
+						const sibling = (await sdk.document('tasks').open()).data;
 						if ((await tasks.close()).error || (await sibling.close()).error)
 							throw Error('Close failed');
 						return [
 							tasks !== sibling,
-							(await local.documents()).data,
+							(await sdk.documents()).data,
 							names,
 							stopped,
 							(await indexedDB.databases()).length,
@@ -226,8 +234,8 @@ for (const engine of [chromium, webkit]) {
 				expect(
 					await page.evaluate(async () => {
 						const url = '/client.js';
-						const { local } = await import(url);
-						return (await local.document('tasks').open()).data
+						const sdk = await import(url);
+						return (await sdk.document('tasks').open()).data
 							.map('tasks')
 							.get('one');
 					}),
@@ -236,11 +244,18 @@ for (const engine of [chromium, webkit]) {
 				expect(
 					await page.evaluate(async (issuer) => {
 						const url = '/client.js';
-						const { local, cloud, pull } = await import(url);
-						const tasks = (await local.document('tasks').open()).data;
+						const sdk = await import(url);
+						const { cloud, pull } = sdk;
+						const tasks = (await sdk.document('tasks').open()).data;
 						const { error } = await pull(
 							tasks,
-							(await cloud({ server: issuer, clientId: 'tasks' }).space()).data,
+							(
+								await cloud.connect({
+									server: issuer,
+									clientId: 'tasks',
+									space: true,
+								})
+							).data.space,
 						);
 						if (error) throw Error(error.message);
 						return tasks.map('tasks').get('one');
@@ -263,17 +278,17 @@ for (const engine of [chromium, webkit]) {
 				]);
 				await page.evaluate(async () => {
 					const url = '/client.js';
-					const { local } = await import(url);
-					await local.removeDocument('tasks');
+					const sdk = await import(url);
+					await sdk.removeDocument('tasks');
 				});
 				expect(
 					await other.evaluate(async () => {
 						const url = '/client.js';
-						const { local } = await import(url);
+						const sdk = await import(url);
 						const { stale } = window;
 						return [
 							stale.signal.aborted,
-							(await local.documents()).data,
+							(await sdk.documents()).data,
 							(await indexedDB.databases()).map((row) => row.name),
 						];
 					}),
@@ -282,12 +297,19 @@ for (const engine of [chromium, webkit]) {
 				expect(
 					await page.evaluate(async (issuer) => {
 						const url = '/client.js';
-						const { local, cloud, pull } = await import(url);
-						const tasks = (await local.document('tasks').open()).data;
+						const sdk = await import(url);
+						const { cloud, pull } = sdk;
+						const tasks = (await sdk.document('tasks').open()).data;
 						const before = tasks.map('tasks').entries();
 						const { error } = await pull(
 							tasks,
-							(await cloud({ server: issuer, clientId: 'tasks' }).space()).data,
+							(
+								await cloud.connect({
+									server: issuer,
+									clientId: 'tasks',
+									space: true,
+								})
+							).data.space,
 						);
 						if (error) throw Error(error.message);
 						return [before, tasks.map('tasks').get('one')];
@@ -297,7 +319,8 @@ for (const engine of [chromium, webkit]) {
 				expect(
 					await page.evaluate(async () => {
 						const url = '/client.js';
-						const { local, pull } = await import(url);
+						const sdk = await import(url);
+						const { pull } = sdk;
 						const db = await new Promise<IDBDatabase>((resolve, reject) => {
 							const open = indexedDB.open('epicenter:documents:tasks');
 							open.onsuccess = () => resolve(open.result);
@@ -314,7 +337,7 @@ for (const engine of [chromium, webkit]) {
 							db.close();
 						}
 						let contacted = false;
-						const result = await pull(local.document('tasks'), async () => {
+						const result = await pull(sdk.document('tasks'), async () => {
 							contacted = true;
 							throw Error('Should not exchange');
 						});
@@ -324,7 +347,7 @@ for (const engine of [chromium, webkit]) {
 				// An unmanaged connection cannot be forced closed by the SDK.
 				const blocked = await page.evaluate(async () => {
 					const url = '/client.js';
-					const { local } = await import(url);
+					const sdk = await import(url);
 					const name = (await indexedDB.databases()).find(
 						(row) => row.name !== 'unrelated',
 					)!.name!;
@@ -334,7 +357,7 @@ for (const engine of [chromium, webkit]) {
 						request.onerror = () => reject(request.error);
 					});
 					try {
-						return (await local.removeDocument('tasks')).error?.message;
+						return (await sdk.removeDocument('tasks')).error?.message;
 					} finally {
 						db.close();
 					}
@@ -342,8 +365,8 @@ for (const engine of [chromium, webkit]) {
 				expect(blocked).toContain('Removal pending');
 				await page.evaluate(async () => {
 					const url = '/client.js';
-					const { local } = await import(url);
-					await local.removeDocument('tasks');
+					const sdk = await import(url);
+					await sdk.removeDocument('tasks');
 				});
 			} finally {
 				server.destroy();

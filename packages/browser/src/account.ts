@@ -2,7 +2,7 @@ import { oauthClient, type Registration } from '@epicenter/core/oauth';
 export type { Space, Model } from '@epicenter/core/oauth';
 
 // Open synchronously inside the click handler. The issuer never receives an opener message.
-export const cloud = oauthClient<Registration>((_, issuer) => {
+export const { connect } = oauthClient<Registration>((_, issuer) => {
 	if (globalThis.location?.protocol !== 'https:' || location.origin === issuer)
 		throw Error('Invalid application origin');
 	const popup = window.open(

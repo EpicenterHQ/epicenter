@@ -46,6 +46,7 @@ async function fixture(t, app) {
 				BETTER_AUTH_SECRET: randomUUID(),
 				BETTER_AUTH_URL: issuer,
 				ADMIN_ACCOUNTS: owner,
+				LOCAL_BLOB_FIXTURE: '1',
 				PAID_ACCOUNTS: owner + ',' + other,
 				ALLOW_SIGNUP: false,
 				RESEND_API_KEY: 'fake',
@@ -153,6 +154,12 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 			const path = req.url.split('?')[0];
 			res.setHeader('referrer-policy', 'no-referrer');
 			res.setHeader('cache-control', 'no-store');
+			if (path === '/notebook.js')
+				return res
+					.writeHead(200, { 'content-type': 'text/javascript' })
+					.end(
+						readFileSync(new URL('./attachment-notebook.js', import.meta.url)),
+					);
 			if (path === '/sdk.js')
 				return res
 					.writeHead(200, { 'content-type': 'text/javascript' })
@@ -165,7 +172,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 			res
 				.writeHead(200, { 'content-type': 'text/html' })
 				.end(
-					'<script type=module>import * as sdk from "/sdk.js";window.sdk=sdk</script>',
+					'<script type=importmap>{"imports":{"@epicenter/browser":"/sdk.js"}}</script><script type=module>import * as sdk from "/sdk.js";import {openNotebook} from "/notebook.js";Object.assign(window,{sdk,openNotebook})</script>',
 				);
 		},
 	);
@@ -233,7 +240,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 			{ issuer, clientId, reconnect },
 		);
 		const consent = await popup;
-		await consent.waitForSelector('#yes:enabled');
+		await consent.waitForSelector('#blobs:visible');
 		if (choice === 1)
 			await consent.selectOption('#space', {
 				label: await consent
@@ -245,6 +252,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 			await consent.selectOption('#space', '');
 			await consent.fill('#name', choice);
 		}
+		if (choice) await consent.check('#blobs');
 		await consent.click(choice ? '#yes' : '#no');
 		const result = await page.evaluate(async () => {
 			const { data, error } = await window.pending;
@@ -256,14 +264,15 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 		assert.equal(me, reads + (choice ? 1 : 0));
 	}
 	const page = await profile();
-	assert.equal(await page.evaluate(() => typeof sdk.cloud), 'function');
+	assert.equal(await page.evaluate(() => typeof sdk.cloud), 'object');
+	assert.equal(await page.evaluate(() => typeof sdk.cloud.connect), 'function');
 	await approve(page, null, 'ApprovalCancelled');
 	await approve(page, 'Mandarin');
 	assert.equal(await page.evaluate(() => window.account.name), 'Mandarin');
 	const edit = async (page, value) =>
 		page.evaluate(
 			async ({ name, value }) => {
-				const { data: doc } = await sdk.local.document(name).open();
+				const { data: doc } = await sdk.document(name).open();
 				if (doc.collection('words').set(value, { word: value }).error)
 					throw Error('edit');
 				if ((await doc.close()).error) throw Error('save');
@@ -273,21 +282,35 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 	const exchange = (page, op = 'sync') =>
 		page.evaluate(
 			async ({ name, op }) =>
-				(await sdk[op](sdk.local.document(name), window.account)).error?.name ??
-				null,
+				(await sdk[op](sdk.document(name), window.account)).error?.name ?? null,
 			{ name, op },
 		);
 	const read = (page, key) =>
 		page.evaluate(
 			async ({ name, key }) => {
-				const { data: doc } = await sdk.local.document(name).open();
+				const { data: doc } = await sdk.document(name).open();
 				const word = doc.collection('words').get(key)?.fields.word;
 				await doc.close();
 				return word;
 			},
 			{ name, key },
 		);
+	// A notebook can arrive before its attachment. Neither selecting a file
+	// nor exchanging the reference transfers the bytes to the other profile.
+	const attachment = 'cover 東京';
+	let transfers = 0;
+	page.on('request', (request) => {
+		if (new URL(request.url()).pathname.startsWith('/v1/blobs/')) transfers++;
+	});
+	await page.evaluate(async (id) => {
+		const file = new File(['local only'], 'private.txt', {
+			type: 'text/plain',
+		});
+		const saved = await sdk.blobs('attachments').put(id, file);
+		if (saved.error) throw Error(saved.error.message);
+	}, attachment);
 	await edit(page, '明天');
+	await edit(page, attachment);
 	assert.equal(documents, 0);
 	assert.equal(await exchange(page), null);
 	assert.equal(documents, 2);
@@ -295,6 +318,49 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 	await approve(fresh, 1);
 	assert.equal(await exchange(fresh, 'pull'), null);
 	assert.equal(await read(fresh, '明天'), '明天');
+	assert.equal(await read(fresh, attachment), attachment);
+	assert.equal(transfers, 0);
+	const remoteFile = (tab) =>
+		tab.evaluate(async (id) => {
+			const { data, error } = await window.account.blobs('attachments').get(id);
+			if (error) throw Error(error.message);
+			return data && [await data.text(), data.type, data instanceof File];
+		}, attachment);
+	assert.equal(await remoteFile(fresh), null);
+	await page.evaluate(async (id) => {
+		const { data } = await sdk.blobs('attachments').get(id);
+		const result = await window.account.blobs('attachments').put(id, data);
+		if (result.error) throw Error(result.error.message);
+	}, attachment);
+	assert.deepEqual(await remoteFile(fresh), [
+		'local only',
+		'text/plain',
+		false,
+	]);
+	assert.deepEqual(
+		await fresh.evaluate(
+			async () => (await window.account.blobs('attachments').keys()).data,
+		),
+		[attachment],
+	);
+	assert.equal(
+		await fresh.evaluate(
+			async (id) => (await window.account.blobs('attachments').delete(id)).data,
+			attachment,
+		),
+		true,
+	);
+	assert.equal(await remoteFile(page), null);
+	assert.equal(
+		await page.evaluate(
+			async (id) => (await sdk.blobs('attachments').get(id)).data.text(),
+			attachment,
+		),
+		'local only',
+	);
+	t.diagnostic(
+		'sync sent only the reference; explicit upload, key inventory and deletion kept local bytes',
+	);
 	t.diagnostic('cancel, consent, /me, explicit sync, fresh-profile readback');
 	const denied = async (page, error = 'DestinationMismatch') => {
 		const before = documents;
@@ -302,6 +368,108 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 			assert.equal(await exchange(page, op), error, op);
 		assert.equal(documents, before);
 	};
+	const beforeFiles = transfers;
+	await page.context().setOffline(true);
+	const { note, id } = await page.evaluate(async () => {
+		window.book = await window.openNotebook();
+		const note = await window.book.write('Tokyo', 'See the receipt.');
+		const id = await window.book.attach(
+			note,
+			new File(['train'], '切符.txt', { type: 'text/plain' }),
+		);
+		// Simulate interruption after the bytes committed but before the link was saved.
+		const result = await sdk
+			.blobs('field-notebook-files')
+			.put('interrupted', new Blob(['taxi']));
+		if (result.error) throw Error(result.error.message);
+		await window.book.close();
+		window.book = await window.openNotebook();
+		return { note, id };
+	});
+	assert.deepEqual(await page.evaluate(() => window.book.inventory()), {
+		missing: [],
+		unlinked: ['interrupted'],
+	});
+	await page.evaluate(
+		(note) => window.book.recover(note, 'interrupted', 'taxi.txt'),
+		note,
+	);
+	await page.context().setOffline(false);
+	await page.evaluate(async () => {
+		window.files = await window.book.sync(window.account);
+	});
+	const received = await fresh.evaluate(async (note) => {
+		window.book = await window.openNotebook();
+		window.files = await window.book.sync(window.account);
+		return window.book.read(note);
+	}, note);
+	assert.equal(received.body, 'See the receipt.');
+	assert.equal(
+		received.attachments.find((row) => row.key === id).fields.filename,
+		'切符.txt',
+	);
+	assert.equal(transfers, beforeFiles);
+	assert.deepEqual(
+		(await fresh.evaluate(() => window.book.inventory())).missing.sort(),
+		[id, 'interrupted'].sort(),
+	);
+	assert.equal(
+		await fresh.evaluate((id) => window.files.download(id), id),
+		false,
+	);
+	// The server commits, then the reply disappears. Reopening must not replay a PUT.
+	let puts = 0;
+	const wire = await page.context().newCDPSession(page);
+	await wire.send('Fetch.enable', {
+		patterns: [
+			{
+				urlPattern: '*/v1/blobs/field-notebook-files/*',
+				requestStage: 'Response',
+			},
+		],
+	});
+	wire.on(
+		'Fetch.requestPaused',
+		async ({ requestId, request, responseStatusCode }) => {
+			if (request.method !== 'PUT')
+				return wire.send('Fetch.continueRequest', { requestId });
+			puts++;
+			assert.equal(responseStatusCode, 200);
+			await wire.send('Fetch.failRequest', {
+				requestId,
+				errorReason: 'Failed',
+			});
+		},
+	);
+	await assert.rejects(page.evaluate((id) => window.files.upload(id), id));
+	await page.evaluate(async () => {
+		await window.book.close();
+		window.book = await window.openNotebook();
+		window.files = await window.book.sync(window.account);
+	});
+	assert.deepEqual(await page.evaluate(() => window.files.uploaded()), [id]);
+	assert.equal(puts, 1);
+	await wire.detach();
+	assert.equal(
+		await fresh.evaluate((id) => window.files.download(id), id),
+		true,
+	);
+	await fresh.context().setOffline(true);
+	assert.deepEqual(
+		await fresh.evaluate(async (id) => {
+			await window.book.close();
+			window.book = await window.openNotebook();
+			const file = await window.book.file(id);
+			return [await file.text(), file.type, await window.book.inventory()];
+		}, id),
+		['train', 'text/plain', { missing: ['interrupted'], unlinked: [] }],
+	);
+	await fresh.context().setOffline(false);
+	await fresh.evaluate(() => window.book.close());
+	await page.evaluate(() => window.book.close());
+	t.diagnostic(
+		'offline notebook: recovered unlinked bytes, reconciled a lost receipt and read the downloaded file offline',
+	);
 	const original = await page.evaluate(() => window.account.id);
 	await page.evaluate(() => window.account.disconnect());
 	await denied(page, 'Aborted');
@@ -318,7 +486,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 	await session(page.context(), alice);
 	await approve(tab, 1);
 	await tab.evaluate(async (name) => {
-		window.held = (await sdk.local.document(name).open()).data;
+		window.held = (await sdk.document(name).open()).data;
 	}, name);
 	await denied(page, 'DocumentBusy');
 	await tab.evaluate(() => window.held.close());
@@ -337,7 +505,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 	assert.equal(await page.evaluate(() => window.account.id), original);
 	let before = documents;
 	const race = await page.evaluate(async () => {
-		const { data: handle } = await sdk.local.document('race').open();
+		const { data: handle } = await sdk.document('race').open();
 		const outcomes = await Promise.all(
 			[window.account, window.bobAccount].map((peer) => sdk.pull(handle, peer)),
 		);
@@ -352,10 +520,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 		await page.evaluate(
 			(name) =>
 				sdk
-					.pull(
-						sdk.local.document(name),
-						sdk.atGeneration(window.account, name, 1),
-					)
+					.pull(sdk.document(name), sdk.atGeneration(window.account, name, 1))
 					.then((r) => r.error?.name),
 			name,
 		),
@@ -397,8 +562,8 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 				return result;
 			};
 			try {
-				return (await sdk.sync(sdk.local.document('aborted'), window.account))
-					.error?.name;
+				return (await sdk.sync(sdk.document('aborted'), window.account)).error
+					?.name;
 			} finally {
 				IDBObjectStore.prototype.put = put;
 			}
@@ -408,7 +573,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 	assert.equal(documents, before);
 	assert.equal(
 		await page.evaluate(async (name) => {
-			const result = await sdk.sync(sdk.local.document(name), async () => {
+			const result = await sdk.sync(sdk.document(name), async () => {
 				throw Error('unverified transport invoked');
 			});
 			return result.error?.name;
@@ -473,8 +638,13 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 	assert.equal(
 		await page.evaluate(
 			async () =>
-				(await sdk.cloud({ clientId: 'public', server: undefined }).space())
-					.error.name,
+				(
+					await sdk.cloud.connect({
+						clientId: 'public',
+						server: undefined,
+						space: true,
+					})
+				).error.name,
 		),
 		'InvalidIssuer',
 	);

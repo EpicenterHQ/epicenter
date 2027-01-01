@@ -10,7 +10,7 @@ await $`tsc -p tsconfig.json`;
 // The URL import stands alone. Installed callers share the same engine
 // even when a page imports both the browser client and the host adapter.
 const installed = await Bun.build({
-	entrypoints: ['src/index.ts', 'src/adapter.ts'],
+	entrypoints: ['src/index.ts', 'src/adapter.ts', 'src/cloud.ts'],
 	target: 'browser',
 	minify: true,
 	splitting: true,
@@ -19,7 +19,7 @@ const installed = await Bun.build({
 });
 if (!installed.success) throw new AggregateError(installed.logs);
 const standalone = await Bun.build({
-	entrypoints: ['src/index.ts'],
+	entrypoints: ['src/standalone.ts'],
 	target: 'browser',
 	minify: true,
 });

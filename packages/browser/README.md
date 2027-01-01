@@ -1,16 +1,62 @@
 # @epicenter/browser
 
-Open a local document without an account. Connect to a space for remote data,
-ask for Intelligence independently and decide when to synchronize. This
-generation uses fresh IndexedDB databases named `epicenter:documents:<name>`
+Write locally without an account. Connecting to a space and syncing a
+document are separate actions.
+
+## Run the notebook
+
+With a recent Bun, run the [starter](starter/) included in the package:
+
+```sh
+mkdir my-notebook && cd my-notebook
+bun add @epicenter/browser
+cp node_modules/@epicenter/browser/starter/{index.html,notebook.ts,serve.ts} .
+bun run serve.ts
+```
+
+Open the printed URL. Bun bundles [notebook.ts](starter/notebook.ts) for the
+browser. Each note has a typed creation date and an editable text body.
+Its first line appears in the note picker.
+
+**Smoke test:** Choose **New note**, type two lines, and wait for **Saved in
+this browser**. Add another note, switch between them, then reload after
+saving. Both should remain. With the page open, stop the server and keep
+editing. Restart it at the same origin before reloading. The editor works
+offline; the page itself isn't cached for offline launch.
+
+**Optional Cloud:** Use an issuer you trust. A signed-in administrator on
+that issuer must register the app at `/apps/new` with the exact callback
+`https://<app-host>/callback`. Registration isn't self-service. Serve the
+starter through HTTPS on a different origin from the issuer, forwarding
+both routes to [serve.ts](starter/serve.ts). Set `registration.server` to
+the issuer origin and `registration.clientId` to the supplied public ID in
+`notebook.ts`, then restart Bun. HTTP localhost is for local editing only.
+The HTTPS origin has its own browser storage.
+
+In a disposable space, **Connect** should show the space name without
+transferring notes. **Sync now** exchanges the whole notebook once. Later
+edits stay local until you click again. Disconnecting doesn't erase notes
+or undo the first sync's destination binding.
+
+## Choose storage
+
+Import top-level functions from `@epicenter/browser`. The examples use
+`import * as browser` to distinguish `browser.document` from the DOM.
+For account access, `@epicenter/browser/cloud` exports `connect` and the
+types `Space` and `Model`. If serving the standalone ES module by URL
+instead, import `dist/epicenter.js` as a namespace and use its
+`cloud.connect` alongside its document functions.
+
+This generation uses fresh IndexedDB databases named `epicenter:documents:<name>`
 and worker SQLite directories named `epicenter-sqlite-<name>`. It never imports
 or deletes prior layouts.
 
 | When the app needs… | Open | Value |
 | --- | --- | --- |
-| Collaborative rows | `await local.document(name).open()` | Named collections of fields and text |
+| Collaborative rows | `await browser.document(name).open()` | Named collections of fields and text |
+| Binary attachments | `browser.blobs(name)` | Native Blob values in IndexedDB |
 | Independent online records | `space.records(name, fields)` | Typed Markdown |
-| Many local rows, indexes or SQL | `await local.sqlite(name)` in the [existing worker entry](#query-a-local-sqlite-file) | SQL rows |
+| Many local rows, indexes or SQL | `await sqlite(name)` in the [existing worker entry](#query-a-local-sqlite-file) | SQL rows |
 
 ## Collections
 
@@ -25,10 +71,11 @@ document with different declarations. Neither declaration changes what sync
 stores or sends.
 
 ```ts
-import { field, local } from '@epicenter/browser'
+import * as browser from '@epicenter/browser'
+import { field } from '@epicenter/browser'
 import { partitionResults, unwrap } from 'wellcrafted/result'
 
-const notebook = local.document('notebook', {
+const notebook = browser.document('notebook', {
   notes: { edited: field.datetime(), pinned: field.boolean() },
 })
 await using doc = unwrap(await notebook.open())
@@ -63,10 +110,11 @@ Use `doc.collection(name)` to work with raw rows, including those that don't
 match a declaration. Its reads are direct and `set` replaces **all** fields.
 
 ```ts
-import { local, materialize } from '@epicenter/browser'
+import * as browser from '@epicenter/browser'
+import { materialize } from '@epicenter/browser'
 import { unwrap } from 'wellcrafted/result'
 
-const floorPlan = local.document('floor-plan')
+const floorPlan = browser.document('floor-plan')
 await using board = unwrap(await floorPlan.open())
 const shapes = board.collection('shapes')
 const id = crypto.randomUUID()
@@ -103,7 +151,7 @@ Name a document for its role. Use the session for edits and the named
 document for sync, even after a session closes.
 
 ```ts
-const notebook = local.document('notebook')
+const notebook = browser.document('notebook')
 await using session = unwrap(await notebook.open())
 const notes = session.collection('notes')
 if (!notes.get('draft')) unwrap(notes.set('draft', { title: 'Draft' }))
@@ -132,14 +180,17 @@ can return `false`, and a successful online read can return `null`.
 Untyped local lookups, subscriptions and Markdown conversion stay direct.
 
 ```ts
-import { local } from '@epicenter/browser'
+import * as browser from '@epicenter/browser'
+import { field } from '@epicenter/browser'
+
+const board = browser.document('tasks', { items: { done: field.boolean() } })
 
 async function finish(key: string) {
-  const { data: handle, error: openError } = await local.document('tasks').open()
+  const { data: handle, error: openError } = await board.open()
   if (openError?.name === 'DocumentBusy') return 'Close the other tab and retry.'
   if (openError) throw Error(openError.message)
   await using tasks = handle
-  const { error } = tasks.collection('items').patch(key, { done: true })
+  const { error } = tasks.collections.items.patch(key, { done: true })
   if (error) throw Error(error.message)
 }
 ```
@@ -147,9 +198,32 @@ async function finish(key: string) {
 The examples stop on unexpected errors at the outermost boundary. In an app, propagate
 the result or handle specific names like `StorageFailed` and `ExportFailed`.
 
+## Blobs
+
+```ts
+import { blobs } from '@epicenter/browser'
+import { unwrap } from 'wellcrafted/result'
+
+const images = blobs('images')
+const id = crypto.randomUUID()
+unwrap(await images.put(id, new Blob(['hello'], { type: 'text/plain' })))
+const image = unwrap(await images.get(id)) // Blob or null
+const ids = unwrap(await images.keys()) // IDs only; no file payloads
+const removed = unwrap(await images.delete(id)) // false if missing
+```
+
+A put replaces the value at that ID. Keep filenames and relationships in the
+app. A File comes back as a Blob with bytes and media type, not a filename.
+Local puts resolve after IndexedDB commits. The browser can still evict site
+data. A document and its blobs do not share a transaction or a sync protocol.
+
+With a blob-enabled issuer and fresh space consent, use
+`space.blobs('images')` for the same explicit operations. Never blindly retry an unconfirmed remote change. A document
+sync sends only the IDs you put in the document, not the referenced bytes.
+
 ## References and handles
 
-`local.document(name)` returns a synchronous, immutable `DocumentReference`.
+`browser.document(name)` returns a synchronous, immutable `DocumentReference`.
 It does no I/O. Pass it directly to `sync` or `pull` before, during or after
 editing. The SDK borrows the live store or temporarily loads it for validation
 and exchange. A reference does not retain the store. A failed open returns an
@@ -177,20 +251,22 @@ subscribe using `onSaveStateChange` for `saved`, `saving` and `failed` (with
 
 ## Connect, then choose when to sync
 
-Register the application's public client ID and exact HTTPS callback at
-`<app origin>/callback`. Serve a quiet same-origin page there. Keep the query
+Have a signed-in issuer administrator [register the app](#run-the-notebook).
+Serve a quiet same-origin page at `/callback`. Keep the query
 string intact and allow the opener to read the URL. Start each authorization
 from a user gesture so the popup can open.
 
 ```ts
-import { cloud, follow, local, pull, sync } from '@epicenter/browser'
+import * as browser from '@epicenter/browser'
+import { connect } from '@epicenter/browser/cloud'
+import { keepSynced, pull, sync } from '@epicenter/browser'
 import { unwrap } from 'wellcrafted/result'
 
 const registration = { clientId: 'your-registered-id', server: 'https://issuer.example' }
-const tasks = local.document('tasks')
+const tasks = browser.document('tasks')
 
 // In the Connect button handler
-const { space } = unwrap(await cloud.connect({ ...registration, space: true }))
+const { space } = unwrap(await connect({ ...registration, space: true }))
 console.log(space.name, space.spaceId)
 
 // Later, in separate handlers
@@ -213,13 +289,15 @@ different destination returns `DestinationMismatch`. Direct local peers and
 custom exchange functions use a separate unmanaged binding. A copy used
 with either cannot later sync with a space, or vice versa.
 
-To keep an open document in sync, start `follow` explicitly. It exchanges
-immediately while visible, sends local edits as they happen and checks for
-remote changes every 30 seconds while visible.
+Use `subscribe` to redraw a view without sending anything. Use `keepSynced` only
+when the user wants two-way sync for as long as the editor is open. Starting
+it on a visible page can upload edits made before you connected. It sends
+new edits as they happen and checks a space for remote changes every 30
+seconds while visible. For a Sync button, use `sync` instead.
 
 ```ts
 const editor = unwrap(await tasks.open())
-const stop = follow(editor, space, ({ error }) => {
+const stop = keepSynced(editor, space, ({ error }) => {
   if (error) console.error(error.message)
 })
 
@@ -229,21 +307,21 @@ unwrap(await editor.close())
 ```
 
 `stop()` cancels requests and ignores late replies without closing the editor.
-Closing the editor or disconnecting the space also stops the follower.
+Closing the editor or disconnecting the space also stops continuous sync.
 
 All three operations accept a custom exchange function or `{ sync, watch? }`
-instead of a space. Only `follow` opens the optional watch stream. If it ends,
+instead of a space. Only `keepSynced` opens the optional watch stream. If it ends,
 polling resumes. For another local document, use `pull` or `sync`.
 
 Use 1–63 lowercase ASCII letters, digits and hyphens starting with a letter
 for document names. Pages sharing a site origin and browser profile share
 a local copy even after disconnect. Use separate browser profiles to isolate
-local access. `local.removeDocument(name)` erases that device copy, including
+local access. `browser.removeDocument(name)` erases that device copy, including
 unsent edits. Never erase a copy automatically when a connection changes.
 
 Check `result.error` on every exchange. Handle `NeedsConnection`, `AccessDenied`,
 `DocumentTooLarge` and `Aborted` before reporting success. Compare inventory
-using `await local.documents()` and `await space.documents()`. Equal names
+using `await browser.documents()` and `await space.documents()`. Equal names
 alone say nothing about matching content.
 
 ## One approval for both capabilities
@@ -255,8 +333,8 @@ secret belongs in the browser.
 
 ```ts
 // Inside a click handler for an app that needs both permissions
-const { space, model } = unwrap(await cloud.connect({
-  clientId: 'your-registered-id',
+const { space, model } = unwrap(await connect({
+  ...registration,
   space: true,
   model: true,
 }))
@@ -272,14 +350,14 @@ unavailable, offer a separate space-only action.
 
 ```ts
 // In a separate user gesture, with the same registered client
-const { model } = unwrap(await cloud.connect({ ...registration, model: true }))
+const { model } = unwrap(await connect({ ...registration, model: true }))
 const example = unwrap(await model.text('Write one short sentence using 你好.'))
 model.disconnect()
 ```
 
 This approval spends the user's model allowance. It grants no space access.
-The application chooses what to send. Both capabilities accept an explicit
-`server` origin or default to Epicenter Cloud. Neither authorizes arbitrary
+The application chooses what to send. Pass your issuer's HTTPS origin as
+`server` for either capability. Neither authorizes arbitrary
 actions on a personal runtime.
 
 ## Maps and standalone text
@@ -289,11 +367,12 @@ document per open board in this runtime. The app chooses the map names,
 keys and values. The same example works with `@epicenter/bun`.
 
 ```ts
-import { local, sync, type AccountPeer } from '@epicenter/browser'
+import * as browser from '@epicenter/browser'
+import { sync, type AccountPeer } from '@epicenter/browser'
 import { unwrap } from 'wellcrafted/result'
 
 async function draw(peer?: AccountPeer) {
-  await using board = unwrap(await local.document('board').open())
+  await using board = unwrap(await browser.document('board').open())
   const shapes = board.map('positions')
   unwrap(shapes.set('circle', { center: [42, 84], radius: 8 }))
   unwrap(await board.whenSaved())
@@ -316,7 +395,7 @@ For a subtitle editor, store cue timings in a map and edit each caption as
 plain text. Give each cue a stable ID so reordering leaves the text intact.
 
 ```ts
-const film = unwrap(await local.document('film').open())
+const film = unwrap(await browser.document('film').open())
 const id = 'cue/42'
 unwrap(film.map('timing').set(id, [100, 2500]))
 const cue = film.text(id)
@@ -346,10 +425,11 @@ collection row. The text is the row body. Fields identify its cue, order and
 emphasis. Separate IDs preserve concurrent additions to the same cue.
 
 ```ts
-import { local, materialize } from '@epicenter/browser'
+import * as browser from '@epicenter/browser'
+import { materialize } from '@epicenter/browser'
 import { unwrap } from 'wellcrafted/result'
 
-const workspace = local.document('workspace')
+const workspace = browser.document('workspace')
 await using handle = unwrap(await workspace.open())
 unwrap(handle.map('settings').set('theme', 'dark'))
 const notes = handle.collection('notes')
@@ -433,9 +513,9 @@ above stays small. A browser profile and site origin own the files. No
 Epicenter sign-in or OAuth approval is required. Use HTTPS or localhost.
 
 ```js
-import { local } from '@epicenter/browser/worker'
+import { sqlite, removeSqlite } from '@epicenter/browser/worker'
 
-const dbResult = await local.sqlite('index')
+const dbResult = await sqlite('index')
 if (dbResult.error) throw Error(dbResult.error.message)
 const db = dbResult.data
 try {
@@ -468,10 +548,10 @@ the rows in `data`.
 
 Each origin shares storage across its pages and signed-in users. Separate
 account data by verified identity. After closing a disposable database,
-check the Result of `await local.removeSqlite('index')` to confirm its
+check the Result of `await removeSqlite('index')` to confirm its
 contents and journals were cleared.
 The directory and empty slots remain available for reuse. Site storage can
 also be cleared or evicted. SQLite has no automatic synchronization.
 
-Use `local.document('tasks').open()` for an editable list. Rebuild a SQLite index
+Use `browser.document('tasks').open()` for an editable list. Rebuild a SQLite index
 from that list. The two stores can share a name and remain independent.

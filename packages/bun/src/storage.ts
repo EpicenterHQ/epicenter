@@ -11,13 +11,100 @@
  * open's squash would delete rows the first appended after it read.
  */
 import { Database, SQLiteError } from 'bun:sqlite';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { lstatSync, mkdirSync } from 'node:fs';
+import { basename, dirname } from 'node:path';
 
-import { claimDestination, type Store } from '@epicenter/core/adapter';
+import {
+	claimDestination,
+	complete,
+	type Destination,
+	documentErrors,
+	type Store,
+	validName,
+} from '@epicenter/core/adapter';
 import * as Y from '@y/y';
 
 const UPDATES_PER_COMPACTION = 1024;
+const updatesSchema =
+	'CREATE TABLE updates (id INTEGER PRIMARY KEY, bytes BLOB NOT NULL)';
+const legacySchema =
+	'CREATE TABLE metadata (id INTEGER PRIMARY KEY CHECK (id = 1), destination TEXT)';
+
+function checkFile(path: string, required: boolean) {
+	const file = lstatSync(path, { throwIfNoEntry: required });
+	if (file && (!file.isFile() || file.nlink !== 1))
+		throw Error('A document must be a regular file without links.');
+}
+
+/**
+ * Only for a closed legacy store whose original name the operator verified
+ * independently. The store proves the space, never the name within it.
+ */
+export function adoptLegacyDocumentName(
+	path: string,
+	{
+		name,
+		destination: { server, id },
+	}: { name: string; destination: Destination },
+) {
+	if (!validName(name) || basename(path) !== `${name}.sqlite`)
+		throw Error('Expected document name does not match the store path.');
+	const origin = typeof server === 'string' && URL.parse(server);
+	if (
+		!origin ||
+		origin.origin !== server ||
+		(origin.protocol !== 'https:' &&
+			!(
+				origin.protocol === 'http:' &&
+				['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)
+			)) ||
+		typeof id !== 'string' ||
+		!id.trim()
+	)
+		throw Error('Expected a known space destination.');
+	checkFile(path, true);
+	using db = new Database(path, { readwrite: true, create: false });
+	db.transaction(() => {
+		// Accept only the exact schema and binding written by the old adapter.
+		const schema = db
+			.query<{ sql: string }, []>('SELECT sql FROM sqlite_schema ORDER BY name')
+			.all();
+		if (
+			schema.length !== 2 ||
+			schema[0]?.sql !== legacySchema ||
+			schema[1]?.sql !== updatesSchema
+		)
+			throw Error('Not a destination-only legacy document.');
+		const rows = db
+			.query<{ id: number; destination: string | null }, []>(
+				'SELECT id, destination FROM metadata',
+			)
+			.all();
+		if (
+			rows.length !== 1 ||
+			rows[0]?.id !== 1 ||
+			rows[0].destination !== JSON.stringify({ server, id })
+		)
+			throw Error('Legacy document destination does not match.');
+		const updates = db
+			.query<{ bytes: Uint8Array }, []>('SELECT bytes FROM updates ORDER BY id')
+			.all();
+		if (!updates.length) throw Error('Missing document history.');
+		const doc = new Y.Doc();
+		try {
+			for (const { bytes } of updates) {
+				if (!(bytes instanceof Uint8Array) || !bytes.length)
+					throw Error('Invalid document history.');
+				Y.applyUpdateV2(doc, bytes);
+			}
+			complete(doc);
+		} finally {
+			doc.destroy();
+		}
+		db.run('ALTER TABLE metadata ADD COLUMN name TEXT');
+		db.run('UPDATE metadata SET name = ? WHERE id = 1', [name]);
+	}).exclusive();
+}
 
 /**
  * Open the document stored at `path`. `fill` runs before anything is
@@ -28,8 +115,11 @@ const UPDATES_PER_COMPACTION = 1024;
 export async function openStored(
 	path: string,
 	fill: (doc: Y.Doc, empty: boolean) => void | Promise<void> = () => {},
+	name?: string,
 ) {
 	mkdirSync(dirname(path), { recursive: true });
+	// SQLite's WAL and lock files must have a single filesystem address.
+	checkFile(path, false);
 	const db = new Database(path, { create: true });
 	try {
 		// Before the first read, so the lock is held from it until close.
@@ -38,6 +128,22 @@ export async function openStored(
 		db.run(
 			'CREATE TABLE IF NOT EXISTS updates (id INTEGER PRIMARY KEY, bytes BLOB NOT NULL)',
 		);
+		const hasMetadata =
+			db.query("SELECT 1 FROM sqlite_master WHERE name='metadata'").get() !==
+			null;
+		// Old stores recorded only the space. A filename cannot prove which
+		// document in that space owns the history. Keep local reads available.
+		const metadata = () =>
+			db
+				.query<{ name?: string | null; destination: string | null }, []>(
+					'SELECT * FROM metadata WHERE id = 1',
+				)
+				.get();
+		const storedName = hasMetadata ? metadata()?.name : undefined;
+		if (storedName != null && storedName !== name)
+			throw Error(
+				`This store belongs to document "${storedName}", not "${name}".`,
+			);
 		const rows = db
 			.query<{ bytes: Uint8Array }, []>('SELECT bytes FROM updates ORDER BY id')
 			.all();
@@ -60,22 +166,20 @@ export async function openStored(
 
 		// Only a brand new document may claim a destination. Never synthesize
 		// missing ownership metadata for an existing snapshot.
-		const squash = db.transaction(() => {
-			if (
-				!rows.length &&
-				!db.query("SELECT 1 FROM sqlite_master WHERE name='metadata'").get()
-			) {
+		const squash = db.transaction((initialize = false) => {
+			if (initialize) {
 				db.run(
-					'CREATE TABLE metadata (id INTEGER PRIMARY KEY CHECK (id = 1), destination TEXT)',
+					'CREATE TABLE metadata (id INTEGER PRIMARY KEY CHECK (id = 1), destination TEXT, name TEXT)',
 				);
-				db.run('INSERT INTO metadata VALUES (1, NULL)');
+				db.run('INSERT INTO metadata VALUES (1, NULL, ?)', [name ?? null]);
 			}
 			db.run('DELETE FROM updates');
 			db.run('INSERT INTO updates (bytes) VALUES (?)', [
 				Y.encodeStateAsUpdateV2(doc),
 			]);
 		});
-		if (needsSnapshot) squash();
+		const fresh = !rows.length && !hasMetadata;
+		if (needsSnapshot) squash(fresh);
 		let updates = 0;
 		const append = db.prepare('INSERT INTO updates (bytes) VALUES (?)');
 		let failed = false;
@@ -99,12 +203,10 @@ export async function openStored(
 			action,
 		) => {
 			if (failed) throw Error('Storage unavailable');
-			const row = db
-				.query<{ destination: string | null }, []>(
-					'SELECT destination FROM metadata WHERE id = 1',
-				)
-				.get();
-			const prior = row?.destination;
+			const row = fresh || hasMetadata ? metadata() : null;
+			if (!name || row?.name !== name)
+				return documentErrors.DestinationMismatch();
+			const prior = row.destination;
 			return claimDestination(
 				typeof prior === 'string' ? JSON.parse(prior) : prior,
 				target,

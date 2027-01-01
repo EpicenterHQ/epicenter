@@ -3,21 +3,19 @@ import { expect, test } from 'bun:test';
 import { Type } from 'typebox';
 import { expectOk } from 'wellcrafted/testing';
 
-import { field, local, materialize } from './index';
+import { document, field, materialize } from './index';
 
 test('each editor interprets the same local rows through its own lens', async () => {
 	const fields = {
 		edited: field.datetime(),
 		pinned: Type.Optional(field.boolean()),
 	};
-	const ref = local.document('notebook-lenses', { notes: fields });
+	const ref = document('notebook-lenses', { notes: fields });
 	await using doc = expectOk(await ref.open());
 	await using second = expectOk(
-		await local
-			.document(ref.name, {
-				notes: { status: field.select(['draft', 'done']) },
-			})
-			.open(),
+		await document(ref.name, {
+			notes: { status: field.select(['draft', 'done']) },
+		}).open(),
 	);
 	const notes = doc.collections.notes;
 	const edited = '2026-12-31T21:00:00Z';
@@ -39,7 +37,7 @@ test('each editor interprets the same local rows through its own lens', async ()
 });
 
 test('a declaration alone creates no export and a non-row does not hide later notes', async () => {
-	const ref = local.document('mixed-roots', { notes: { title: field.text() } });
+	const ref = document('mixed-roots', { notes: { title: field.text() } });
 	await using doc = expectOk(await ref.open());
 	expect(expectOk(materialize(doc)).size).toBe(0);
 	expectOk(doc.map('notes').set('foreign', 'plain attribute'));

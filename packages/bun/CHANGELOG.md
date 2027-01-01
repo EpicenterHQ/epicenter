@@ -1,5 +1,9 @@
 # @epicenter/bun
 
+## 0.13.0 (2027-01-01)
+
+Use `document`, `documents`, `markdown` and `sqlite` instead of `local` and `localFor`. Import Cloud from `/cloud` and replace `follow` with `keepSynced`. New replicas persist their logical name. Verify legacy store identity before any exchange; moving a file is not a rename.
+
 ## 0.12.0 (2026-12-31)
 
 Open typed collections with `local.document(name, schema)`. Read independent snapshots, patch declared fields without replacing unknown metadata, and subscribe to individual keys. Request specific capabilities with `cloud.connect`.

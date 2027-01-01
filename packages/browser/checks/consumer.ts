@@ -1,13 +1,13 @@
 import {
-	cloud,
+	document,
+	documents,
 	field,
-	local,
+	keepSynced,
 	materialize,
-	type Model,
 	pull,
 	// @ts-expect-error No implicit grant-based remote.
 	remote as _removed,
-	type Space,
+	removeDocument,
 	sync,
 } from '@epicenter/browser';
 import Type from 'typebox';
@@ -19,54 +19,77 @@ function checked<R extends Result<unknown, { message: string }>>(result: R) {
 	return result.data as Extract<R, { error: null }>['data'];
 }
 
+import * as browser from '@epicenter/browser';
+import { connect, type Model, type Space } from '@epicenter/browser/cloud';
+import { type Sqlite, sqlite } from '@epicenter/browser/worker';
+
+export async function attachments(file: File) {
+	const { space } = checked(await connect({ clientId, space: true }));
+	const book = document('book', {
+		attachments: { filename: field.text() },
+	});
+	const doc = checked(await book.open());
+	const stop = keepSynced(doc, space);
+	stop();
+	const id = crypto.randomUUID();
+	for (const store of [browser.blobs('images'), space.blobs('images')]) {
+		checked(await store.put(id, file));
+		checked(await store.get(id)) satisfies Blob | null;
+		checked(await store.keys()) satisfies string[];
+		checked(await store.delete(id)) satisfies boolean;
+	}
+	unwrap(await doc.close());
+}
 const clientId = 'registered';
 export async function approvals() {
-	const library = unwrap(await cloud.connect({ clientId, space: true }));
+	// @ts-expect-error Installed clients import cloud access from /cloud.
+	void browser.cloud;
+	// @ts-expect-error Document operations live at the root.
+	void browser.local;
+	const library = unwrap(await connect({ clientId, space: true }));
 	library.space satisfies Space;
 	// @ts-expect-error Space-only approval has no model.
 	void library.model;
-	const ai = unwrap(await cloud.connect({ clientId, model: true }));
+	const ai = unwrap(await connect({ clientId, model: true }));
 	ai.model satisfies Model;
 	// @ts-expect-error Model-only approval has no space.
 	void ai.space;
-	const both = unwrap(
-		await cloud.connect({ clientId, space: true, model: true }),
-	);
+	const both = unwrap(await connect({ clientId, space: true, model: true }));
 	both.space satisfies Space;
 	both.model satisfies Model;
 	// @ts-expect-error No implicit permissions.
-	await cloud.connect({ clientId });
+	await connect({ clientId });
 	// @ts-expect-error Omit unwanted permissions rather than passing false.
-	await cloud.connect({ clientId, space: true, model: false });
+	await connect({ clientId, space: true, model: false });
 	// @ts-expect-error Only literal true requests a permission.
-	await cloud.connect({ clientId, space: null, model: true });
+	await connect({ clientId, space: null, model: true });
 	// @ts-expect-error A public client ID is still required.
-	await cloud.connect({ space: true });
+	await connect({ space: true });
 
-	const configured = cloud({ clientId });
-	const pair: { space: Space; model: Model } = checked(
-		await configured.connect(),
-	);
-	pair.model.disconnect();
-	pair.space.disconnect();
+	both.model.disconnect();
+	both.space.disconnect();
 	// @ts-expect-error An application must identify itself.
-	await cloud();
-	// @ts-expect-error A registration cannot change the requested permissions.
-	await cloud({ clientId, intelligence: true }).space();
-	const space: Space = checked(
-		await cloud({ clientId, server: 'https://personal.example' }).space(),
+	await connect();
+	// @ts-expect-error Only named permissions can be requested.
+	await connect({ clientId, space: true, intelligence: true });
+	const { space } = checked(
+		await connect({
+			clientId,
+			server: 'https://personal.example',
+			space: true,
+		}),
 	);
 	const renewed = checked(await space.reconnect());
 	renewed.name satisfies string;
 	renewed.spaceId satisfies string;
 	// @ts-expect-error No Intelligence privilege on data.
 	renewed.text('question');
-	const model = checked(await cloud({ clientId }).model());
+	const model = checked(await connect({ clientId, model: true })).model;
 	// @ts-expect-error A model has no access to records.
 	model.records('lessons');
 }
 export async function notebook() {
-	const ref = local.document('notebook', {
+	const ref = document('notebook', {
 		notes: { edited: field.datetime(), pinned: Type.Optional(field.boolean()) },
 		folders: { name: field.text() },
 	});
@@ -91,10 +114,10 @@ export async function notebook() {
 }
 
 export async function phrasebook() {
-	const library = checked(await cloud({ clientId }).space());
+	const library = checked(await connect({ clientId, space: true })).space;
 	// @ts-expect-error Markdown is an export format only.
-	local.markdown('words');
-	const reference = local.document('words');
+	browser.markdown('words');
+	const reference = document('words');
 	unwrap(await sync(reference, library));
 	const { data: handle, error: openError } = await reference.open();
 	if (openError) return openError.message;
@@ -114,7 +137,7 @@ export async function phrasebook() {
 	words.open();
 	const name: string = words.name;
 	words.encodedSize();
-	checked(await local.documents());
+	checked(await documents());
 	checked(await library.documents());
 	const { error } = await sync(words, library);
 	if (error?.name === 'DocumentInvalid') {
@@ -141,10 +164,10 @@ export async function phrasebook() {
 	// @ts-expect-error The account cannot create a remote document handle.
 	library.document(name);
 	// @ts-expect-error A handle cannot select a database.
-	await local.document({ address: 'https://example.com', exchange() {} });
+	await document({ address: 'https://example.com', exchange() {} });
 	// @ts-expect-error A URL is not an editor address.
 	void words.address;
-	const other = checked(await local.document('other').open());
+	const other = checked(await document('other').open());
 	const saved = phrases.set('water', { language: 'en' });
 	if (saved.error) {
 		// @ts-expect-error A storage failure has no record key.
@@ -199,7 +222,7 @@ export async function phrasebook() {
 	// @ts-expect-error Connections own their credential lifetime.
 	void library.expires;
 
-	const ai: Model = checked(await cloud({ clientId }).model());
+	const ai: Model = checked(await connect({ clientId, model: true })).model;
 	ai.id.toUpperCase();
 	const renewedModel: Model = checked(await ai.reconnect());
 	// @ts-expect-error A reconnected model still has no data access.
@@ -225,7 +248,7 @@ export async function phrasebook() {
 	await ai.transcribe(new ArrayBuffer(6400));
 	await checked(await ai.reconnect()).text(question);
 
-	const standalone = checked(await cloud({ clientId }).model());
+	const standalone = checked(await connect({ clientId, model: true })).model;
 	// @ts-expect-error An intelligence-only app has no documents.
 	standalone.document('words');
 	const renewed = checked(await library.reconnect());
@@ -236,32 +259,32 @@ export async function phrasebook() {
 	// @ts-expect-error Cloud deletion always requires an explicit name.
 	await renewed.removeDocument();
 	renewed.disconnect();
-	checked(await local.removeDocument(name));
+	checked(await removeDocument(name));
 	// @ts-expect-error A renewed library must still reject unknown operations.
 	renewed.openImaginaryCollection();
 	new URL(library.server);
-	// @ts-expect-error Ask for a model through the named method.
-	checked(await cloud({ clientId, access: 'intelligence' }).space());
+	// @ts-expect-error Request model access explicitly.
+	await connect({ clientId, space: true, access: 'intelligence' });
 	// @ts-expect-error Renewal never changes permissions.
 	checked(await library.reconnect({ access: 'intelligence' }));
 }
-import { local as worker, type Sqlite } from '@epicenter/browser/worker';
+
 export async function buildIndex() {
-	const index = checked(await worker.sqlite('tasks'));
+	const index = checked(await sqlite('tasks'));
 	try {
 		const db: Sqlite = index;
 		db.run('INSERT INTO search VALUES (?)', ['Buy milk']);
 		// @ts-expect-error The query contract cannot close the owner's connection.
 		db.close();
 		// @ts-expect-error The page entry point has no synchronous database.
-		local.sqlite('tasks');
+		browser.sqlite('tasks');
 	} finally {
 		index.close();
 	}
 }
 
 export async function exchangeOnce() {
-	const doc = checked(await local.document('tasks').open());
+	const doc = checked(await document('tasks').open());
 	const exchange = async (input: { stateVector: string; update?: string }) => {
 		if (!input.update)
 			return { data: null, error: { name: 'Offline', message: 'Offline' } };
@@ -270,11 +293,11 @@ export async function exchangeOnce() {
 			error: null,
 		};
 	};
-	const account = checked(await cloud({ clientId }).space());
+	const account = checked(await connect({ clientId, space: true })).space;
 	// @ts-expect-error The first argument must be an editable local document.
 	await sync(account, exchange);
 	await sync(doc, exchange);
-	await sync(doc, checked(await local.document('other').open()));
+	await sync(doc, checked(await document('other').open()));
 	// @ts-expect-error Markdown files do not implement document exchange.
 	await sync(doc, account.records('tasks'));
 	// @ts-expect-error A remote reference has no local editor.
@@ -282,7 +305,7 @@ export async function exchangeOnce() {
 }
 
 export async function drawing() {
-	const drawing = local.document('board');
+	const drawing = document('board');
 	await using board = unwrap(await drawing.open());
 	// @ts-expect-error No raw document on a session.
 	void board.doc;
@@ -306,7 +329,12 @@ export async function drawing() {
 	shapes.set('time', new Date());
 	unwrap(shapes.delete('circle'));
 	unwrap(await board.whenSaved());
-	unwrap(await sync(drawing, checked(await cloud({ clientId }).space())));
+	unwrap(
+		await sync(
+			drawing,
+			checked(await connect({ clientId, space: true })).space,
+		),
+	);
 	// @ts-expect-error The application decides how to interpret the state.
 	board.entries();
 	return shapes.entries();

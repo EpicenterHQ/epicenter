@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { partitionResults, unwrap } from 'wellcrafted/result';
 
-import { field, localFor, sync } from './index.js';
+import { document, field, sync } from './index.js';
 
 const schema = {
 	notes: { edited: field.datetime(), pinned: field.boolean() },
@@ -16,7 +16,7 @@ const edited = '2026-12-31T20:00:00Z';
 function home() {
 	const root = mkdtempSync(join(tmpdir(), 'typed-document-'));
 	return {
-		local: localFor(root),
+		directory: join(root, '.epicenter/documents'),
 		[Symbol.dispose]() {
 			rmSync(root, { recursive: true, force: true });
 		},
@@ -25,9 +25,11 @@ function home() {
 
 test('Notes: typed and untyped readers share storage, never their interpretation', async () => {
 	using disk = home();
-	const ref = disk.local.document('notebook', schema);
+	const ref = document('notebook', schema, disk);
 	{
-		await using old = unwrap(await disk.local.document('notebook').open());
+		await using old = unwrap(
+			await document('notebook', undefined, disk).open(),
+		);
 		const rows = old.collection('notes');
 		unwrap(rows.set('old', { edited, pinned: false, rating: 5 }));
 		unwrap(rows.text('old').insert(0, 'First line\nMarkdown'));
@@ -70,7 +72,7 @@ test('Notes: typed and untyped readers share storage, never their interpretation
 
 test('subscriptions follow the key through creation, edits, deletion and reuse, only for their own lease', async () => {
 	using disk = home();
-	const ref = disk.local.document('notebook', schema);
+	const ref = document('notebook', schema, disk);
 	const first = unwrap(await ref.open());
 	await using other = unwrap(await ref.open());
 	const rows = other.collections.notes;
@@ -100,8 +102,8 @@ test('subscriptions follow the key through creation, edits, deletion and reuse, 
 test('offline replicas merge disjoint edits and sync incompatible rows without blocking valid notes', async () => {
 	using a = home(),
 		b = home();
-	await using left = unwrap(await a.local.document('notebook', schema).open());
-	await using right = unwrap(await b.local.document('notebook', schema).open());
+	await using left = unwrap(await document('notebook', schema, a).open());
+	await using right = unwrap(await document('notebook', schema, b).open());
 	const notes = left.collections.notes;
 	unwrap(notes.create('a', { edited, pinned: false }));
 	unwrap(notes.text('a').insert(0, 'Title'));

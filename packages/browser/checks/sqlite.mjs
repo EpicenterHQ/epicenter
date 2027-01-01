@@ -9,17 +9,17 @@ import { chromium, webkit } from 'playwright';
 
 const module = await readFile(process.argv[2]);
 const worker = `
-  import { local } from './worker.js'
+  import { removeSqlite, sqlite } from './worker.js'
   function checked({data,error}) { if(error) throw Error(error.message); return data }
   let db
   self.onmessage = async ({ data: action }) => {
     try {
       if (action === 'race') {
-        db = checked(await local.sqlite('fresh'))
+        db = checked(await sqlite('fresh'))
         checked(db.exec('CREATE TABLE search(title TEXT)'))
         checked(db.run('INSERT INTO search VALUES (?)', ['winner']))
       } else if (action === 'hold') {
-        db = checked(await local.sqlite('tasks'))
+        db = checked(await sqlite('tasks'))
         checked(db.exec('CREATE TABLE search(title TEXT)'))
         checked(db.run('INSERT INTO search VALUES (?)', ['Buy milk']))
         const refusal = { data: null, error: { name: 'Rejected', key: 'draft' } }
@@ -29,7 +29,7 @@ const worker = `
         })
         if (result !== refusal || checked(db.all('SELECT * FROM search')).length !== 1)
           throw Error('Returned error did not roll back')
-        const queue = checked(await local.sqlite('queue'))
+        const queue = checked(await sqlite('queue'))
         checked(queue.exec('CREATE TABLE pending(id INTEGER)'))
         checked(queue.run('INSERT INTO pending VALUES (42)'))
         checked(queue.close())
@@ -37,14 +37,14 @@ const worker = `
         checked(db.close())
         checked(db.close())
       } else if (action === 'cycle') {
-        const file = checked(await local.sqlite('cycle'))
+        const file = checked(await sqlite('cycle'))
         checked(file.exec('CREATE TABLE example(id INTEGER)'))
         checked(file.close())
-        checked(await local.removeSqlite('cycle'))
+        checked(await removeSqlite('cycle'))
       } else if (action === 'clear') {
-        checked(await local.removeSqlite('tasks'))
+        checked(await removeSqlite('tasks'))
       } else {
-        const file = checked(await local.sqlite(action))
+        const file = checked(await sqlite(action))
         let result
         try {
           result = checked(file.get("SELECT name FROM sqlite_schema WHERE type='table'"))

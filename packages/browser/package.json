@@ -1,6 +1,6 @@
 {
 	"name": "@epicenter/browser",
-	"version": "0.22.0",
+	"version": "0.23.0",
 	"description": "Local documents and SQLite, optional Epicenter sync, Markdown files and intelligence for the browser",
 	"homepage": "https://sdk.epicenter.so/",
 	"bugs": "https://github.com/EpicenterHQ/epicenter/issues",
@@ -11,6 +11,7 @@
 		"directory": "packages/browser"
 	},
 	"files": [
+		"starter",
 		"dist",
 		"CHANGELOG.md"
 	],
@@ -23,6 +24,10 @@
 		"./worker": {
 			"types": "./dist/browser/src/worker.d.ts",
 			"default": "./dist/worker.js"
+		},
+		"./cloud": {
+			"types": "./dist/browser/src/cloud.d.ts",
+			"default": "./dist/cloud.js"
 		},
 		"./adapter": {
 			"types": "./dist/browser/src/adapter.d.ts",
@@ -39,10 +44,10 @@
 		"prepack": "bun run build",
 		"release": "bun run ../../scripts/release-package.ts",
 		"check:oauth": "node --test checks/oauth.mjs",
-		"check:browser": "bun test ./checks/persistence.test.ts ./checks/identity.test.ts ./checks/codemirror.test.ts && node checks/sqlite.mjs dist/worker.js"
+		"check:browser": "bun test ./checks/blobs.test.ts ./checks/persistence.test.ts ./checks/identity.test.ts ./checks/codemirror.test.ts && node checks/sqlite.mjs dist/worker.js"
 	},
 	"dependencies": {
-		"@epicenter/core": "workspace:0.14.0",
+		"@epicenter/core": "workspace:0.15.0",
 		"@y/y": "14.0.0-rc.31",
 		"lib0": "1.0.0-rc.37",
 		"typebox": "1.4.8",

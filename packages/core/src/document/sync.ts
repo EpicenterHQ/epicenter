@@ -331,12 +331,12 @@ const interval = 30_000;
 
 /** Send local edits immediately. A watch stream speeds up incoming edits.
  * Stop cancels this connection and leaves the local editor open. */
-export function follow<X extends Remote>(
+export function keepSynced<X extends Remote>(
 	local: Local,
 	remotePeer: X,
 	onSync?: (result: Result<void, Failure<X>>) => void,
 ): () => void;
-export function follow(
+export function keepSynced(
 	local: Local,
 	remotePeer: Remote,
 	onSync?: (result: Result<void, PeerError>) => void,

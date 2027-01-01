@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Notebook</title>
+		<style>
+			body {
+				max-width: 42rem;
+				margin: 6vh auto;
+				padding: 0 1rem;
+				font: 1rem/1.5 system-ui;
+				color: #203632;
+			}
+			button,
+			select,
+			textarea {
+				font: inherit;
+				padding: 0.5rem;
+				border: 1px solid #abbbb4;
+				border-radius: 0.4rem;
+			}
+			button:enabled {
+				cursor: pointer;
+				background: #165847;
+				color: white;
+			}
+			nav {
+				display: flex;
+				gap: 0.5rem;
+			}
+			select {
+				flex: 1;
+				min-width: 0;
+			}
+			textarea {
+				box-sizing: border-box;
+				width: 100%;
+				height: 45vh;
+				margin-top: 1rem;
+				padding: 1rem;
+			}
+			details {
+				margin-top: 2rem;
+				border-top: 1px solid #abbbb4;
+				padding-top: 1rem;
+			}
+			summary {
+				cursor: pointer;
+			}
+		</style>
+		<script type="module" src="./notebook.ts"></script>
+	</head>
+	<body>
+		<h1>Notebook</h1>
+		<nav>
+			<select id="notes" aria-label="Choose note" disabled></select>
+			<button id="add" disabled>New note</button>
+		</nav>
+		<textarea
+			id="body"
+			aria-label="Note text"
+			placeholder="Choose New note to start writing."
+			readonly
+		></textarea>
+		<output id="save">Opening notebook…</output>
+		<button id="retry" hidden>Retry save</button>
+		<details>
+			<summary>Cloud (optional)</summary>
+			<p>
+				Connect to choose a space. Sync now merges and uploads the entire
+				notebook, including earlier notes.
+			</p>
+			<button id="connect" disabled>Connect</button>
+			<button id="sync" disabled>Sync now</button>
+			<p id="cloud" role="status"></p>
+		</details>
+	</body>
+</html>

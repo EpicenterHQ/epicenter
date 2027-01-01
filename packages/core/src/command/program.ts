@@ -23,7 +23,7 @@ import { messageOf } from 'wellcrafted/error';
 import { Err, tryAsync, trySync } from 'wellcrafted/result';
 
 import type { Action } from '../action.js';
-import type { App, Collection, FetchHandler } from '../epicenter.js';
+import type { App, FetchHandler } from '../epicenter.js';
 import { isPlainObject } from '../json.js';
 import { isName, NAME_RULE } from '../name.js';
 import type { Home } from './home.js';
@@ -77,7 +77,6 @@ export type RegisteredAction = Pick<Action, 'description' | 'input'> & {
 /** Each address binds one callable and its validated schema for this program's lifetime. */
 export type Program = {
 	originHostname?: string;
-	data?: Record<string, Collection>;
 	apps: Record<
 		string,
 		Omit<App, 'actions'> & { actions: Record<string, RegisteredAction> }
@@ -218,7 +217,6 @@ function register(exported: unknown, home: string): Program {
 		registrations: apps,
 		origin,
 		schedules: declared,
-		data,
 		fetch: customFetch,
 	} = isPlainObject(exported) ? exported : {};
 	if (!isPlainObject(apps))
@@ -303,30 +301,6 @@ function register(exported: unknown, home: string): Program {
 			? {}
 			: { fetch: customFetch as FetchHandler }),
 	};
-	if (data !== undefined) {
-		if (!isPlainObject(data))
-			return refused('Expected data to name collections');
-		const readers: Record<string, Collection> = Object.create(null);
-		for (const [key, collection] of Object.entries(data)) {
-			if (!isName(key) || !isPlainObject(collection))
-				return refused(`Invalid collection at data.${key}`);
-			const { description, fields, list } = collection;
-			if (
-				typeof description !== 'string' ||
-				!isPlainObject(fields) ||
-				typeof list !== 'function'
-			)
-				return refused(
-					`Expected a collection with description, fields and list at data.${key}`,
-				);
-			readers[key] = {
-				description,
-				fields: snapshot(fields) as Collection['fields'],
-				list: list.bind(collection),
-			};
-		}
-		program.data = Object.freeze(readers);
-	}
 	if (declared === undefined) return program;
 	const schedules = compileSchedules(program, declared);
 	if (typeof schedules === 'string') return refused(schedules);

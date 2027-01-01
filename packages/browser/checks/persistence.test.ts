@@ -53,9 +53,10 @@ for (const engine of [chromium, webkit]) {
 				// and verify an unrelated success cannot turn a failed history green.
 				const state = await page.evaluate(async () => {
 					const url = '/client.js';
-					const { local, sync, pull } = await import(url);
-					const source = local.document('source'),
-						target = local.document('target');
+					const sdk = await import(url);
+					const { sync, pull } = sdk;
+					const source = sdk.document('source'),
+						target = sdk.document('target');
 					const handle = (await source.open()).data;
 					const seen: string[] = [];
 					handle.onSaveStateChange((s: { status: string }) =>
@@ -118,8 +119,8 @@ for (const engine of [chromium, webkit]) {
 				expect(
 					await page.evaluate(async () => {
 						const url = '/client.js';
-						const { local } = await import(url);
-						const ref = local.document('source');
+						const sdk = await import(url);
+						const ref = sdk.document('source');
 						return (await ref.open()).error?.name;
 					}),
 				).toBe('StorageFailed');
@@ -127,21 +128,21 @@ for (const engine of [chromium, webkit]) {
 				expect(
 					await page.evaluate(async () => {
 						const url = '/client.js';
-						const { local } = await import(url);
-						const handle = (await local.document('source').open()).data;
+						const sdk = await import(url);
+						const handle = (await sdk.document('source').open()).data;
 						return handle.map('notes').entries();
 					}),
 				).toEqual([]);
 				expect(
 					await page.evaluate(async () => {
 						const url = '/client.js';
-						const { local } = await import(url);
-						const handle = (await local.document('removed').open()).data;
+						const sdk = await import(url);
+						const handle = (await sdk.document('removed').open()).data;
 						const events: string[] = [];
 						handle.onSaveStateChange((state: { error: { name: string } }) =>
 							events.push(state.error.name),
 						);
-						if ((await local.removeDocument('removed')).error)
+						if ((await sdk.removeDocument('removed')).error)
 							throw Error('Remove failed');
 						return events;
 					}),
@@ -151,8 +152,8 @@ for (const engine of [chromium, webkit]) {
 				expect(
 					await page.evaluate(async () => {
 						const url = '/client.js';
-						const { local } = await import(url);
-						const ref = local.document('retry');
+						const sdk = await import(url);
+						const ref = sdk.document('retry');
 						const handle = (await ref.open()).data;
 						const add = IDBObjectStore.prototype.add;
 						IDBObjectStore.prototype.add = function (value) {
@@ -215,8 +216,8 @@ for (const engine of [chromium, webkit]) {
 				const run = (write: boolean) =>
 					page.evaluate(async (write) => {
 						const url = '/client.js';
-						const { local } = await import(url);
-						const notes = (await local.document('notes').open()).data;
+						const sdk = await import(url);
+						const notes = (await sdk.document('notes').open()).data;
 						if (write) {
 							const rows = notes.collection('shopping');
 							if (rows.set('a', { title: 'Shopping' }).error)
@@ -236,13 +237,13 @@ for (const engine of [chromium, webkit]) {
 				expect(
 					await page.evaluate(async () => {
 						const url = '/client.js';
-						const { local } = await import(url);
+						const sdk = await import(url);
 						Object.defineProperty(window, 'indexedDB', {
 							get() {
 								throw new DOMException('Blocked', 'SecurityError');
 							},
 						});
-						return (await local.documents()).error?.name;
+						return (await sdk.documents()).error?.name;
 					}),
 				).toBe('DiscoveryUnavailable');
 			} finally {
