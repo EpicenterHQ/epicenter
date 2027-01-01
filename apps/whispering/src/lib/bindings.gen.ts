@@ -59,8 +59,8 @@ export const commands = {
 	 *  was.
 	 */
 	recordingTranscribe: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_transcribe", { id }, options)),
-	/**  Select the recording's transcript or audio in the system file manager. */
-	recordingReveal: (id: string, hasTranscript: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_reveal", { id, hasTranscript }, options)),
+	/**  Select the audio or, for a text-only recording, the database in the system file manager. */
+	recordingReveal: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_reveal", { id }, options)),
 	/**  Correct a saved transcript without running a model or changing the clipboard. */
 	recordingCorrect: (id: string, base: string, text: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("recording_correct", { id, base, text }, options)),
 	/**  Delete the recording `id`, note and audio. */

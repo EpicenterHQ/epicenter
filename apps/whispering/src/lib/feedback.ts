@@ -3,20 +3,18 @@ import { toast } from 'svelte-sonner';
 import { copyCommands } from './actions.ts';
 import type { Listed_Serialize as Listed } from './bindings.gen.ts';
 import { recordings } from './recordings.ts';
-import { hasTranscript } from './result.ts';
 import { isMac } from './shortcut.ts';
 
 export function revealRecording(item: Listed) {
-	const transcript = hasTranscript(item);
 	return {
-		id: `reveal:${transcript ? 'note' : 'audio'}:${item.id}`,
+		id: `reveal:${item.id}`,
 		label: !recordings.desktop
 			? 'Download audio'
 			: isMac()
 				? 'Show in Finder'
 				: 'Show in folder',
 		run: async () => {
-			const { error } = await recordings.reveal(item.id, transcript);
+			const { error } = await recordings.reveal(item.id);
 			if (error !== null)
 				toast.error('Could not show the recording', { description: error });
 		},

@@ -282,7 +282,7 @@ impl Folder {
     }
 
     /// Only reveal settled files.
-    fn reveal_path(&self, id: &str, _has_transcript: bool) -> Result<PathBuf, String> {
+    fn reveal_path(&self, id: &str) -> Result<PathBuf, String> {
         if !recordings::is_id(id) {
             return Err(format!("{id:?} is not a recording"));
         }
@@ -1300,16 +1300,12 @@ pub async fn recording_copy_latest<R: Runtime>(
         .map_err(|error| error.to_string())
 }
 
-/// Select the recording's transcript or audio in the system file manager.
+/// Select the audio or, for a text-only recording, the database in the system file manager.
 #[tauri::command]
 #[specta::specta]
-pub async fn recording_reveal(
-    worker: State<'_, Worker>,
-    id: String,
-    has_transcript: bool,
-) -> Result<(), String> {
+pub async fn recording_reveal(worker: State<'_, Worker>, id: String) -> Result<(), String> {
     on_folder(&worker, move |folder| {
-        let path = folder.reveal_path(&id, has_transcript)?;
+        let path = folder.reveal_path(&id)?;
         tauri_plugin_opener::reveal_item_in_dir(path).map_err(|error| error.to_string())
     })
     .await
@@ -2840,22 +2836,21 @@ pub(crate) mod tests {
     #[test]
     fn reveal_selects_the_audio_or_the_library_for_a_text_only_recording() {
         let world = world();
-        let reveal = |id, words| world.folder.reveal_path(id, words);
+        let reveal = |id| world.folder.reveal_path(id);
         let audio = world.recordings().join("a.webm");
         let library = world.folder.data.join(files::LIBRARY);
-        assert!(reveal("../settings", true).is_err());
-        assert!(reveal("a", true).is_err());
+        assert!(reveal("../settings").is_err());
+        assert!(reveal("a").is_err());
         std::fs::write(&audio, "audio").unwrap();
-        assert_eq!(reveal("a", true).unwrap(), audio);
+        assert_eq!(reveal("a").unwrap(), audio);
         recordings::write(world.recordings(), "a", &unsaid(), "words").unwrap();
-        assert!(reveal("missing", true).is_err());
-        assert_eq!(reveal("a", true).unwrap(), audio);
-        assert_eq!(reveal("a", false).unwrap(), audio);
+        assert!(reveal("missing").is_err());
+        assert_eq!(reveal("a").unwrap(), audio);
         world.worker.again("a", Ok(pasting())).unwrap();
-        assert_eq!(reveal("a", true).unwrap_err(), BUSY);
+        assert_eq!(reveal("a").unwrap_err(), BUSY);
         world.run();
         std::fs::remove_file(&audio).unwrap();
-        assert_eq!(reveal("a", false).unwrap(), library);
+        assert_eq!(reveal("a").unwrap(), library);
     }
 
     #[test]

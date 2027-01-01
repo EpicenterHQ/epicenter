@@ -456,7 +456,6 @@ try {
 	await reveal.waitFor({ state: 'hidden' });
 	assert.deepEqual(await page.evaluate(() => window.revealed), {
 		id: 'a',
-		hasTranscript: true,
 	});
 	await reader.getByRole('button', { name: 'Edit transcript' }).click();
 	const editor = page.getByRole('dialog', { name: 'Edit transcript' });
