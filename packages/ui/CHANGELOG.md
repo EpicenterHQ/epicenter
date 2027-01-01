@@ -5,6 +5,18 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
+## 0.11.0 (2027-01-01)
+
+**Changes you must make**
+
+- Pass a command to `DropdownMenu.Item` instead of children and `onSelect`:
+  `<DropdownMenu.Item command={{ label: 'Archive', run: archive }} />`.
+  The menu closes on selection. Keep styling such as `variant="destructive"`
+  on the item, not the command.
+- Pass a command to `InputGroup.Button` instead of children and `onclick`.
+  Move `disabled` into the command. Icon sizes still take an icon child.
+  For form submission, use a native `<button type="submit">`.
+
 ## 0.10.0 (2026-12-31)
 
 **Changes you must make**
