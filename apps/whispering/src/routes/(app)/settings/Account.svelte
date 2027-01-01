@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button } from '@epicenter/ui';
-	import { createQuery } from '@tanstack/svelte-query';
+	import { createQuery, useIsMutating } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
@@ -44,7 +44,12 @@
 	const firstConnection = $derived(
 		intelligence?.state !== 'active' && dataGrant?.state !== 'active',
 	);
-	let busy = $state(false);
+	const disconnecting = useIsMutating({
+		mutationKey: app.epicenter.disconnect.key,
+	});
+	const pending = $derived(
+		disconnecting.current > 0 || flow?.state === 'pending',
+	);
 
 	async function cancelEpicenter() {
 		const { error } = await runMutation(
@@ -56,29 +61,24 @@
 	}
 
 	async function disconnectEpicenter(capability: Capability | null) {
-		busy = true;
-		try {
-			const { data, error } = await runMutation(
-				queryClient,
-				mutation(app.epicenter.disconnect),
-				capability,
-			);
-			if (error !== null)
-				return toastOnError(error, 'Could not disconnect Epicenter');
-			const label =
-				capability === 'intelligence'
-					? 'Epicenter Intelligence'
-					: capability === 'data'
-						? 'Epicenter shared preferences'
-						: 'Epicenter';
-			toast.success(
-				data.serverRevoked
-					? `Disconnected ${label}`
-					: `Disconnected ${label} on this device (revoke online when connected)`,
-			);
-		} finally {
-			busy = false;
-		}
+		const { data, error } = await runMutation(
+			queryClient,
+			mutation(app.epicenter.disconnect),
+			capability,
+		);
+		if (error !== null)
+			return toastOnError(error, 'Could not disconnect Epicenter');
+		const label =
+			capability === 'intelligence'
+				? 'Epicenter Intelligence'
+				: capability === 'data'
+					? 'Epicenter shared preferences'
+					: 'Epicenter';
+		toast.success(
+			data.serverRevoked
+				? `Disconnected ${label}`
+				: `Disconnected ${label} on this device (revoke online when connected)`,
+		);
 	}
 </script>
 
@@ -116,11 +116,10 @@
 				? flow.message
 				: 'Choose Intelligence, shared preferences, or both with one code.'}
 		>
-			<Connect capability={null} disabled={busy} />
+			<Connect capability={null} />
 		</SettingsRow>
 	{/if}
 	{#each permissions as { capability, label, grant, description } (capability)}
-		{@const pending = busy || flow?.state === 'pending'}
 		<SettingsRow
 			{label}
 			description={!firstConnection &&
@@ -137,7 +136,7 @@
 		>
 			<div class="flex gap-2">
 				{#if !firstConnection && grant?.state !== 'active'}
-					<Connect {capability} disabled={pending} />
+					<Connect {capability} />
 				{/if}
 				{#if grant}
 					<Button
@@ -170,7 +169,7 @@
 				variant="outline"
 				command={{
 					label: 'Disconnect all',
-					disabled: busy || flow?.state === 'pending',
+					disabled: pending,
 					run: () => disconnectEpicenter(null),
 				}}
 			/>
