@@ -18,6 +18,10 @@
 			"types": "./dist/bun/src/index.d.ts",
 			"default": "./dist/bun/src/index.js"
 		},
+		"./cloud": {
+			"types": "./dist/bun/src/cloud.d.ts",
+			"default": "./dist/bun/src/cloud.js"
+		},
 		"./adapter": {
 			"types": "./dist/bun/src/adapter.d.ts",
 			"default": "./dist/bun/src/adapter.js"

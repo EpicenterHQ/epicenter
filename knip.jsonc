@@ -11,7 +11,12 @@
 			"entry": ["release.ts", "scripts/*.ts", ".agents/skills/*/scripts/*.ts"],
 		},
 		"packages/bun": {
-			"entry": ["src/index.ts", "src/adapter.ts", "src/**/*.test.ts"],
+			"entry": [
+				"src/index.ts",
+				"src/adapter.ts",
+				"src/cloud.ts",
+				"src/**/*.test.ts",
+			],
 		},
 		"packages/browser": {
 			"entry": [

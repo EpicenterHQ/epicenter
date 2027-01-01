@@ -11,10 +11,14 @@
  * open's squash would delete rows the first appended after it read.
  */
 import { Database, SQLiteError } from 'bun:sqlite';
-import { mkdirSync } from 'node:fs';
+import { lstatSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-import { claimDestination, type Store } from '@epicenter/core/adapter';
+import {
+	claimDestination,
+	documentErrors,
+	type Store,
+} from '@epicenter/core/adapter';
 import * as Y from '@y/y';
 
 const UPDATES_PER_COMPACTION = 1024;
@@ -28,8 +32,13 @@ const UPDATES_PER_COMPACTION = 1024;
 export async function openStored(
 	path: string,
 	fill: (doc: Y.Doc, empty: boolean) => void | Promise<void> = () => {},
+	name?: string,
 ) {
 	mkdirSync(dirname(path), { recursive: true });
+	// SQLite's WAL and lock files must have a single filesystem address.
+	const file = lstatSync(path, { throwIfNoEntry: false });
+	if (file && (!file.isFile() || file.nlink !== 1))
+		throw Error('A document must be a regular file without links.');
 	const db = new Database(path, { create: true });
 	try {
 		// Before the first read, so the lock is held from it until close.
@@ -38,6 +47,22 @@ export async function openStored(
 		db.run(
 			'CREATE TABLE IF NOT EXISTS updates (id INTEGER PRIMARY KEY, bytes BLOB NOT NULL)',
 		);
+		const hasMetadata =
+			db.query("SELECT 1 FROM sqlite_master WHERE name='metadata'").get() !==
+			null;
+		// Old stores recorded only the space. A filename cannot prove which
+		// document in that space owns the history. Keep local reads available.
+		const metadata = () =>
+			db
+				.query<{ name?: string | null; destination: string | null }, []>(
+					'SELECT * FROM metadata WHERE id = 1',
+				)
+				.get();
+		const storedName = hasMetadata ? metadata()?.name : undefined;
+		if (storedName != null && storedName !== name)
+			throw Error(
+				`This store belongs to document "${storedName}", not "${name}".`,
+			);
 		const rows = db
 			.query<{ bytes: Uint8Array }, []>('SELECT bytes FROM updates ORDER BY id')
 			.all();
@@ -60,22 +85,20 @@ export async function openStored(
 
 		// Only a brand new document may claim a destination. Never synthesize
 		// missing ownership metadata for an existing snapshot.
-		const squash = db.transaction(() => {
-			if (
-				!rows.length &&
-				!db.query("SELECT 1 FROM sqlite_master WHERE name='metadata'").get()
-			) {
+		const squash = db.transaction((initialize = false) => {
+			if (initialize) {
 				db.run(
-					'CREATE TABLE metadata (id INTEGER PRIMARY KEY CHECK (id = 1), destination TEXT)',
+					'CREATE TABLE metadata (id INTEGER PRIMARY KEY CHECK (id = 1), destination TEXT, name TEXT)',
 				);
-				db.run('INSERT INTO metadata VALUES (1, NULL)');
+				db.run('INSERT INTO metadata VALUES (1, NULL, ?)', [name ?? null]);
 			}
 			db.run('DELETE FROM updates');
 			db.run('INSERT INTO updates (bytes) VALUES (?)', [
 				Y.encodeStateAsUpdateV2(doc),
 			]);
 		});
-		if (needsSnapshot) squash();
+		const fresh = !rows.length && !hasMetadata;
+		if (needsSnapshot) squash(fresh);
 		let updates = 0;
 		const append = db.prepare('INSERT INTO updates (bytes) VALUES (?)');
 		let failed = false;
@@ -99,12 +122,10 @@ export async function openStored(
 			action,
 		) => {
 			if (failed) throw Error('Storage unavailable');
-			const row = db
-				.query<{ destination: string | null }, []>(
-					'SELECT destination FROM metadata WHERE id = 1',
-				)
-				.get();
-			const prior = row?.destination;
+			const row = fresh || hasMetadata ? metadata() : null;
+			if (!name || row?.name !== name)
+				return documentErrors.DestinationMismatch();
+			const prior = row.destination;
 			return claimDestination(
 				typeof prior === 'string' ? JSON.parse(prior) : prior,
 				target,

@@ -5,6 +5,7 @@ import { type Collection, collection } from '../collection.js';
 import type { Fields } from '../field.js';
 import { recordValidator, type RecordValues } from '../record-fields.js';
 import type { ApplyResult } from '../record-store.js';
+import { cloudBlobs } from './cloud-blobs.js';
 import { documentErrors } from './errors.js';
 import { documentLimit, encodedLimit } from './limits.js';
 import type { Destination } from './local.js';
@@ -174,6 +175,7 @@ export function handles(
 		return call(undefined, 'documents', { after, limit }, isPage);
 	}
 	return Object.assign(account, {
+		blobs: cloudBlobs(send, lifetime),
 		records,
 		documents,
 		changes,

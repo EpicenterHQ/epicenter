@@ -19,6 +19,28 @@ function checked<R extends Result<unknown, { message: string }>>(result: R) {
 	return result.data as Extract<R, { error: null }>['data'];
 }
 
+import * as browser from '@epicenter/browser';
+import * as hosted from '@epicenter/browser/cloud';
+import { sqlite } from '@epicenter/browser/worker';
+
+export async function attachments(file: File) {
+	const { space } = checked(await hosted.connect({ clientId, space: true }));
+	const book = browser.document('book', {
+		attachments: { filename: field.text() },
+	});
+	const doc = checked(await book.open());
+	const stop = browser.keepSynced(doc, space);
+	stop();
+	const id = crypto.randomUUID();
+	for (const store of [browser.blobs('images'), space.blobs('images')]) {
+		checked(await store.put(id, file));
+		checked(await store.get(id)) satisfies Blob | null;
+		checked(await store.keys()) satisfies string[];
+		checked(await store.delete(id)) satisfies boolean;
+	}
+	unwrap(await doc.close());
+}
+void sqlite;
 const clientId = 'registered';
 export async function approvals() {
 	const library = unwrap(await cloud.connect({ clientId, space: true }));

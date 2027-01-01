@@ -8,9 +8,10 @@ or deletes prior layouts.
 
 | When the app needs… | Open | Value |
 | --- | --- | --- |
-| Collaborative rows | `await local.document(name).open()` | Named collections of fields and text |
+| Collaborative rows | `await browser.document(name).open()` | Named collections of fields and text |
+| Binary attachments | `browser.blobs(name)` | Native Blob values in IndexedDB |
 | Independent online records | `space.records(name, fields)` | Typed Markdown |
-| Many local rows, indexes or SQL | `await local.sqlite(name)` in the [existing worker entry](#query-a-local-sqlite-file) | SQL rows |
+| Many local rows, indexes or SQL | `await sqlite(name)` in the [existing worker entry](#query-a-local-sqlite-file) | SQL rows |
 
 ## Collections
 
@@ -25,10 +26,11 @@ document with different declarations. Neither declaration changes what sync
 stores or sends.
 
 ```ts
-import { field, local } from '@epicenter/browser'
+import * as browser from '@epicenter/browser'
+import { field } from '@epicenter/browser'
 import { partitionResults, unwrap } from 'wellcrafted/result'
 
-const notebook = local.document('notebook', {
+const notebook = browser.document('notebook', {
   notes: { edited: field.datetime(), pinned: field.boolean() },
 })
 await using doc = unwrap(await notebook.open())
@@ -63,10 +65,11 @@ Use `doc.collection(name)` to work with raw rows, including those that don't
 match a declaration. Its reads are direct and `set` replaces **all** fields.
 
 ```ts
-import { local, materialize } from '@epicenter/browser'
+import * as browser from '@epicenter/browser'
+import { materialize } from '@epicenter/browser'
 import { unwrap } from 'wellcrafted/result'
 
-const floorPlan = local.document('floor-plan')
+const floorPlan = browser.document('floor-plan')
 await using board = unwrap(await floorPlan.open())
 const shapes = board.collection('shapes')
 const id = crypto.randomUUID()
@@ -103,7 +106,7 @@ Name a document for its role. Use the session for edits and the named
 document for sync, even after a session closes.
 
 ```ts
-const notebook = local.document('notebook')
+const notebook = browser.document('notebook')
 await using session = unwrap(await notebook.open())
 const notes = session.collection('notes')
 if (!notes.get('draft')) unwrap(notes.set('draft', { title: 'Draft' }))
@@ -132,9 +135,10 @@ can return `false`, and a successful online read can return `null`.
 Untyped local lookups, subscriptions and Markdown conversion stay direct.
 
 ```ts
-import { field, local } from '@epicenter/browser'
+import * as browser from '@epicenter/browser'
+import { field } from '@epicenter/browser'
 
-const board = local.document('tasks', { items: { done: field.boolean() } })
+const board = browser.document('tasks', { items: { done: field.boolean() } })
 
 async function finish(key: string) {
   const { data: handle, error: openError } = await board.open()
@@ -149,9 +153,33 @@ async function finish(key: string) {
 The examples stop on unexpected errors at the outermost boundary. In an app, propagate
 the result or handle specific names like `StorageFailed` and `ExportFailed`.
 
+## Blobs
+
+```ts
+import { blobs } from '@epicenter/browser'
+import { unwrap } from 'wellcrafted/result'
+
+const images = blobs('images')
+const id = crypto.randomUUID()
+unwrap(await images.put(id, new Blob(['hello'], { type: 'text/plain' })))
+const image = unwrap(await images.get(id)) // Blob or null
+const ids = unwrap(await images.keys()) // IDs only; no file payloads
+const removed = unwrap(await images.delete(id)) // false if missing
+```
+
+A put replaces the value at that ID. Keep filenames and relationships in the
+app. A File comes back as a Blob with bytes and media type, not a filename.
+Local puts resolve after IndexedDB commits. The browser can still evict site
+data. A document and its blobs do not share a transaction or a sync protocol.
+
+With a blob-enabled test issuer and fresh space consent, use
+`space.blobs('images')` for the same explicit operations. Hosted deployment
+is pending. Never blindly retry an unconfirmed remote change. A document
+sync sends only the IDs you put in the document, not the referenced bytes.
+
 ## References and handles
 
-`local.document(name)` returns a synchronous, immutable `DocumentReference`.
+`browser.document(name)` returns a synchronous, immutable `DocumentReference`.
 It does no I/O. Pass it directly to `sync` or `pull` before, during or after
 editing. The SDK borrows the live store or temporarily loads it for validation
 and exchange. A reference does not retain the store. A failed open returns an
@@ -185,11 +213,13 @@ string intact and allow the opener to read the URL. Start each authorization
 from a user gesture so the popup can open.
 
 ```ts
-import { cloud, follow, local, pull, sync } from '@epicenter/browser'
+import * as browser from '@epicenter/browser'
+import * as cloud from '@epicenter/browser/cloud'
+import { keepSynced, pull, sync } from '@epicenter/browser'
 import { unwrap } from 'wellcrafted/result'
 
 const registration = { clientId: 'your-registered-id', server: 'https://issuer.example' }
-const tasks = local.document('tasks')
+const tasks = browser.document('tasks')
 
 // In the Connect button handler
 const { space } = unwrap(await cloud.connect({ ...registration, space: true }))
@@ -215,7 +245,7 @@ different destination returns `DestinationMismatch`. Direct local peers and
 custom exchange functions use a separate unmanaged binding. A copy used
 with either cannot later sync with a space, or vice versa.
 
-Use `subscribe` to redraw a view without sending anything. Use `follow` only
+Use `subscribe` to redraw a view without sending anything. Use `keepSynced` only
 when the user wants two-way sync for as long as the editor is open. Starting
 it on a visible page can upload edits made before you connected. It sends
 new edits as they happen and checks a space for remote changes every 30
@@ -223,7 +253,7 @@ seconds while visible. For a Sync button, use `sync` instead.
 
 ```ts
 const editor = unwrap(await tasks.open())
-const stop = follow(editor, space, ({ error }) => {
+const stop = keepSynced(editor, space, ({ error }) => {
   if (error) console.error(error.message)
 })
 
@@ -236,18 +266,18 @@ unwrap(await editor.close())
 Closing the editor or disconnecting the space also stops the follower.
 
 All three operations accept a custom exchange function or `{ sync, watch? }`
-instead of a space. Only `follow` opens the optional watch stream. If it ends,
+instead of a space. Only `keepSynced` opens the optional watch stream. If it ends,
 polling resumes. For another local document, use `pull` or `sync`.
 
 Use 1–63 lowercase ASCII letters, digits and hyphens starting with a letter
 for document names. Pages sharing a site origin and browser profile share
 a local copy even after disconnect. Use separate browser profiles to isolate
-local access. `local.removeDocument(name)` erases that device copy, including
+local access. `browser.removeDocument(name)` erases that device copy, including
 unsent edits. Never erase a copy automatically when a connection changes.
 
 Check `result.error` on every exchange. Handle `NeedsConnection`, `AccessDenied`,
 `DocumentTooLarge` and `Aborted` before reporting success. Compare inventory
-using `await local.documents()` and `await space.documents()`. Equal names
+using `await browser.documents()` and `await space.documents()`. Equal names
 alone say nothing about matching content.
 
 ## One approval for both capabilities
@@ -293,11 +323,12 @@ document per open board in this runtime. The app chooses the map names,
 keys and values. The same example works with `@epicenter/bun`.
 
 ```ts
-import { local, sync, type AccountPeer } from '@epicenter/browser'
+import * as browser from '@epicenter/browser'
+import { sync, type AccountPeer } from '@epicenter/browser'
 import { unwrap } from 'wellcrafted/result'
 
 async function draw(peer?: AccountPeer) {
-  await using board = unwrap(await local.document('board').open())
+  await using board = unwrap(await browser.document('board').open())
   const shapes = board.map('positions')
   unwrap(shapes.set('circle', { center: [42, 84], radius: 8 }))
   unwrap(await board.whenSaved())
@@ -320,7 +351,7 @@ For a subtitle editor, store cue timings in a map and edit each caption as
 plain text. Give each cue a stable ID so reordering leaves the text intact.
 
 ```ts
-const film = unwrap(await local.document('film').open())
+const film = unwrap(await browser.document('film').open())
 const id = 'cue/42'
 unwrap(film.map('timing').set(id, [100, 2500]))
 const cue = film.text(id)
@@ -350,10 +381,11 @@ collection row. The text is the row body. Fields identify its cue, order and
 emphasis. Separate IDs preserve concurrent additions to the same cue.
 
 ```ts
-import { local, materialize } from '@epicenter/browser'
+import * as browser from '@epicenter/browser'
+import { materialize } from '@epicenter/browser'
 import { unwrap } from 'wellcrafted/result'
 
-const workspace = local.document('workspace')
+const workspace = browser.document('workspace')
 await using handle = unwrap(await workspace.open())
 unwrap(handle.map('settings').set('theme', 'dark'))
 const notes = handle.collection('notes')
@@ -437,9 +469,9 @@ above stays small. A browser profile and site origin own the files. No
 Epicenter sign-in or OAuth approval is required. Use HTTPS or localhost.
 
 ```js
-import { local } from '@epicenter/browser/worker'
+import { sqlite, removeSqlite } from '@epicenter/browser/worker'
 
-const dbResult = await local.sqlite('index')
+const dbResult = await sqlite('index')
 if (dbResult.error) throw Error(dbResult.error.message)
 const db = dbResult.data
 try {
@@ -472,10 +504,10 @@ the rows in `data`.
 
 Each origin shares storage across its pages and signed-in users. Separate
 account data by verified identity. After closing a disposable database,
-check the Result of `await local.removeSqlite('index')` to confirm its
+check the Result of `await removeSqlite('index')` to confirm its
 contents and journals were cleared.
 The directory and empty slots remain available for reuse. Site storage can
 also be cleared or evicted. SQLite has no automatic synchronization.
 
-Use `local.document('tasks').open()` for an editable list. Rebuild a SQLite index
+Use `browser.document('tasks').open()` for an editable list. Rebuild a SQLite index
 from that list. The two stores can share a name and remain independent.

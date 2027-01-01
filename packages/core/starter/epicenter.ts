@@ -19,7 +19,6 @@ const data = defineData(import.meta.dir, {
 });
 
 export default defineEpicenter({
-	data,
 	actions: {
 		books: {
 			description: 'My reading list',

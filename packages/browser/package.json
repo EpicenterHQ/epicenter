@@ -24,6 +24,10 @@
 			"types": "./dist/browser/src/worker.d.ts",
 			"default": "./dist/worker.js"
 		},
+		"./cloud": {
+			"types": "./dist/browser/src/cloud.d.ts",
+			"default": "./dist/cloud.js"
+		},
 		"./adapter": {
 			"types": "./dist/browser/src/adapter.d.ts",
 			"default": "./dist/adapter.js"
@@ -39,7 +43,7 @@
 		"prepack": "bun run build",
 		"release": "bun run ../../scripts/release-package.ts",
 		"check:oauth": "node --test checks/oauth.mjs",
-		"check:browser": "bun test ./checks/persistence.test.ts ./checks/identity.test.ts ./checks/codemirror.test.ts && node checks/sqlite.mjs dist/worker.js"
+		"check:browser": "bun test ./checks/blobs.test.ts ./checks/persistence.test.ts ./checks/identity.test.ts ./checks/codemirror.test.ts && node checks/sqlite.mjs dist/worker.js"
 	},
 	"dependencies": {
 		"@epicenter/core": "workspace:0.14.0",

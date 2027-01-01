@@ -46,6 +46,7 @@ async function fixture(t, app) {
 				BETTER_AUTH_SECRET: randomUUID(),
 				BETTER_AUTH_URL: issuer,
 				ADMIN_ACCOUNTS: owner,
+				LOCAL_BLOB_FIXTURE: '1',
 				PAID_ACCOUNTS: owner + ',' + other,
 				ALLOW_SIGNUP: false,
 				RESEND_API_KEY: 'fake',
@@ -233,7 +234,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 			{ issuer, clientId, reconnect },
 		);
 		const consent = await popup;
-		await consent.waitForSelector('#yes:enabled');
+		await consent.waitForSelector('#blobs:visible');
 		if (choice === 1)
 			await consent.selectOption('#space', {
 				label: await consent
@@ -245,6 +246,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 			await consent.selectOption('#space', '');
 			await consent.fill('#name', choice);
 		}
+		if (choice) await consent.check('#blobs');
 		await consent.click(choice ? '#yes' : '#no');
 		const result = await page.evaluate(async () => {
 			const { data, error } = await window.pending;
@@ -287,7 +289,22 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 			},
 			{ name, key },
 		);
+	// A notebook can arrive before its attachment. Neither selecting a file
+	// nor exchanging the reference transfers the bytes to the other profile.
+	const attachment = 'cover 東京';
+	let transfers = 0;
+	page.on('request', (request) => {
+		if (new URL(request.url()).pathname.startsWith('/v1/blobs/')) transfers++;
+	});
+	await page.evaluate(async (id) => {
+		const file = new File(['local only'], 'private.txt', {
+			type: 'text/plain',
+		});
+		const saved = await sdk.blobs('attachments').put(id, file);
+		if (saved.error) throw Error(saved.error.message);
+	}, attachment);
 	await edit(page, '明天');
+	await edit(page, attachment);
 	assert.equal(documents, 0);
 	assert.equal(await exchange(page), null);
 	assert.equal(documents, 2);
@@ -295,6 +312,49 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 	await approve(fresh, 1);
 	assert.equal(await exchange(fresh, 'pull'), null);
 	assert.equal(await read(fresh, '明天'), '明天');
+	assert.equal(await read(fresh, attachment), attachment);
+	assert.equal(transfers, 0);
+	const remoteFile = (tab) =>
+		tab.evaluate(async (id) => {
+			const { data, error } = await window.account.blobs('attachments').get(id);
+			if (error) throw Error(error.message);
+			return data && [await data.text(), data.type, data instanceof File];
+		}, attachment);
+	assert.equal(await remoteFile(fresh), null);
+	await page.evaluate(async (id) => {
+		const { data } = await sdk.blobs('attachments').get(id);
+		const result = await window.account.blobs('attachments').put(id, data);
+		if (result.error) throw Error(result.error.message);
+	}, attachment);
+	assert.deepEqual(await remoteFile(fresh), [
+		'local only',
+		'text/plain',
+		false,
+	]);
+	assert.deepEqual(
+		await fresh.evaluate(
+			async () => (await window.account.blobs('attachments').keys()).data,
+		),
+		[attachment],
+	);
+	assert.equal(
+		await fresh.evaluate(
+			async (id) => (await window.account.blobs('attachments').delete(id)).data,
+			attachment,
+		),
+		true,
+	);
+	assert.equal(await remoteFile(page), null);
+	assert.equal(
+		await page.evaluate(
+			async (id) => (await sdk.blobs('attachments').get(id)).data.text(),
+			attachment,
+		),
+		'local only',
+	);
+	t.diagnostic(
+		'sync sent only the reference; explicit upload, key inventory and deletion kept local bytes',
+	);
 	t.diagnostic('cancel, consent, /me, explicit sync, fresh-profile readback');
 	const denied = async (page, error = 'DestinationMismatch') => {
 		const before = documents;

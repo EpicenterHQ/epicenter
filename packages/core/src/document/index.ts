@@ -22,6 +22,7 @@ export {
 	atGeneration,
 	type Exchange,
 	follow,
+	follow as keepSynced,
 	pull,
 	type SyncError,
 	sync,
