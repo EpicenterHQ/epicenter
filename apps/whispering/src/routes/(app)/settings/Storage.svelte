@@ -19,7 +19,7 @@
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
 	import { commands } from '#lib/bindings.gen.ts';
-	import { saveSettings, toastOnError } from '#lib/feedback.ts';
+	import { openFolder, saveSettings, toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
 	import SettingsRow from './SettingsRow.svelte';
@@ -109,11 +109,7 @@
 
 	const reveal = {
 		label: 'Open the folder',
-		run: async () => {
-			const { error } = await commands.filesReveal('current');
-			if (error !== null)
-				toast.error('Could not open the folder', { description: error });
-		},
+		run: () => openFolder('current'),
 	};
 </script>
 

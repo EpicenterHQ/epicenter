@@ -4,7 +4,7 @@
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 
 	import microphone from '#lib/assets/studio-microphone.png';
-	import { modelSize } from '#lib/local.ts';
+	import { modelSize } from '#lib/models.tauri.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
 
 	let {

@@ -20,7 +20,7 @@ import {
 	type Settings_Serialize,
 	type TextFile,
 } from './bindings.gen.ts';
-import { local } from './local.ts';
+import * as models from './models.tauri.ts';
 import { recordings } from './recordings.ts';
 
 export const queryClient = new QueryClient({
@@ -94,9 +94,9 @@ export const app = {
 
 	/** The models that transcribe on this computer, and whether each is downloaded. */
 	models: keyed(['models'], {
-		list: local.models,
-		download: local.download,
-		remove: local.remove,
+		list: models.list,
+		download: models.download,
+		remove: models.remove,
 	}),
 
 	/** Whether the system opens Whispering at login; the system holds the answer. */

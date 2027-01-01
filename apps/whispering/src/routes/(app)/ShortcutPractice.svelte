@@ -2,6 +2,7 @@
 	import { Button, Spinner } from '@epicenter/ui';
 	import { listen } from '@tauri-apps/api/event';
 	import { onMount } from 'svelte';
+	import { messageOf } from 'wellcrafted/error';
 
 	import {
 		commands,
@@ -28,7 +29,7 @@
 			await commands.shortcutPractice(token);
 			ready = true;
 		} catch (failure) {
-			error = String(failure);
+			error = messageOf(failure);
 		}
 	}
 
@@ -48,7 +49,7 @@
 			.then(() => {
 				if (mounted) void arm();
 			})
-			.catch((failure) => (error = String(failure)));
+			.catch((failure) => (error = messageOf(failure)));
 		return () => {
 			mounted = false;
 			void commands.shortcutPractice(null);

@@ -244,6 +244,8 @@ try {
 					answers.settings_read = { ...answers.settings_read, ...args.change };
 					return answers.settings_read;
 				}
+				if (name === 'plugin:epicenter-transcription|reveal_model')
+					throw { name: 'RevealFailed', message: 'Model folder is missing.' };
 				if (name === 'plugin:epicenter-transcription|download_model') {
 					if (setup && !window.retried) {
 						window.retried = true;
@@ -718,6 +720,11 @@ try {
 	await page.waitForFunction(() => window.calls.includes('settings_update'));
 	await page.evaluate(() => window.finishDownload());
 	await use.nth(1).waitFor();
+	await page
+		.getByRole('button', { name: 'Show in Finder', exact: true })
+		.first()
+		.click();
+	await page.getByText('Model folder is missing.').waitFor();
 	assert.equal(
 		await page.evaluate(
 			() => window.calls.filter((n) => n === 'settings_update').length,

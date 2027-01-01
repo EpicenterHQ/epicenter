@@ -21,8 +21,8 @@
 	import microphone from '#lib/assets/studio-microphone.png';
 	import { commands } from '#lib/bindings.gen.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { saveSettings, toastOnError } from '#lib/feedback.ts';
-	import { modelSize } from '#lib/local.ts';
+	import { openFolder, saveSettings, toastOnError } from '#lib/feedback.ts';
+	import { modelSize } from '#lib/models.tauri.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 	import { sectionHref } from '#lib/settings-sections.ts';
@@ -87,7 +87,7 @@
 				warning = data.warning ?? undefined;
 			}
 		} catch (error) {
-			warning = String(error);
+			warning = messageOf(error);
 		} finally {
 			waiting = false;
 		}
@@ -296,10 +296,7 @@
 								folder === 'legacyRecordings'
 									? 'Open previous recordings folder'
 									: 'Open Whispering 7 folder',
-							run: async () => {
-								const { error } = await commands.filesReveal(folder);
-								toastOnError(error, 'Could not open the folder');
-							},
+							run: () => openFolder(folder),
 						}}
 						<CommandTrigger
 							class={buttonStyles({ variant: 'outline' })}

@@ -27,7 +27,7 @@
 	} from 'wellcrafted/query';
 
 	import { groupByDay, matches, recentRecordings, searchWords } from '#lib/feed.ts';
-	import { copies, revealRecording, toastOnError } from '#lib/feedback.ts';
+	import { copies, openFolder, revealRecording, toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 	import { recordings } from '#lib/recordings.ts';
 	import type { Listed_Serialize as Listed } from '#lib/bindings.gen.ts';
@@ -539,22 +539,13 @@
 					}}
 				/>
 				{#if recordings.desktop}
-					{@const openFolder = recordings.openFolder}
 					<Button
 						variant="outline"
 						aria-label="Open Whispering folder"
 						class="ms-auto"
 						command={{
 							label: 'Open folder',
-							run: async () => {
-								try {
-									await openFolder();
-								} catch (error) {
-									toast.error('Could not open the folder', {
-										description: messageOf(error),
-									});
-								}
-							},
+							run: () => openFolder('current'),
 						}}
 					/>
 				{/if}

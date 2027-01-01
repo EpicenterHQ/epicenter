@@ -1,15 +1,25 @@
 import { toast } from 'svelte-sonner';
 import { messageOf } from 'wellcrafted/error';
 import { mutation, runMutation } from 'wellcrafted/query';
+import { Err } from 'wellcrafted/result';
 
 import { copyCommands } from './actions.ts';
-import type {
-	Listed_Serialize as Listed,
-	Settings_Serialize,
+import {
+	commands,
+	type Folder,
+	type Listed_Serialize as Listed,
+	type Settings_Serialize,
 } from './bindings.gen.ts';
 import { app, queryClient } from './queries.ts';
 import { recordings } from './recordings.ts';
 import { isMac } from './shortcut.ts';
+
+export async function openFolder(folder: Folder) {
+	const { error } = await commands
+		.filesReveal(folder)
+		.catch((cause) => Err(messageOf(cause)));
+	toastOnError(error, 'Could not open the folder');
+}
 
 export function revealRecording(item: Listed) {
 	return {
@@ -21,8 +31,7 @@ export function revealRecording(item: Listed) {
 				: 'Show in folder',
 		run: async () => {
 			const { error } = await recordings.reveal(item.id);
-			if (error !== null)
-				toast.error('Could not show the recording', { description: error });
+			toastOnError(error, 'Could not show the recording');
 		},
 	};
 }
@@ -68,13 +77,13 @@ export async function copyText(text: string, what: string) {
 		await navigator.clipboard.writeText(text);
 		toast.success(`${what} copied`);
 	} catch (error) {
-		toast.error('Could not copy', { description: String(error) });
+		toast.error('Could not copy', { description: messageOf(error) });
 	}
 }
 
 export const copies = copyCommands(copyText, async () => {
 	const { error } = await recordings.copyLatest();
-	if (error)
-		toast.error('Could not copy the latest transcript', { description: error });
-	else toast.success('Copied');
+	if (error !== null)
+		return toastOnError(error, 'Could not copy the latest transcript');
+	toast.success('Copied');
 });

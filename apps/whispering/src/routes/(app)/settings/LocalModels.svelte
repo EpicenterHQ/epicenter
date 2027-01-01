@@ -11,7 +11,7 @@
 
 	import { DEFAULT_SETTINGS } from '#lib/bindings.gen.ts';
 	import { saveSettings, toastOnError } from '#lib/feedback.ts';
-	import { local, modelSize } from '#lib/local.ts';
+	import { modelSize, reveal } from '#lib/models.tauri.ts';
 	import { modelDownloads } from '#lib/model-downloads.svelte.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 
@@ -115,7 +115,10 @@
 						variant="ghost"
 						command={{
 							label: 'Show in Finder',
-							run: () => local.reveal(model.id),
+							run: async () => {
+								const { error } = await reveal(model.id);
+								toastOnError(error, 'Could not show the model');
+							},
 						}}
 					/>
 					<Button

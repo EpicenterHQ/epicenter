@@ -21,8 +21,4 @@ export const nativeRecordings = {
 		);
 		return { url: convertFileSrc(path), release() {} };
 	},
-	async openFolder() {
-		const { error } = await commands.filesReveal('current');
-		if (error !== null) throw new Error(error);
-	},
 };

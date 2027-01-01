@@ -20,25 +20,26 @@ export function modelSize(model: ModelInfo) {
 	return `${Math.round((model.sizeBytes ?? 0) / 1_000_000)} MB`;
 }
 
-export const local = {
-	models: () =>
-		tryAsync({
-			try: () => commands.listModels(),
-			catch: (cause) => Err(messageOf(cause)),
-		}),
+export const list = () =>
+	tryAsync({
+		try: () => commands.listModels(),
+		catch: (cause) => Err(messageOf(cause)),
+	});
 
-	download(id: string, options?: { onProgress: (share: number) => void }) {
-		const progress = new Channel<DownloadProgress>(
-			({ bytesReceived, totalBytes }) =>
-				options?.onProgress(
-					totalBytes && bytesReceived ? bytesReceived / totalBytes : 0,
-				),
-		);
-		return commands.downloadModel(id, progress);
-	},
+export function download(
+	id: string,
+	options?: { onProgress: (share: number) => void },
+) {
+	const progress = new Channel<DownloadProgress>(
+		({ bytesReceived, totalBytes }) =>
+			options?.onProgress(
+				totalBytes && bytesReceived ? bytesReceived / totalBytes : 0,
+			),
+	);
+	return commands.downloadModel(id, progress);
+}
 
-	remove: commands.removeModel,
+export const remove = commands.removeModel;
 
-	reveal: (id: string) =>
-		commands.revealModel(id).catch((cause) => Err(messageOf(cause))),
-};
+export const reveal = (id: string) =>
+	commands.revealModel(id).catch((cause) => Err(messageOf(cause)));
