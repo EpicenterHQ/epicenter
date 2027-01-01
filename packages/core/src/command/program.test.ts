@@ -242,7 +242,10 @@ test('HTTP and schedules keep their registration when the author changes the ori
 	Object.assign(apps.demo, { first: apps.demo.other });
 	Object.assign(first.input.properties, { word: field.integer() });
 	expect(job.target.input.properties.word).toMatchObject({ type: 'string' });
-	for (const call of [{ namespace: 'demo', action: 'first' }, { target: job.target }])
+	for (const call of [
+		{ namespace: 'demo', action: 'first' },
+		{ target: job.target },
+	])
 		expect(
 			await callAction(program, { ...call, input: JSON.parse(job.inputJson) }),
 		).toEqual(Ok('first'));

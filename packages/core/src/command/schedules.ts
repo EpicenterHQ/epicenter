@@ -44,7 +44,8 @@ export function compileSchedules(
 			return problem('action must be namespace.action');
 		const [namespace, actionName] = parts as [string, string];
 		const target = program.actions[namespace]?.[actionName];
-		if (!target) return problem(`there is no action ${namespace} ${actionName}`);
+		if (!target)
+			return problem(`there is no action ${namespace} ${actionName}`);
 		if (!isPlainObject(input)) return problem('input must be one JSON object');
 		let inputJson: string;
 		try {

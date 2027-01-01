@@ -178,7 +178,8 @@ function homeText(listing: Listing, label: string, command: string) {
 				const names = Object.keys(actions);
 				return [
 					name,
-					names.slice(0, 5).join(', ') + (names.length > 5 ? ` (+${names.length - 5})` : ''),
+					names.slice(0, 5).join(', ') +
+						(names.length > 5 ? ` (+${names.length - 5})` : ''),
 				];
 			}),
 		),
@@ -191,7 +192,11 @@ function homeText(listing: Listing, label: string, command: string) {
 }
 
 /** What `epicenter <namespace>` prints: each action, and the keys its input takes. */
-function namespaceText(name: string, actions: Record<string, ActionListing>, command: string) {
+function namespaceText(
+	name: string,
+	actions: Record<string, ActionListing>,
+	command: string,
+) {
 	const keys = ({ properties, required }: ActionListing['input']) =>
 		Object.keys(properties)
 			.map((key) => (required.includes(key) ? key : `${key}?`))
@@ -318,8 +323,11 @@ async function withInputs(
 ) {
 	const { data: listing, error } = await fetchListing(target);
 	if (error !== null) return Err(error);
-	const group = Object.hasOwn(listing.actions, namespace) ? listing.actions[namespace] : undefined;
-	const schema = group && Object.hasOwn(group, action) ? group[action]?.input : undefined;
+	const group = Object.hasOwn(listing.actions, namespace)
+		? listing.actions[namespace]
+		: undefined;
+	const schema =
+		group && Object.hasOwn(group, action) ? group[action]?.input : undefined;
 	const inputs = new Map<
 		string,
 		{ field: Upload; files: File[]; remaining: number }
@@ -407,7 +415,8 @@ async function runCommand(words: string[], remote?: string): Promise<Answer> {
 	}
 	const [namespace, action, input, ...extra] = words;
 	if (namespace === 'serve' || namespace === 'build') {
-		if (remote) return usage(`${namespace} requires a local home. Remove --url.`);
+		if (remote)
+			return usage(`${namespace} requires a local home. Remove --url.`);
 		const args = words.slice(1);
 		const [subcommand] = args;
 		if (namespace === 'serve') {
@@ -448,7 +457,10 @@ async function runCommand(words: string[], remote?: string): Promise<Answer> {
 		.find((word) => word.startsWith('-'));
 	if (flag) return usage(`${flag} is not an option here`);
 	if (namespace !== undefined && !isName(namespace))
-		return usage(`${JSON.stringify(namespace)} is not a namespace name`, 'epicenter');
+		return usage(
+			`${JSON.stringify(namespace)} is not a namespace name`,
+			'epicenter',
+		);
 	if (action !== undefined && !isName(action))
 		return usage(
 			`Name an action of ${namespace} before its input`,
@@ -499,7 +511,8 @@ async function runCommand(words: string[], remote?: string): Promise<Answer> {
 	const { data: listing, error: unlisted } = await fetchListing(target);
 	if (unlisted) return Err(unlisted);
 	const command = clientCommand(remote);
-	if (namespace === undefined) return Ok(homeText(listing, target.label, command));
+	if (namespace === undefined)
+		return Ok(homeText(listing, target.label, command));
 	const found = Object.hasOwn(listing.actions, namespace)
 		? listing.actions[namespace]
 		: undefined;

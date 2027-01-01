@@ -219,7 +219,9 @@ test('--url lists and calls a home from outside its folder, including files and 
 	const listing = await invoke(outside, args);
 	expect(listing.code).toBe(0);
 	expect(listing.stdout).toContain(`Home: ${origin} (epicenter `);
-	expect(listing.stdout).toContain(`Run: epicenter --url ${origin} <namespace>`);
+	expect(listing.stdout).toContain(
+		`Run: epicenter --url ${origin} <namespace>`,
+	);
 	const app = await invoke(outside, [...args, 'writing']);
 	expect(app.stdout).toContain(
 		`Run: epicenter --url ${origin} writing <action>`,

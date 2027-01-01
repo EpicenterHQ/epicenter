@@ -64,7 +64,14 @@ test('pages and action groups register independently under the same or different
 test('a namespace getter is read once, not again when serve builds discovery', () => {
 	let reads = 0;
 	const home = defineEpicenter({
-		actions: { tasks: { get list() { reads++; return list; } } },
+		actions: {
+			tasks: {
+				get list() {
+					reads++;
+					return list;
+				},
+			},
+		},
 	});
 	expect(programOf(home, import.meta.dir).actions.tasks?.list?.run).toBe(list);
 	expect(reads).toBe(1);

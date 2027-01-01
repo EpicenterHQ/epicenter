@@ -40,8 +40,6 @@ export type ActionListing = {
 	input: ObjectSchema;
 };
 
-
-
 /** A schedule and its next occurrence. */
 export type ScheduleListing = {
 	name: string;
