@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { Button, buttonStyles, cn, IconButton } from '@epicenter/ui';
+	import {
+		Button,
+		buttonStyles,
+		cn,
+		DropdownMenu,
+		IconButton,
+	} from '@epicenter/ui';
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -80,26 +86,6 @@
 		event.clipboardData.setData('text/plain', words);
 		event.preventDefault();
 	}
-
-	const more = $derived.by(() => {
-		const source = item;
-		const remove = {
-			label: 'Delete recording…',
-			run: () => ondelete(source),
-			danger: true,
-		};
-		const reveal = { ...revealRecording(source), disabled: busy };
-		if (!source.audio || !hasTranscript(source)) return [reveal, remove];
-		return [
-			{
-				label: 'Transcribe again…',
-				run: () => ontranscribe(source),
-				disabled: busy,
-			},
-			reveal,
-			remove,
-		];
-	});
 </script>
 
 <svelte:document onselectionchange={readSelection} oncopy={copyPassage} />
@@ -241,6 +227,23 @@
 				}}
 			/>
 		{/if}
-		<MoreActions label="Recording actions" commands={more} />
+		<MoreActions label="Recording actions">
+			{#if item.audio && hasTranscript(item)}
+				<DropdownMenu.Command
+					command={{
+						label: 'Transcribe again…',
+						run: () => ontranscribe(item),
+						disabled: busy,
+					}}
+				/>
+			{/if}
+			<DropdownMenu.Command
+				command={{ ...revealRecording(item), disabled: busy }}
+			/>
+			<DropdownMenu.Command
+				variant="destructive"
+				command={{ label: 'Delete recording…', run: () => ondelete(item) }}
+			/>
+		</MoreActions>
 	</div>
 {/snippet}

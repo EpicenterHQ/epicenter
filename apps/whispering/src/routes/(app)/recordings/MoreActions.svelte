@@ -1,14 +1,9 @@
 <script lang="ts">
-	import { buttonStyles, type Command, DropdownMenu } from '@epicenter/ui';
+	import { buttonStyles, DropdownMenu } from '@epicenter/ui';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import type { Snippet } from 'svelte';
 
-	let {
-		label,
-		commands,
-	}: {
-		label: string;
-		commands: readonly (Command & { danger?: boolean })[];
-	} = $props();
+	let { label, children }: { label: string; children: Snippet } = $props();
 </script>
 
 <DropdownMenu.Root>
@@ -25,11 +20,6 @@
 		{/snippet}
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="end" aria-label={label} class="min-w-44">
-		{#each commands as command (command.label)}
-			<DropdownMenu.Command
-				{command}
-				variant={command.danger ? 'destructive' : 'default'}
-			/>
-		{/each}
+		{@render children()}
 	</DropdownMenu.Content>
 </DropdownMenu.Root>
