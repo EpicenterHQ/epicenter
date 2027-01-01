@@ -1,13 +1,12 @@
 <script lang="ts">
 	import { Field, Input } from '@epicenter/ui';
 
-	import { browserEndpoint } from '#lib/browser-endpoint.svelte.ts';
-	import { destination } from '#lib/browser-preferences.ts';
+	import { browserEndpoint } from '#lib/transcription.browser.svelte.ts';
 
 	import SettingsSection from './SettingsSection.svelte';
 
 	const id = $props.id();
-	const url = $derived(destination(browserEndpoint.url));
+	const url = $derived(browserEndpoint.destination);
 	const invalid = $derived(!!browserEndpoint.url.trim() && !url);
 </script>
 

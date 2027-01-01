@@ -85,6 +85,14 @@ try {
 				.getByRole('button', { name: 'Send' })
 				.waitFor();
 			assert.equal(uploads, 0);
+			await page
+				.getByRole('alertdialog')
+				.getByText(endpoint, { exact: false })
+				.waitFor();
+			await page.keyboard.press('Escape');
+			await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
+			assert.equal(uploads, 0);
+			await reader.getByRole('button', { name: 'Transcribe' }).click();
 			await button('Send').click();
 			await reader.getByText('Friday at three').waitFor();
 			assert.equal(uploads, 1);

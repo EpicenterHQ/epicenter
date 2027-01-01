@@ -21,6 +21,7 @@ import {
 	type TextFile,
 } from './bindings.gen.ts';
 import * as models from './models.tauri.ts';
+import { upload } from './recordings.browser.ts';
 import { recordings } from './recordings.ts';
 
 export const queryClient = new QueryClient({
@@ -55,6 +56,7 @@ export const app = {
 		size: commands.recordingsSize,
 		/** Queue a desktop selection. Browser uploads require individual consent. */
 		transcribe: commands.recordingsTranscribe,
+		upload,
 		correct: ({ id, base, text }: { id: string; base: string; text: string }) =>
 			recordings.correct(id, base, text),
 		/** One mutation for the confirmed selection, including partial failures. */

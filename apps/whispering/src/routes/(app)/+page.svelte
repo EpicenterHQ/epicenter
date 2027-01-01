@@ -2,10 +2,10 @@
 <script lang="ts">
 	import { Button, buttonStyles } from '@epicenter/ui';
 	import { createQuery } from '@tanstack/svelte-query';
+	import { messageOf } from 'wellcrafted/error';
 	import { query } from 'wellcrafted/query';
 
-	import { browserEndpoint } from '#lib/browser-endpoint.svelte.ts';
-	import { destination } from '#lib/browser-preferences.ts';
+	import { browserEndpoint } from '#lib/transcription.browser.svelte.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
 	import { formatDuration, recentRecordings, usage } from '#lib/feed.ts';
 	import { copies } from '#lib/feedback.ts';
@@ -77,7 +77,7 @@
 		{#if library.desktop}
 			<NeedsLine />
 		{:else}
-			{@const server = destination(browserEndpoint.url)}
+			{@const server = browserEndpoint.destination}
 			<div class="text-muted-foreground text-center text-sm">
 				{#if server}
 					Open a recording to transcribe it with
@@ -142,7 +142,7 @@
 
 	{#if historyError}
 		<p class="text-center text-sm" role="alert">
-			Could not read saved recordings. {library.desktop ? '' : historyError}
+			Could not read saved recordings. {library.desktop ? '' : messageOf(historyError)}
 			<a class={buttonStyles({ variant: 'link' })} href="/recordings"
 				>View history</a
 			>

@@ -473,7 +473,8 @@ src/
     recordings.browser.ts    browser history operations, downloads and transcription
     library.browser.ts       browser database and WebM files in OPFS
     capture.browser.svelte.ts microphone lifecycle and retry after a failed save
-    browser-preferences.ts   browser dictionary and requests to a transcription endpoint
+    dictionary.browser.ts    browser dictionary file, spelling hints and local corrections
+    transcription.browser.svelte.ts  session-only URL and consented HTTP transcription
     actions.ts               recording commands and the words each Copy action targets
     selection.ts             clips a selection to the transcript and original paragraphs
     dictation-view.ts        what a screen may know about dictation (`DictationView`)
@@ -773,9 +774,15 @@ another opportunity to release the wrong build.
 ### Engine and desktop
 
 - **Home, History and Settings share one route tree.** `recordings.ts`
-  checks `isTauri()` once. Only the browser library
-  loads the Turso worker. Microphone settings open and close the
-  test meter. Model downloads use a progress channel in `src/lib/models.tauri.ts`.
+  checks `isTauri()` once. Importing the browser modules opens no storage.
+  The first read or write starts Turso. Concurrent callers share that
+  opening promise until close; a failed open can be retried.
+  History supplies the confirmation dialogs. The upload keeps the exact
+  approved URL and checks the original transcript before saving a reply.
+  Browser recording and transcription failures use Wellcrafted's
+  `defineErrors`; native Results keep the errors Rust already supplied.
+  Microphone settings open and close the test meter. Model downloads use
+  a progress channel in `src/lib/models.tauri.ts`.
 - **The page calls Rust only through the generated commands.** `commands`
   in `bindings.gen.ts` is generated from the one list in
   `main.rs`, so a call's name, its arguments, its answer and its error are

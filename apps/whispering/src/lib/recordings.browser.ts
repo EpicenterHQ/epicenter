@@ -1,90 +1,96 @@
-import { confirm } from '@epicenter/ui';
-import { messageOf } from 'wellcrafted/error';
-import { Err, tryAsync } from 'wellcrafted/result';
+import { defineErrors, messageOf } from 'wellcrafted/error';
+import { Err, Ok, tryAsync } from 'wellcrafted/result';
 
 import type { History_Serialize, Listed_Serialize } from './bindings.gen.ts';
-import { browserEndpoint } from './browser-endpoint.svelte.ts';
-import { destination, transcribe } from './browser-preferences.ts';
-import { type NewRecording, openRecordings } from './library.browser.ts';
+import {
+	closeRecordings,
+	type NewRecording,
+	openRecordings,
+} from './library.browser.ts';
+import { browserEndpoint, transcribe } from './transcription.browser.svelte.ts';
 
-function attempt<T>(work: () => Promise<T>) {
-	return tryAsync({ try: work, catch: (cause) => Err(messageOf(cause)) });
+const RecordingError = defineErrors({
+	Library: (cause: unknown) => ({ message: messageOf(cause) }),
+	Clipboard: (cause: unknown) => ({ message: messageOf(cause) }),
+	Download: (cause: unknown) => ({ message: messageOf(cause) }),
+	MissingEndpoint: () => ({
+		message: 'Set a transcription URL in Settings first.',
+	}),
+	NotFound: () => ({ message: 'Recording not found.' }),
+	NoTranscript: () => ({ message: 'The latest recording has no transcript.' }),
+});
+
+async function playback(id: string) {
+	const url = URL.createObjectURL(await (await openRecordings()).audio(id));
+	return { url, release: () => URL.revokeObjectURL(url) };
 }
 
-export function createBrowserRecordings() {
-	let opening: ReturnType<typeof openRecordings> | undefined;
-	function library() {
-		return (opening ??= openRecordings().catch((error) => {
-			opening = undefined;
-			throw error;
-		}));
-	}
+function withLibrary<T>(
+	work: (db: Awaited<ReturnType<typeof openRecordings>>) => Promise<T>,
+) {
+	return tryAsync({
+		try: () => openRecordings().then(work),
+		catch: RecordingError.Library,
+	});
+}
 
-	async function playback(id: string) {
-		const url = URL.createObjectURL(await (await library()).audio(id));
-		return { url, release: () => URL.revokeObjectURL(url) };
-	}
-
-	return {
-		desktop: false as const,
-		get canTranscribe() {
-			return !!destination(browserEndpoint.url);
-		},
-		playback,
-		async close() {
-			const db = opening;
-			opening = undefined;
-			if (db) await (await db).close();
-		},
-		async save(entry: NewRecording, audio: Blob) {
-			await (await library()).save(entry, audio);
-		},
-		list: () =>
-			attempt(async (): Promise<History_Serialize> => {
-				const db = await library();
-				const rows = (await db.list()).map((entry): Listed_Serialize => ({
-					id: entry.id,
-					at: Date.parse(entry.recordedAt),
-					audio: true,
-					text: entry.transcript ?? '',
-					note: {
-						status: 'transcribed',
-						durationMs: entry.durationMs ?? 0,
-						...(entry.originalTranscript
-							? { original: entry.originalTranscript }
-							: {}),
-					},
-				}));
-				return { rows, unsaved: [], error: null };
-			}),
-		correct: (id: string, base: string, text: string) =>
-			attempt(async () => {
-				await (await library()).correct(id, base, text);
-				return null;
-			}),
-		remove: (ids: string[]) =>
-			attempt(async () => {
-				const db = await library();
-				const failures: string[] = [];
-				for (const id of ids) {
-					try {
-						await db.remove(id);
-					} catch (cause) {
-						failures.push(messageOf(cause));
-					}
+export const browserRecordings = {
+	desktop: false as const,
+	get canTranscribe() {
+		return !!browserEndpoint.destination;
+	},
+	playback,
+	close: closeRecordings,
+	async save(entry: NewRecording, audio: Blob) {
+		await (await openRecordings()).save(entry, audio);
+	},
+	list: () =>
+		withLibrary(async (db): Promise<History_Serialize> => {
+			const rows = (await db.list()).map((entry): Listed_Serialize => ({
+				id: entry.id,
+				at: Date.parse(entry.recordedAt),
+				audio: true,
+				text: entry.transcript ?? '',
+				note: {
+					status: 'transcribed',
+					durationMs: entry.durationMs ?? 0,
+					...(entry.originalTranscript
+						? { original: entry.originalTranscript }
+						: {}),
+				},
+			}));
+			return { rows, unsaved: [], error: null };
+		}),
+	correct: (id: string, base: string, text: string) =>
+		withLibrary(async (db) => {
+			await db.correct(id, base, text);
+			return null;
+		}),
+	remove: (ids: string[]) =>
+		withLibrary(async (db) => {
+			const failures: string[] = [];
+			for (const id of ids) {
+				try {
+					await db.remove(id);
+				} catch (cause) {
+					failures.push(messageOf(cause));
 				}
-				return failures;
-			}),
-		copyLatest: () =>
-			attempt(async () => {
-				const latest = await (await library()).latest();
-				if (!latest?.transcript)
-					throw new Error('The latest recording has no transcript.');
-				await navigator.clipboard.writeText(latest.transcript);
-				return null;
-			}),
-		reveal: (id: string) =>
-			attempt(async () => {
+			}
+			return failures;
+		}),
+	async copyLatest() {
+		const { data, error } = await withLibrary((db) => db.latest());
+		if (error !== null) return Err(error);
+		if (!data?.transcript) return RecordingError.NoTranscript();
+		const text = data.transcript;
+		return tryAsync({
+			try: () => navigator.clipboard.writeText(text),
+			catch: RecordingError.Clipboard,
+		});
+	},
+	reveal: (id: string) =>
+		tryAsync({
+			try: async () => {
 				const audio = await playback(id);
 				const link = document.createElement('a');
 				link.href = audio.url;
@@ -92,35 +98,40 @@ export function createBrowserRecordings() {
 				link.click();
 				setTimeout(audio.release, 60_000);
 				return null;
-			}),
-		transcribe: (id: string) =>
-			attempt(async () => {
-				const url = destination(browserEndpoint.url);
-				if (!url) throw new Error('Set a transcription URL in Settings first.');
-				const db = await library();
-				const row = await db.get(id);
-				if (!row) throw new Error('Recording not found.');
-				if (
-					!(await confirm({
-						title: 'Send this recording for transcription?',
-						description:
-							'Audio and saved dictionary hints will go to ' + url + '.',
-						confirm: 'Send',
-					}))
-				)
-					return null;
-				const result = await transcribe(await db.audio(id), url);
-				if (
-					row.transcript &&
-					!(await confirm({
-						title: 'Replace the saved transcript?',
-						description: result,
-						confirm: 'Replace transcript',
-					}))
-				)
-					return null;
-				await db.correct(id, row.transcript ?? '', result);
-				return null;
-			}),
-	};
+			},
+			catch: RecordingError.Download,
+		}),
+};
+
+/** Keep the confirmed URL and the original edit base for the whole upload. */
+export async function upload(
+	id: string,
+	consent?: {
+		send(url: string): Promise<boolean>;
+		replace(text: string): Promise<boolean>;
+	},
+) {
+	const url = browserEndpoint.destination;
+	if (!url) return RecordingError.MissingEndpoint();
+	const { data: source, error } = await withLibrary(async (db) => ({
+		db,
+		row: await db.get(id),
+	}));
+	if (error !== null) return Err(error);
+	const { db, row } = source;
+	if (!row) return RecordingError.NotFound();
+	if (!consent || !(await consent.send(url))) return Ok(null);
+
+	const { data: audio, error: readError } = await tryAsync({
+		try: () => db.audio(id),
+		catch: RecordingError.Library,
+	});
+	if (readError !== null) return Err(readError);
+	const { data: text, error: failure } = await transcribe(audio, url);
+	if (failure !== null) return Err(failure);
+	if (row.transcript && !(await consent.replace(text))) return Ok(null);
+	return tryAsync({
+		try: () => db.correct(id, row.transcript ?? '', text),
+		catch: RecordingError.Library,
+	});
 }

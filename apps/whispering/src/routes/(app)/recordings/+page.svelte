@@ -19,12 +19,7 @@
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { messageOf } from 'wellcrafted/error';
-	import {
-		mutation,
-		query,
-		resultMutationOptions,
-		runMutation,
-	} from 'wellcrafted/query';
+	import { mutation, query, runMutation } from 'wellcrafted/query';
 
 	import { groupByDay, matches, recentRecordings, searchWords } from '#lib/feed.ts';
 	import { copies, openFolder, revealRecording, toastOnError } from '#lib/feedback.ts';
@@ -353,9 +348,19 @@
 			return;
 		}
 		// Each upload is a separate decision. Refresh its result before asking again.
-		const upload = resultMutationOptions({
-			mutationKey: ['recordings', 'upload'],
-			mutationFn: recordings.transcribe,
+		const upload = mutation(app.recordings.upload, {
+			send: (url) =>
+				confirm({
+					title: 'Send this recording for transcription?',
+					description: 'Audio and saved dictionary hints will go to ' + url + '.',
+					confirm: 'Send',
+				}),
+			replace: (text) =>
+				confirm({
+					title: 'Replace the saved transcript?',
+					description: text,
+					confirm: 'Replace transcript',
+				}),
 		});
 		for (const { id } of targets) {
 			const { error } = await runMutation(queryClient, upload, id);
@@ -384,9 +389,8 @@
 			mutation(app.recordings.delete),
 			targets.map((row) => row.id),
 		);
-		for (const description of error === null ? failures : [error]) {
-			toast.error('Could not delete the recording', { description });
-		}
+		for (const failure of error === null ? failures : [error])
+			toastOnError(failure, 'Could not delete the recording');
 	}
 
 	const done = {
@@ -489,7 +493,7 @@
 
 	{#if historyError}
 		<div class="px-6 py-3 text-sm" role="alert">
-			{historyError}
+			{messageOf(historyError)}
 			<Button
 				variant="link"
 				command={{
