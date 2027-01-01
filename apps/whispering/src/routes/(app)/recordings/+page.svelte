@@ -21,7 +21,7 @@
 	import { messageOf } from 'wellcrafted/error';
 	import { mutation, query, runMutation } from 'wellcrafted/query';
 
-	import { groupByDay, matches } from '#lib/feed.ts';
+	import { groupByDay, matches, recentRecordings } from '#lib/feed.ts';
 	import { copies, revealRecording, toastOnError } from '#lib/feedback.ts';
 	import { app, queryClient } from '#lib/queries.ts';
 	import { recordings } from '#lib/recordings.ts';
@@ -42,7 +42,7 @@
 	const list = createQuery(() => query(app.recordings.list));
 	const historyError = $derived(list.error?.message ?? list.data?.error);
 	const rows = $derived(historyError ? [] : (list.data?.rows ?? []));
-	const newestFirst = $derived(rows.slice().reverse());
+	const newestFirst = $derived(rows.toReversed());
 	let search = $state('');
 	const searching = $derived(!!search.trim());
 	const focus = createRovingFocus();
@@ -73,10 +73,10 @@
 	/** The days as drawn: every one whole until `limit` rows, the last cut there. */
 	const drawn = $derived.by(() => {
 		let left = limit;
-		const out: { label: string; items: Listed[]; rows: Listed[] }[] = [];
+		const out = [];
 		for (const day of days) {
 			if (left <= 0) break;
-			out.push({ ...day, rows: day.items.slice(0, left) });
+			out.push({ day, visible: day.items.slice(0, left) });
 			left -= day.items.length;
 		}
 		return out;
@@ -86,7 +86,7 @@
 	);
 	const batch = $derived.by(() => {
 		const items = ticked;
-		const audio = items.filter((r) => r.audio && !(r.note && isBusy(r.note)));
+		const audio = items.filter((r) => r.audio && !isBusy(r.note));
 		const label = (n: number) => `${n} selected recording${n === 1 ? '' : 's'}`;
 		const again = audio.some(hasTranscript) ? ' again' : '';
 		return {
@@ -107,7 +107,7 @@
 		};
 	});
 	/** The recordings Home shows, whose rows move there and back on a change of page. */
-	const newest = $derived(new Set(rows.slice(-3).map((r) => r.id)));
+	const newest = $derived(recentRecordings(rows));
 	/** Looked up in the whole list, so a narrower search leaves it open. */
 	const opened = $derived(
 		openId === undefined ? undefined : rows.find((r) => r.id === openId),
@@ -146,7 +146,7 @@
 		if (original)
 			items.push({ ...original, label: original.label + ' · ' + when });
 		if (!opened) return items;
-		if (item.note && isBusy(item.note)) return items;
+		if (isBusy(item.note)) return items;
 		if (item.audio) {
 			const playing = playingId === item.id && !paused;
 			items.push({
@@ -589,7 +589,7 @@
 						if (!event.repeat) runCommand(playback);
 					}}
 				>
-					{#each drawn as day (day.label)}
+					{#each drawn as { day, visible } (day.label)}
 						{@const count = day.items.length}
 						<ListLabel {count}>
 							{day.label}
@@ -605,13 +605,13 @@
 								</MoreActions>
 							{/snippet}
 						</ListLabel>
-						{#each day.rows as r (r.id)}
+						{#each visible as r (r.id)}
 							<ListRow
 								item={r}
 								{search}
 								opened={r.id === openId}
 								checked={selected?.has(r.id)}
-								travel={newest.has(r.id)}
+								travel={newest.includes(r)}
 								onpress={() => press(r)}
 								ontranscribe={() => transcribe([r])}
 							/>

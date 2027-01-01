@@ -66,6 +66,16 @@ try {
 					'Clipboard changed or unavailable. Copy this text from History.',
 			};
 		}
+		if (location.search === '?long-day') {
+			answers.recordings_list = Array.from({ length: 105 }, (_, index) => ({
+				id: String(index),
+				at: 1000 + index,
+				audio: true,
+				note,
+				text: 'Take ' + index,
+			}));
+			window.deleted = [];
+		}
 		const setup = location.pathname === '/' && !location.search;
 		if (setup) {
 			answers.settings_read['transcription.provider'] = 'local';
@@ -126,6 +136,10 @@ try {
 				window.calls.push(name);
 				if (name === 'files_legacy') return sessionStorage.legacy ?? null;
 				if (name === 'files_reveal') window.revealed = args.folder;
+				if (name === 'recording_delete') {
+					window.deleted.push(args.id);
+					return null;
+				}
 				if (name === 'recording_correct') {
 					const row = answers.recordings_list.find(
 						(item) => item.id === args.id,
@@ -580,6 +594,22 @@ try {
 	await page.getByRole('button', { name: 'Open Whispering folder' }).click();
 	assert.equal(await page.evaluate(() => window.revealed), 'current');
 	assert.deepEqual(await legacyCalls(), []);
+
+	// Only the first page is rendered, but the action belongs to the whole day.
+	await page.goto('https://app.test/recordings?long-day');
+	await page.getByText('Take 104', { exact: true }).waitFor();
+	assert.equal(await page.getByText('Take 0', { exact: true }).count(), 0);
+	await page.getByRole('button', { name: /^Actions for / }).click();
+	await page.getByRole('menuitem', { name: /Delete 105 recordings/ }).click();
+	await page
+		.getByRole('alertdialog')
+		.getByRole('button', { name: 'Delete' })
+		.click();
+	await page.waitForFunction(() => window.deleted.length === 105);
+	assert.deepEqual(
+		await page.evaluate(() => window.deleted),
+		Array.from({ length: 105 }, (_, index) => String(104 - index)),
+	);
 
 	await page.goto('https://app.test/settings#storage');
 	const jump = page.getByRole('combobox', { name: 'Jump to section' });

@@ -7,7 +7,7 @@
 	import { browserEndpoint } from '#lib/browser-endpoint.svelte.ts';
 	import { destination } from '#lib/browser-preferences.ts';
 	import { getDictation } from '#lib/dictation-view.ts';
-	import { formatDuration, usage } from '#lib/feed.ts';
+	import { formatDuration, recentRecordings, usage } from '#lib/feed.ts';
 	import { copies } from '#lib/feedback.ts';
 	import { app } from '#lib/queries.ts';
 	import { recordings as library } from '#lib/recordings.ts';
@@ -37,7 +37,7 @@
 		enabled: library.desktop,
 	}));
 	/** Newest first; the list arrives oldest first. */
-	const recent = $derived(recordings.slice(-3).reverse());
+	const recent = $derived(recentRecordings(recordings));
 	const latest = $derived(recent[0]);
 	const original = $derived(latest && copies.original(latest));
 	const latestShown = $derived(latest?.note && showResult(latest.note));

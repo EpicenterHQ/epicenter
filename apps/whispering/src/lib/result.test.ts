@@ -174,13 +174,18 @@ test('a recording with no text says what its note says, else that there is no tr
 	expect(
 		showUntranscribed(
 			listed({ status: 'kept', durationMs: 1, problem: 'NoSpeech' }, true),
-		).label,
+		)?.label,
 	).toBe('No speech heard');
 	expect(
-		showUntranscribed(listed({ status: 'transcribing', durationMs: 1 }, true))
-			.tone,
+		showUntranscribed({
+			...listed({ status: 'transcribing', durationMs: 1 }, false),
+			text: 'Previous transcript',
+		})?.tone,
 	).toBe('busy');
-	// Audio whose note was never written, and a note that went fine with no words.
+	expect(
+		showUntranscribed({ ...listed(null, true), text: 'Saved' }),
+	).toBeUndefined();
+	// Audio without a result, and a successful result without words.
 	expect(showUntranscribed(listed(null, true))).toEqual({
 		tone: 'bad',
 		label: 'No transcript',

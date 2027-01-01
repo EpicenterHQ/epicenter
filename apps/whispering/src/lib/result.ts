@@ -123,8 +123,8 @@ const sentence = (text: string | undefined) =>
 	text && (/[.!?]$/.test(text) ? text : `${text}.`);
 
 /** Whether the worker still has the recording: its result is yet to come. */
-export const isBusy = (step: Step_Serialize): step is Progress =>
-	step.status === 'transcribing' || step.status === 'cleaning';
+export const isBusy = (step: Step_Serialize | null): step is Progress =>
+	step?.status === 'transcribing' || step?.status === 'cleaning';
 
 /**
  * The words for `recording`, the same on the pill and in the main window.
@@ -159,7 +159,13 @@ export function showResult(recording: Step_Serialize): Shown {
 }
 
 /** Without text, explain the failure or show what remains available. */
-export function showUntranscribed({ note, audio }: Listed): Shown {
+export function showUntranscribed({
+	note,
+	audio,
+	text,
+}: Listed): Shown | undefined {
+	// A retry keeps the previous words in History but shows progress in their place.
+	if (text && !isBusy(note)) return;
 	const shown = note && showResult(note);
 	if (shown && shown.tone !== 'good') return shown;
 	return {

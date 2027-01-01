@@ -55,12 +55,10 @@
 		class?: string;
 	} = $props();
 
-	const busy = $derived(item.note ? isBusy(item.note) : false);
-	const instead = $derived(
-		busy || !item.text ? showUntranscribed(item) : undefined,
-	);
+	const instead = $derived(showUntranscribed(item));
+	const busy = $derived(isBusy(item.note));
 	const durationMs = $derived(item.note?.durationMs ?? 0);
-	const outcome = $derived(item.note && !isBusy(item.note) ? item.note : null);
+	const outcome = $derived(isBusy(item.note) ? null : item.note);
 	const original = $derived(copies.original(item));
 	const editLabel = $derived(
 		item.text ? 'Edit transcript' : 'Write transcript',
@@ -237,7 +235,7 @@
 					<!-- A result with no reason of its own (no speech, no note) still says what to do. -->
 					{#if instead.detail}
 						<p class="text-muted-foreground">{instead.detail}</p>
-					{:else if item.audio && !outcome?.original && instead.tone !== 'busy'}
+					{:else if item.audio && !outcome?.original && !busy}
 						<p class="text-muted-foreground">
 							Nothing was transcribed. Play it to check.
 						</p>

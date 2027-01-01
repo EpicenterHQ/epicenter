@@ -35,11 +35,9 @@
 		ontranscribe: () => void;
 	} = $props();
 
-	const busy = $derived(item.note && isBusy(item.note));
 	/** What stands in for the words: while it is transcribed, or when it has none. */
-	const instead = $derived(
-		busy || !item.text ? showUntranscribed(item) : undefined,
-	);
+	const instead = $derived(showUntranscribed(item));
+	const busy = $derived(isBusy(item.note));
 	const time = $derived(
 		item.at === null
 			? 'Unknown'

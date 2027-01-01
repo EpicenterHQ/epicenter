@@ -37,7 +37,7 @@ export function recordingCommands(
 }
 
 function ready(item: Listed, words = item.text) {
-	return !!words && !(item.note && isBusy(item.note));
+	return !!words && !isBusy(item.note);
 }
 
 /** A row copies its own words. Only Copy latest asks Rust which recording is newest. */

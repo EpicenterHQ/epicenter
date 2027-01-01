@@ -7,6 +7,11 @@ import { localDay } from '@epicenter/core/browser';
 
 import type { Listed_Serialize as Listed } from './bindings.gen.ts';
 
+/** Home displays these rows; History gives the same rows transition names. */
+export function recentRecordings(rows: Listed[]) {
+	return rows.slice(-3).reverse();
+}
+
 /** Whether `text` holds every word of `query`, ignoring case. */
 export function matches(text: string, query: string): boolean {
 	const haystack = text.toLowerCase();
@@ -39,7 +44,7 @@ export function dayLabel(at: Date, now = new Date()): string {
 export function groupByDay<T extends { at: number | null }>(
 	items: T[],
 	now = new Date(),
-): { label: string; items: T[] }[] {
+) {
 	const groups: { day: string; label: string; items: T[] }[] = [];
 	for (const item of items) {
 		const at = item.at === null ? undefined : new Date(item.at);
@@ -67,7 +72,7 @@ export function usage(
 		note: { durationMs: number } | null;
 		text: string;
 	}[],
-): { days: number; words: number; wordsPerMinute: number | undefined } {
+) {
 	const days = new Set<string>();
 	let words = 0;
 	let timedWords = 0;
