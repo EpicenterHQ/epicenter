@@ -1,5 +1,9 @@
 # @epicenter/bun
 
+## 0.14.4 (2027-01-01)
+
+Pin Core 0.20.0 for screen-local builds. No Bun API or storage changes.
+
 ## 0.14.3 (2027-01-01)
 
 Pin Core 0.19.0. No changes to storage.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.0 (2027-01-01)
+
+`epicenter build` now uses a screen's own `vite.config.*` when present. Set the public base in that config and point static adapters at `process.env.EPICENTER_SCREEN_OUTPUT`. Screens without a local config still use the home's plugins and relative URLs. Independent projects build in parallel; set `EPICENTER_BUILD_JOBS=1` to run them sequentially. Failed builds keep the last working screen.
+
 ## 0.19.0 (2027-01-01)
 
 Breaking: import `query` and `mutation` from `wellcrafted/query`, not `@epicenter/core/browser`. `connect` still returns keyed actions. Core no longer requires TanStack Query as a peer.
