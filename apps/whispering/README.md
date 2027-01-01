@@ -1270,8 +1270,8 @@ another opportunity to release the wrong build.
 - **Results show with the recording, where they can be read again.**
   Home's Latest card and rows, and the rows with no text and the opened recording in History, show the result
   from `recordings_list`. The worker emits `recordings-changed`
-  so screens can fetch the list again. History combines transcription starts
-  within a frame; the pill still receives every step. An unsaved
+  so screens can fetch the list again. History combines bursts of transcription
+  starts; the pill still receives every step. An unsaved
   event immediately removes the old row for that ID while the new
   snapshot loads. A row with
   no text leads with the result's words and icon. Saved results survive a

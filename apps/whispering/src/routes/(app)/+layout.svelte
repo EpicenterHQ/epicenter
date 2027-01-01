@@ -108,17 +108,19 @@
 	// at launch that came before.
 	$effect(() => {
 		if (!recordings.desktop) return;
-		const reread = () =>
-			queryClient.invalidateQueries({ queryKey: ['recordings'] });
-		let frame = 0;
+		let queued: ReturnType<typeof setTimeout> | undefined;
+		function reread() {
+			clearTimeout(queued);
+			queued = undefined;
+			void queryClient.invalidateQueries({ queryKey: ['recordings'] });
+		}
 		const listening = listen<RecordingChanged | null>(
 			RECORDINGS_CHANGED,
 			({ payload }) => {
-				// A selection starts many jobs together. History needs one snapshot
-				// per frame, not one per ID. The pill still receives every step.
-				cancelAnimationFrame(frame);
+				// Combine a burst of starts without waiting for a visible window.
+				// All other changes refresh immediately. The pill receives every step.
 				if (payload?.note.status === 'transcribing' && !payload.unsaved) {
-					frame = requestAnimationFrame(reread);
+					queued ??= setTimeout(reread, 0);
 					return;
 				}
 				// Retire the superseded row before waiting for disk I/O.
@@ -132,12 +134,12 @@
 							},
 					);
 				}
-				void reread();
+				reread();
 			},
 		);
 		void listening.then(reread);
 		return () => {
-			cancelAnimationFrame(frame);
+			clearTimeout(queued);
 			void listening.then((stop) => stop());
 		};
 	});

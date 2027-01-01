@@ -19,7 +19,12 @@
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { messageOf } from 'wellcrafted/error';
-	import { mutation, query, resultMutationOptions, runMutation } from 'wellcrafted/query';
+	import {
+		mutation,
+		query,
+		resultMutationOptions,
+		runMutation,
+	} from 'wellcrafted/query';
 
 	import { groupByDay, matches, recentRecordings, searchWords } from '#lib/feed.ts';
 	import { copies, revealRecording, toastOnError } from '#lib/feedback.ts';

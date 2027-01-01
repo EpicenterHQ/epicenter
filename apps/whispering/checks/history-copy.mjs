@@ -634,6 +634,7 @@ try {
 	assert.equal(await page.getByText('Take 0', { exact: true }).count(), 0);
 	await page.getByRole('button', { name: /select recordings/i }).click();
 	await page.getByText('Take 103', { exact: true }).click();
+	await page.getByText('Take 102', { exact: true }).click();
 	await page.getByText('Take 104', { exact: true }).click();
 	await page
 		.getByRole('button', { name: 'Transcribe again', exact: true })
@@ -643,7 +644,21 @@ try {
 		.getByRole('button', { name: 'Transcribe again' })
 		.click();
 	await page.getByText('No audio for this take.').waitFor();
-	assert.deepEqual(await page.evaluate(() => window.queued), ['104', '103']);
+	assert.deepEqual(await page.evaluate(() => window.queued), [
+		'104',
+		'103',
+		'102',
+	]);
+	const queueCalls = await page.evaluate(() =>
+		window.calls.slice(window.calls.indexOf('recordings_transcribe')),
+	);
+	assert.equal(
+		queueCalls.filter((call) => call === 'recordings_transcribe').length,
+		1,
+	);
+	assert.ok(
+		queueCalls.filter((call) => call === 'recordings_list').length <= 2,
+	);
 	await page.getByRole('button', { name: 'Done', exact: true }).click();
 	await page.getByRole('button', { name: /^Actions for / }).click();
 	await page.getByRole('menuitem', { name: /Delete 105 recordings/ }).click();
