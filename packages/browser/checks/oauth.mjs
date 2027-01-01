@@ -154,6 +154,12 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 			const path = req.url.split('?')[0];
 			res.setHeader('referrer-policy', 'no-referrer');
 			res.setHeader('cache-control', 'no-store');
+			if (path === '/notebook.js')
+				return res
+					.writeHead(200, { 'content-type': 'text/javascript' })
+					.end(
+						readFileSync(new URL('./attachment-notebook.js', import.meta.url)),
+					);
 			if (path === '/sdk.js')
 				return res
 					.writeHead(200, { 'content-type': 'text/javascript' })
@@ -166,7 +172,7 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 			res
 				.writeHead(200, { 'content-type': 'text/html' })
 				.end(
-					'<script type=module>import * as sdk from "/sdk.js";window.sdk=sdk</script>',
+					'<script type=importmap>{"imports":{"@epicenter/browser":"/sdk.js"}}</script><script type=module>import * as sdk from "/sdk.js";import {openNotebook} from "/notebook.js";Object.assign(window,{sdk,openNotebook})</script>',
 				);
 		},
 	);
@@ -362,6 +368,108 @@ test('Browser SDK: consent is separate from bound document exchange', async (t) 
 			assert.equal(await exchange(page, op), error, op);
 		assert.equal(documents, before);
 	};
+	const beforeFiles = transfers;
+	await page.context().setOffline(true);
+	const { note, id } = await page.evaluate(async () => {
+		window.book = await window.openNotebook();
+		const note = await window.book.write('Tokyo', 'See the receipt.');
+		const id = await window.book.attach(
+			note,
+			new File(['train'], '切符.txt', { type: 'text/plain' }),
+		);
+		// Simulate interruption after the bytes committed but before the link was saved.
+		const result = await sdk
+			.blobs('field-notebook-files')
+			.put('interrupted', new Blob(['taxi']));
+		if (result.error) throw Error(result.error.message);
+		await window.book.close();
+		window.book = await window.openNotebook();
+		return { note, id };
+	});
+	assert.deepEqual(await page.evaluate(() => window.book.inventory()), {
+		missing: [],
+		unlinked: ['interrupted'],
+	});
+	await page.evaluate(
+		(note) => window.book.recover(note, 'interrupted', 'taxi.txt'),
+		note,
+	);
+	await page.context().setOffline(false);
+	await page.evaluate(async () => {
+		window.files = await window.book.sync(window.account);
+	});
+	const received = await fresh.evaluate(async (note) => {
+		window.book = await window.openNotebook();
+		window.files = await window.book.sync(window.account);
+		return window.book.read(note);
+	}, note);
+	assert.equal(received.body, 'See the receipt.');
+	assert.equal(
+		received.attachments.find((row) => row.key === id).fields.filename,
+		'切符.txt',
+	);
+	assert.equal(transfers, beforeFiles);
+	assert.deepEqual(
+		(await fresh.evaluate(() => window.book.inventory())).missing.sort(),
+		[id, 'interrupted'].sort(),
+	);
+	assert.equal(
+		await fresh.evaluate((id) => window.files.download(id), id),
+		false,
+	);
+	// The server commits, then the reply disappears. Reopening must not replay a PUT.
+	let puts = 0;
+	const wire = await page.context().newCDPSession(page);
+	await wire.send('Fetch.enable', {
+		patterns: [
+			{
+				urlPattern: '*/v1/blobs/field-notebook-files/*',
+				requestStage: 'Response',
+			},
+		],
+	});
+	wire.on(
+		'Fetch.requestPaused',
+		async ({ requestId, request, responseStatusCode }) => {
+			if (request.method !== 'PUT')
+				return wire.send('Fetch.continueRequest', { requestId });
+			puts++;
+			assert.equal(responseStatusCode, 200);
+			await wire.send('Fetch.failRequest', {
+				requestId,
+				errorReason: 'Failed',
+			});
+		},
+	);
+	await assert.rejects(page.evaluate((id) => window.files.upload(id), id));
+	await page.evaluate(async () => {
+		await window.book.close();
+		window.book = await window.openNotebook();
+		window.files = await window.book.sync(window.account);
+	});
+	assert.deepEqual(await page.evaluate(() => window.files.uploaded()), [id]);
+	assert.equal(puts, 1);
+	await wire.detach();
+	assert.equal(
+		await fresh.evaluate((id) => window.files.download(id), id),
+		true,
+	);
+	await fresh.context().setOffline(true);
+	assert.deepEqual(
+		await fresh.evaluate(async (id) => {
+			await window.book.close();
+			window.book = await window.openNotebook();
+			const file = await window.book.file(id);
+			return [await file.text(), file.type, await window.book.inventory()];
+		}, id),
+		['train', 'text/plain', { missing: ['interrupted'], unlinked: [] }],
+	);
+	await fresh.context().setOffline(false);
+	await fresh.evaluate(() => window.book.close());
+	await page.evaluate(() => window.book.close());
+	t.diagnostic(
+		'offline notebook: recovered unlinked bytes, reconciled a lost receipt and read the downloaded file offline',
+	);
 	const original = await page.evaluate(() => window.account.id);
 	await page.evaluate(() => window.account.disconnect());
 	await denied(page, 'Aborted');
