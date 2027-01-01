@@ -9,7 +9,13 @@ import {
 	QueryObserver,
 } from '@tanstack/query-core';
 import { Type } from 'typebox';
-import { keyed, mutation, query, runMutation, runQuery } from 'wellcrafted/query';
+import {
+	keyed,
+	mutation,
+	query,
+	runMutation,
+	runQuery,
+} from 'wellcrafted/query';
 import { Err, Ok } from 'wellcrafted/result';
 
 import { type ActionContext, defineAction } from './action.js';

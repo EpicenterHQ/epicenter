@@ -11,7 +11,10 @@ export function actionBody(input: unknown) {
 			form ??= new FormData();
 			form.append(`blob:${key}`, value, 'blob');
 			values[key] = { type: value.type };
-		} else if (Array.isArray(value) && value.some((item) => item instanceof Blob)) {
+		} else if (
+			Array.isArray(value) &&
+			value.some((item) => item instanceof Blob)
+		) {
 			const parts = (form ??= new FormData());
 			values[key] = value.map((file) => {
 				if (!(file instanceof File))
