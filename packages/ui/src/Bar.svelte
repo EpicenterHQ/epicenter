@@ -1,14 +1,9 @@
 <!--
 	What you do next, at the bottom of a pane. Either a row of Buttons, the main one first and the rest in
-	`end`, or a Reply. The Bar does not know what "next" is: it runs the button's handler or the Reply's
-	`onsend`, and the app opens the next one.
+	`end`, or a Reply. The controls own activation; the app decides what opens next.
 -->
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
-
-	import { defaultKeyboard } from './keyboard.js';
-
-	onMount(defaultKeyboard.listen);
+	import type { Snippet } from 'svelte';
 
 	let {
 		label = 'Actions',

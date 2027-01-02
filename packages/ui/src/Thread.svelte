@@ -9,14 +9,11 @@
 	`top` is a line above everything, such as a `Gist`.
 -->
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
+	import type { Snippet } from 'svelte';
 
 	import Button from './Button.svelte';
 	import type { Command } from './commands.js';
-	import { defaultKeyboard } from './keyboard.js';
 	import { createReadingPosition } from './reading-position.js';
-
-	onMount(defaultKeyboard.listen);
 
 	let {
 		label,

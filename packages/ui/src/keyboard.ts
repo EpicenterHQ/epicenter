@@ -1,21 +1,19 @@
 /**
  * Centralized keyboard layer stack for `@epicenter/ui`.
  *
- * One router owns the window's keyboard listeners so every
- * primitive (`Dialog`, `Popover`, `Select`, `Sidebar`, `Button`, `IconButton`,
- * `Input`, `Reply`, `Head`, `Page`, `List`, `Thread`, `Feed`, `offerUndo`) and every
- * screen's `useKeyboard` call share one model:
+ * Bindings and open overlays share one set of window listeners.
+ * Layout, command hints and local roving focus don't need them.
  *
- * - **Overlay scopes** (`Dialog`, `Popover`, `Select`, mobile `Sidebar`): an
+ * - **Overlay scopes** (`Dialog`, `Palette`, `Popover`, `Select`, mobile `Sidebar`): an
  *   open overlay owns its descendants through Svelte context and blocks
  *   everything behind it.
  * - **Focused controls** keep typing and their own bare Enter and Space.
  *   Escape can still cancel a recording before leaving the text field.
  * - **Priority lanes** within the active scope or page, highest first
  *   1. `transient` — Live recording (`opaque: true`)
- *   2. `view` — Buttons/Inputs with `shortcut`, `Reply`, `Head`, `Page`, `offerUndo`
+ *   2. `view` — `useCommands`, `Input` with `shortcut`, `Reply`, `offerUndo`
  *   3. `screen` — Headless navigation (`G` chords, `⌘K`, `K`)
- *   4. `collection` — List and Feed j/k after screen overrides
+ *   4. `collection` — Back and Feed navigation after screen overrides
  *
  * One flat key-string syntax works everywhere:
  *   - `'e'`, `'j'`, `'/'`, `'#'`, `'Space'` — bare single key
@@ -879,8 +877,7 @@ export function createKeyboard(
 		return detachListeners;
 	}
 
-	// A screen can need scrolling even without a single shortcut.
-	// Share the window listeners until the last screen, binding or overlay goes away.
+	// Only explicit consumers, unscoped bindings and open overlays own listeners.
 	function listen() {
 		if (!attachedWindow && typeof window !== 'undefined') attach(window);
 		owners++;
@@ -966,7 +963,12 @@ export function createKeyboard(
 			const doc = getDoc();
 			if (doc?.activeElement?.matches('.row-button, .post-link'))
 				add('Enter', 'Open current item');
-			if (!scope && doc && findScrollContainer(doc.activeElement, doc)) {
+			if (
+				!scope &&
+				(owners > 0 || attachedWindow) &&
+				doc &&
+				findScrollContainer(doc.activeElement, doc)
+			) {
 				add('d', 'Down half a page');
 				add('u', 'Up half a page');
 				add('g g', 'Top');
@@ -991,5 +993,5 @@ export function createKeyboard(
 	};
 }
 
-/** The default shared keyboard stack for mounted screens and shortcuts. */
+/** Shared by screen bindings and overlays. */
 export const defaultKeyboard = createKeyboard();

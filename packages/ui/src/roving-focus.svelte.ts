@@ -9,12 +9,15 @@ export function createRovingFocus() {
 	const ids = new Map<HTMLElement, string>();
 	let enabled = new Map<string, HTMLElement>();
 
-	function place(id: string | undefined) {
+	function place(node: HTMLElement) {
+		const id = ids.get(node);
+		// A pending button can receive pointer focus without becoming a tab stop.
+		if (id === undefined || enabled.get(id) !== node) return;
 		const before = current;
 		current = id;
 		if (before !== undefined && before !== id)
 			enabled.get(before)?.setAttribute('tabindex', '-1');
-		if (id !== undefined) enabled.get(id)?.setAttribute('tabindex', '0');
+		node.tabIndex = 0;
 	}
 
 	function focus(id: string) {
@@ -137,7 +140,7 @@ export function createRovingFocus() {
 			const target = event.target;
 			focused =
 				target instanceof HTMLElement && ids.has(target) ? target : undefined;
-			if (focused) place(ids.get(focused));
+			if (focused) place(focused);
 		}
 		function leave(event: FocusEvent) {
 			if (event.relatedTarget) focused = undefined;
@@ -175,7 +178,7 @@ export function createRovingFocus() {
 			ids.set(node, id);
 			node.dataset.rovingItem = '';
 			function clicked() {
-				if (enabled.get(id) === node) place(id);
+				place(node);
 			}
 			node.addEventListener('click', clicked);
 			return () => {

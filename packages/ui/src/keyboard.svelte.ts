@@ -42,7 +42,7 @@ export function createKeyboardOverlay(when: () => boolean): {
  * of the calling Svelte component (automatically scoped to any enclosing overlay).
  *
  * Skips registering when the binding map is falsy/empty and the layer is not
- * `opaque`, so plain buttons without a `shortcut` prop put zero entries on the stack.
+ * `opaque`. Rendering a command or its shortcut hint does not register a binding.
  */
 export function useKeyboard(
 	bindings: KeyBindingsInput | (() => KeyBindingsInput),

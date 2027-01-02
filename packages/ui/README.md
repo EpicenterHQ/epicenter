@@ -47,7 +47,7 @@ file that runs it. The gallery builds from the public package and
 | `Command`, `useCommands`, `Shortcut` | Give a button and a keyboard shortcut the same action and availability. `<Shortcut keys="mod+k" />` displays a key without binding it. |
 | `Palette` | Pass `<Palette {groups} bind:open />` labeled groups of identified commands. It searches labels in order. Use the arrows to choose, then Enter to invoke. |
 | `createPicker` | Keep keyboard selection on a result while focus stays in the search field. |
-| `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > `view` > `screen` > `collection`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Input` binds its own shortcut; `Head`/`Page` wire `back` to `Esc`; `Reply` owns available chip digits (optionally after `r`) and `i`; `Feed` owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
+| `keyboard.ts`, `keyboard.svelte.ts` | Centralized Vim-inspired keyboard layer stack (active overlay scope, then `transient` > `view` > `screen` > `collection`) with one flat key-string syntax (`'e'`, `'g n'`, `'⌘K'`, `'Esc'`) and built-in Vim scrolling (`d`, `u`, `g g`, `Shift+G`). `Dialog`, `Palette`, `Popover`, `Select` and mobile `Sidebar` activate overlay scopes; `Input` binds its own shortcut; the Back button in `Head`/`Page` binds `Esc`; `Reply` owns available chip digits (optionally after `r`) and `i`; `Feed` owns `j`/`k`/`Enter`; `offerUndo` owns `z`; `useKeyboard` registers headless screen shortcuts |
 | `Avatar`, `Badge` | Small pieces. `<Avatar name={…} src={…} />` is a disc with a picture or a letter. `Badge` is a small filled label, and the pill in a row's corner |
 | `ExpandableSection` | A heading that opens a framed section. Give it `title`, optional `detail` (each text or an inline snippet), a separate `end` snippet for an action and the body as children. `bind:open` is optional and defaults to false. |
 | `State`, `Spinner`, `Disclosure` | Screen parts. `State` is loading, empty, warning or failed, as a line or a whole pane; `Disclosure` is a section that opens |
@@ -581,11 +581,12 @@ A popover owns its activation. Use its trigger with a native button and
   item. The Reply form accepts programmatic focus so a tool can return to
   the composer without starting text entry or adding a Tab stop.
 
-- **Mounted screens and shortcut registrations own the window listeners.** Keep
-  scrolling available even without shortcuts. The last owner removes listeners.
-  An overlay suspends the page behind it.
+- **Bindings and open overlays own the window listeners.** The last owner removes them.
+  Layout alone never captures keys. List arrows work locally without a screen binding.
+  For Vim scrolling on a screen with no shortcuts, opt in with
+  `onMount(defaultKeyboard.listen)` in the screen itself.
 
-- **An open overlay owns its descendants' keyboard registrations by scope.** Dialog, Popover,
+- **An open overlay owns its descendants' keyboard registrations by scope.** Dialog, Palette, Popover,
   Select and the narrow Sidebar activate stable scopes above older ones. Keep the trigger and
   adjacent screen outside. The top scope handles Escape first. Scroll the focused ancestor,
   then the largest visible non-sidebar scroller. Arm g only when scrolling is possible.

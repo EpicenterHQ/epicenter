@@ -205,24 +205,23 @@ describe('keyboard', () => {
 	});
 
 	test('importing controls leaves the window alone, and the last keyboard owner restores it', async () => {
-		const clicks = new Set<(event: MouseEvent) => void>();
-		const keys = new Set<(event: KeyboardEvent) => void>();
+		const listeners = new Map<string, Set<EventListener>>();
 		const win = {
-			addEventListener(
-				type: string,
-				fn: (event: MouseEvent | KeyboardEvent) => void,
-			) {
-				if (type === 'click') clicks.add(fn);
-				if (type === 'keydown') keys.add(fn);
+			addEventListener(type: string, fn: EventListener) {
+				if (!listeners.has(type)) listeners.set(type, new Set());
+				listeners.get(type)!.add(fn);
 			},
-			removeEventListener(
-				type: string,
-				fn: (event: MouseEvent | KeyboardEvent) => void,
-			) {
-				if (type === 'click') clicks.delete(fn);
-				if (type === 'keydown') keys.delete(fn);
+			removeEventListener(type: string, fn: EventListener) {
+				const group = listeners.get(type);
+				group?.delete(fn);
+				if (!group?.size) listeners.delete(type);
 			},
 		};
+		function press(key: string) {
+			const event = makeEvent({ key });
+			for (const listener of listeners.get('keydown') ?? []) listener(event);
+			return event.defaultPrevented;
+		}
 		const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
 		Object.defineProperty(globalThis, 'window', {
 			configurable: true,
@@ -238,25 +237,27 @@ describe('keyboard', () => {
 		const { defaultKeyboard: keyboard }: typeof import('./keyboard.js') =
 			await import(url.href);
 		const overlay = keyboard.createOverlayScope();
-		const removeShortcut = overlay.register({ Escape: () => {} });
-		expect(keys.size).toBe(0);
-		expect(clicks.size).toBe(0);
-		const close = overlay.activate();
-		expect(keys.size).toBe(2);
-		close();
-		expect(keys.size).toBe(0);
-		expect(clicks.size).toBe(0);
+		const calls: string[] = [];
+		const removeShortcut = overlay.register({ x: () => calls.push('overlay') });
+		expect(listeners.size).toBe(0);
 
-		removeShortcut();
-		const unmount = keyboard.listen();
-		const unregister = keyboard.register({ x: () => {} });
-		expect(keys.size).toBe(2);
-		expect(clicks.size).toBe(0);
+		const unregister = keyboard.register({ x: () => calls.push('page') });
+		expect(press('x')).toBe(true);
+		const close = overlay.activate();
+		expect(press('x')).toBe(true);
 		unregister();
-		expect(keys.size).toBe(2);
-		unmount();
-		expect(keys.size).toBe(0);
-		expect(clicks.size).toBe(0);
+		expect(press('x')).toBe(true);
+		close();
+		expect(listeners.size).toBe(0);
+		expect(press('x')).toBe(false);
+
+		// Reopening alone must restore dispatch even with no page binding.
+		const closeAgain = overlay.activate();
+		expect(press('x')).toBe(true);
+		closeAgain();
+		removeShortcut();
+		expect(listeners.size).toBe(0);
+		expect(calls).toEqual(['page', 'overlay', 'overlay', 'overlay']);
 	});
 
 	test('a focused button keeps Enter and Space while letter shortcuts still run', () => {
@@ -929,6 +930,15 @@ describe('keyboard', () => {
 		} as unknown as Document;
 
 		const kb = createKeyboard({ getDocument: () => doc });
+		// A scrollable layout alone doesn't make the Vim keys available.
+		expect(kb.shortcuts()).toEqual([]);
+		const stop = kb.listen();
+		expect(kb.shortcuts().map(({ keys }) => keys)).toEqual([
+			'd',
+			'u',
+			'g g',
+			'Shift+G',
+		]);
 		dispatch(kb, makeEvent({ key: 'd' }));
 		dispatch(kb, makeEvent({ key: 'u', repeat: true }));
 		dispatch(kb, makeEvent({ key: 'g' }));
@@ -958,6 +968,8 @@ describe('keyboard', () => {
 		dispatch(kb, makeEvent({ key: 'd' }));
 		expect(reader.log.length).toBe(4);
 		close();
+		stop();
+		expect(kb.shortcuts()).toEqual([]);
 
 		// A screen binding overrides built-in `d`.
 		let customD = 0;
