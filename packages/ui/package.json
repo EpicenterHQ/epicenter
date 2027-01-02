@@ -1,6 +1,6 @@
 {
 	"name": "@epicenter/ui",
-	"version": "0.13.0",
+	"version": "0.14.0",
 	"description": "Svelte 5 blocks (List, Thread, Feed, Page, Bar) and controls built with Bits UI and Tailwind CSS 4, with one shared theme.",
 	"homepage": "https://epicenter.so/ui/",
 	"license": "AGPL-3.0-or-later",
@@ -36,7 +36,8 @@
 		"prepack": "bun run build",
 		"release": "bun run ../../scripts/release-package.ts",
 		"typecheck": "svelte-check --tsconfig ./tsconfig.json --threshold error",
-		"test": "bun test src"
+		"test": "bun test src",
+		"check:browser": "bun test ./checks/shortcuts.test.ts"
 	},
 	"dependencies": {
 		"@fontsource-variable/geist": "^5.2.9",
@@ -54,6 +55,7 @@
 		"@tailwindcss/vite": "catalog:",
 		"@types/bun": "catalog:",
 		"mode-watcher": "catalog:",
+		"playwright": "1.65.2",
 		"svelte": "catalog:",
 		"svelte-check": "catalog:",
 		"svelte-sonner": "catalog:",

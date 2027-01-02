@@ -8,6 +8,7 @@ import {
 } from './commands.js';
 import {
 	defaultKeyboard,
+	isVisibleControl,
 	type KeyBindingsInput,
 	type Keyboard,
 	type KeyboardOptions,
@@ -16,12 +17,15 @@ import {
 const KEYBOARD_SCOPE_CONTEXT = Symbol('epicenter.keyboard.scope');
 
 type KeyboardOverlay = {
-	scope: ReturnType<Keyboard['createOverlayScope']>;
+	scope: ReturnType<Keyboard['createOverlayScope']> | undefined;
 	isOpen: () => boolean;
 };
 
 /** Provide stable overlay ownership to descendants; opening activates its barrier. */
-export function createKeyboardOverlay(when: () => boolean): {
+export function createKeyboardOverlay(
+	when: () => boolean,
+	{ inheritWhenInactive = false } = {},
+): {
 	isTop: () => boolean;
 } {
 	const parent = getContext<KeyboardOverlay | undefined>(
@@ -29,7 +33,15 @@ export function createKeyboardOverlay(when: () => boolean): {
 	);
 	const scope = defaultKeyboard.createOverlayScope();
 	const isOpen = () => when() && (!parent || parent.isOpen());
-	setContext<KeyboardOverlay>(KEYBOARD_SCOPE_CONTEXT, { scope, isOpen });
+	// An always-mounted composer can borrow its parent's scope between recordings.
+	// A closed dialog, in contrast, must never lend its keys to the page.
+	setContext<KeyboardOverlay>(KEYBOARD_SCOPE_CONTEXT, {
+		get scope() {
+			return inheritWhenInactive && !when() ? parent?.scope : scope;
+		},
+		isOpen: () =>
+			(inheritWhenInactive || when()) && (!parent || parent.isOpen()),
+	});
 	// Activate the parent before newly rendered nested overlays activate themselves.
 	$effect.pre(() => {
 		if (isOpen()) return scope.activate();
@@ -42,16 +54,20 @@ export function createKeyboardOverlay(when: () => boolean): {
  * of the calling Svelte component (automatically scoped to any enclosing overlay).
  *
  * Skips registering when the binding map is falsy/empty and the layer is not
- * `opaque`. Rendering a command or its shortcut hint does not register a binding.
+ * `opaque`. A shortcut hint alone does not register a binding.
  */
 export function useKeyboard(
 	bindings: KeyBindingsInput | (() => KeyBindingsInput),
-	options: KeyboardOptions = {},
+	{
+		control,
+		...options
+	}: KeyboardOptions & {
+		control?: () => HTMLElement | null;
+	} = {},
 ): void {
 	const overlay = getContext<KeyboardOverlay | undefined>(
 		KEYBOARD_SCOPE_CONTEXT,
 	);
-	const owner = overlay?.scope ?? defaultKeyboard;
 	const getBindings =
 		typeof bindings === 'function' ? bindings : () => bindings;
 
@@ -65,14 +81,27 @@ export function useKeyboard(
 	});
 	$effect(() => {
 		if (!active) return;
-		return owner.register(getBindings, options);
+		const owner = overlay?.scope ?? defaultKeyboard;
+		// Check layout at dispatch, not mount: CSS can reveal a control without a Svelte update.
+		return owner.register(
+			getBindings,
+			control
+				? {
+						...options,
+						when: () =>
+							(options.when?.() ?? true) && isVisibleControl(control()),
+					}
+				: options,
+		);
 	});
 }
 
-/** Register a screen's current command set in its existing keyboard scope. */
+/** Register commands in the current keyboard scope, optionally tied to a visible control. */
 export function useCommands<T extends Command>(
 	commands: () => readonly T[],
-	options: KeyboardOptions = {},
+	options: KeyboardOptions & {
+		control?: () => HTMLElement | null;
+	} = {},
 ) {
 	const follow = getCommandLinkHandler();
 	const bindings = $derived(commandBindings(commands(), follow));

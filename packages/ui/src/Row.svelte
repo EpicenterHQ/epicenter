@@ -54,6 +54,7 @@
 >
 	{#if start}<span class="row-start">{@render start({ tabindex })}</span>{/if}
 	<CommandTrigger
+		bound
 		{command}
 		{@attach list?.focus.item(command.id)}
 		aria-current={current ? (command.href ? 'page' : 'true') : undefined}

@@ -7,7 +7,6 @@
 		Palette,
 		Shortcut,
 		Spinner,
-		useCommands,
 	} from '@epicenter/ui';
 
 	let open = $state(false);
@@ -47,7 +46,6 @@
 			),
 		},
 	];
-	useCommands(() => [show, home]);
 </script>
 
 <div class="grid gap-4">
