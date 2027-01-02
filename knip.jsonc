@@ -36,6 +36,7 @@
 			// The gallery build gives main.ts to Vite, loads examples by glob,
 			// and embeds storage.js directly in the HTML.
 			"entry": [
+				"checks/main.ts",
 				"gallery/main.ts",
 				"gallery/storage.js",
 				"gallery/examples/*.svelte",
