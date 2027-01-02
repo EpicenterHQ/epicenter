@@ -160,8 +160,8 @@ type ActionDef<
 > = {
 	/** What the action does, in a sentence a person or an agent reads before calling it. */
 	readonly description: string;
-	/** A TypeBox object or its properties. Omit for no arguments. */
-	readonly input?: TObject<I> | I;
+	/** Named TypeBox fields. Omit for no arguments. */
+	readonly input?: I;
 	/**
 	 * Return JSON data or a Result. Throw for unexpected failures. `signal`
 	 * aborts when the caller is gone; an action may ignore it.
@@ -207,18 +207,15 @@ export function defineAction(
 			return ActionError.Threw({ message: messageOf(cause) });
 		}
 	};
-	const input = def.input ?? {};
-	if (Type.IsObject(input)) return Object.assign(action, { description, input });
-	// A non-object TypeBox schema (including a union) isn't a field map.
+	const fields = def.input ?? {};
 	if (
-		!Type.IsSchema(input) ||
-		Array.isArray(input) ||
-		('~kind' in input && typeof input['~kind'] === 'string') ||
-		!Object.values(input).every(Type.IsSchema)
+		!Type.IsSchema(fields) ||
+		Array.isArray(fields) ||
+		!Object.values(fields).every((field) => Type.IsSchema(field) && !Array.isArray(field))
 	)
-		throw new TypeError('Expected a TypeBox object or a map of fields.');
+		throw new TypeError('Expected a map of TypeBox fields.');
 	return Object.assign(action, {
 		description,
-		input: Type.Object(input, { additionalProperties: false }),
+		input: Type.Object(fields, { additionalProperties: false }),
 	});
 }

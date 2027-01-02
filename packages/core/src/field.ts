@@ -24,7 +24,7 @@ export type ObjectSchema = {
 	readonly type: 'object';
 	readonly properties: Readonly<Record<string, TSchema>>;
 	readonly required: string[];
-	readonly additionalProperties?: boolean | TSchema;
+	readonly additionalProperties?: false;
 };
 
 // Check variables and JavaScript callers too. TypeBox preserves arbitrary

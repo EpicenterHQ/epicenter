@@ -72,13 +72,10 @@ async function setup() {
 	});
 	const tag = defineAction({
 		description: 'Takes words shaped by a pattern and nested raw TypeBox',
-		input: Type.Object(
-			{
-				word: field.text({ pattern: '\\S', description: 'not blank' }),
-				meta: Type.Optional(Type.Object({ n: Type.Number() })),
-			},
-			{ additionalProperties: false },
-		),
+		input: {
+			word: field.text({ pattern: '\\S', description: 'not blank' }),
+			meta: Type.Optional(Type.Object({ n: Type.Number() })),
+		},
 		run: () => Ok(null),
 	});
 	const sly = defineAction({

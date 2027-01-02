@@ -81,37 +81,27 @@ const count = defineAction({
 	},
 });
 
-test('a native object keeps its options and infers mixed fields like shorthand', async () => {
-	const input = Type.Object(
-		{ title: field.text(), limit: Type.Optional(Type.Integer()) },
-		{ additionalProperties: false, minProperties: 2 },
-	);
+test('reusable fields yield one closed schema with mixed TypeBox and field helpers', async () => {
+	const pagination = { limit: Type.Optional(Type.Integer()) };
 	const read = defineAction({
 		description: 'Read titles',
-		input,
+		input: { title: field.text(), ...pagination },
 		run: ({ title, limit }) => title.slice(0, limit),
 	});
-	expect(read.input).toBe(input);
-	expectTypeOf(read.input).toEqualTypeOf<typeof input>();
-	expectTypeOf<Parameters<typeof read>[0]>().toEqualTypeOf<{
+	expectTypeOf<Static<typeof read.input>>().toEqualTypeOf<{
 		title: string;
 		limit?: number;
 	}>();
-	expect(Value.Check(read.input, { title: 'abc' })).toBe(false);
+	expect(Value.Check(read.input, { title: 'abc', typo: true })).toBe(false);
 	expect(await read({ title: 'abc', limit: 2 })).toEqual(Ok('ab'));
 });
 
-test('only objects give the command named arguments', () => {
-	for (const input of [
-		Type.String(),
-		Type.Array(Type.String()),
-		Type.Union([Type.String(), Type.Integer()]),
-	]) {
-		expect(() =>
-			// @ts-expect-error A top-level scalar, array or union is not a field map.
-			defineAction({ description: 'Invalid', input, run: () => null }),
-		).toThrow('Expected a TypeBox object');
-	}
+test('a wrapped schema is not a field map', () => {
+	const input = Type.Object({ title: Type.String() });
+	expect(() =>
+		// @ts-expect-error Pass the properties, not an outer schema.
+		defineAction({ description: 'Invalid', input, run: () => null }),
+	).toThrow('Expected a map of TypeBox fields');
 });
 
 test('the schema validates the same input a generic caller can pass', async () => {

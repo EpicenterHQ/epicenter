@@ -82,12 +82,11 @@ export const check = defineAction({
 });
 ```
 
-Use a map of TypeBox fields for named arguments. Core wraps it in a closed
-object, so misspelled keys fail validation. Or pass a native TypeBox object:
-`input: Type.Object({ body: field.text() }, { additionalProperties: false })`.
-Core uses that schema unchanged; set `additionalProperties: false` yourself
-if you want it closed. Both forms accept `Type.Optional`, arrays, unions
-and nested objects as fields. A direct function call skips runtime validation.
+Give `input` a map of named fields, not an outer `Type.Object`. Mix field
+helpers with TypeBox schemas, including optional fields, arrays and nested
+objects. Reuse maps with spread: `input: { query: field.text(), ...pagination }`.
+Core builds a closed TypeBox object at `action.input` so misspelled keys fail
+validation. A direct function call skips runtime validation.
 
 Omit `input` when there are no fields. For progress, type the second argument
 as `{ update, signal }: ActionContext<Progress>` from `@epicenter/core`.
