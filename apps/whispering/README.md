@@ -221,6 +221,10 @@ before downloading. Choose **Download**, then **Use** for the model you want.
 Parakeet TDT v3 (485 MB) detects the language and transcribes when you stop.
 [Nemotron Unified](https://huggingface.co/handy-computer/nemotron-labs-unified-asr-0.6b-gguf)
 detects 25 languages and offers a live preview (740 MB).
+[SenseVoice Small](https://huggingface.co/handy-computer/SenseVoiceSmall-gguf)
+(253 MB) automatically detects Mandarin, Cantonese, English, Japanese and
+Korean. It transcribes when you stop. For best results, keep each recording
+under 30 seconds.
 
 With either Unified model, **Live transcription** shows the last few lines above the
 recording controls. Lighter words can change as you speak. Turn it off in
