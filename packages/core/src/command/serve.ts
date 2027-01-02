@@ -159,7 +159,7 @@ export async function serveHome(home: Home): Promise<Answer> {
 			const listener = Bun.serve({
 				unix: socketPath,
 				development: false,
-				fetch: async (request) => {
+				fetch: async (request, server) => {
 					const { pathname } = new URL(request.url);
 					if (pathname !== '/restart')
 						return new Response('Not found', { status: 404 });
@@ -168,6 +168,8 @@ export async function serveHome(home: Home): Promise<Answer> {
 							status: 405,
 							headers: { allow: 'POST' },
 						});
+					// The restart check enforces its own deadline. Keep its reply connected.
+					server.timeout(request, 0);
 					return Response.json(await restart(request), {
 						headers: { 'cache-control': 'no-store' },
 					});
