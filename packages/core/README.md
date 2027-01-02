@@ -443,8 +443,7 @@ const assets = directory('./downloads')
 return serve.file(request, assets, key)
 ```
 
-Use a trusted directory. The decoded key may be nested, e.g.
-`docs/intro.txt`. No listings, hidden files, uploads or deletes. On the client
+Use a trusted directory. The decoded key can include subdirectories. No listings, hidden files, uploads or deletes. On the client
 `await assets.get(key)` returns a Blob or undefined for 404. Other HTTP
 failures reject. A download buffers the file on the client; use Fetch
 directly to stream very large files.
