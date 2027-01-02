@@ -20,7 +20,6 @@ import {
 	covers,
 	localDoc,
 	localStore,
-	stage,
 } from './replica.js';
 import { errors, type TransportError } from './transport.js';
 
@@ -45,7 +44,7 @@ export type Exchange<E extends PeerError = PeerError> = (
 ) => Promise<Result<Change, E>>;
 
 // The capability is carried by a connection, never by an editor or a URL.
-const endpoint = Symbol('exchange');
+export const endpoint = Symbol('exchange');
 type Target<E extends PeerError = PeerError> = {
 	exchange: (name: string) => Exchange<E>;
 	watch?: Watch;
@@ -192,7 +191,8 @@ function transport(peer: Local): Exchange<SyncError> {
 const stale = documentErrors.Unacknowledged();
 
 type Replica = {
-	doc: Y.Doc;
+	stateVector: () => Uint8Array;
+	diff: (peer: Uint8Array) => Uint8Array;
 	whenSaved?: Local['whenSaved'];
 	receive: (
 		update: string,
@@ -206,14 +206,13 @@ async function turn<E extends PeerError = never>(
 	signal: AbortSignal,
 	peer?: Uint8Array,
 ) {
-	const { doc } = local;
 	// Freeze the outbound bytes before waiting. Typing during the wait
 	// belongs to a later save and must not hitch a ride on this confirmation.
-	const sent = Y.encodeStateVector(doc);
+	const sent = local.stateVector();
 	const input: ExchangeInput = {
 		stateVector: toBase64(sent),
 		format: 'yjs',
-		...(peer && { update: toBase64(Y.encodeStateAsUpdateV2(doc, peer)) }),
+		...(peer && { update: toBase64(local.diff(peer)) }),
 	};
 	const saved = await local.whenSaved?.();
 	if (saved?.error) return saved;
@@ -235,7 +234,7 @@ async function turn<E extends PeerError = never>(
 
 // A fresh caller first asks what the peer holds. A follower can reuse the
 // last acknowledgement. Always send the diff, even for a deletion-only edit.
-async function reconcile<E extends PeerError = never>(
+export async function reconcile<E extends PeerError = never>(
 	local: Replica,
 	exchange: Exchange<E>,
 	signal: AbortSignal,
@@ -345,7 +344,7 @@ function targetFor(peer: Remote | Local): Target {
 	};
 }
 
-function refuses(
+export function refuses(
 	local: Pick<Local, 'name' | 'encodedSize'>,
 	target: Target,
 	push: boolean,
@@ -359,56 +358,6 @@ function refuses(
 		local.encodedSize() > target.maxBytes
 	)
 		return errors.DocumentTooLarge();
-}
-
-/** One exchange for a host that already owns persistence and pins the destination.
- * The host validates and commits the returned delta under its own write lock.
- * Dispose the candidate even when the binding changed while awaiting the peer. */
-export async function exchangeSnapshot(
-	name: string,
-	snapshot: Uint8Array,
-	peer: DocumentEndpoint,
-	signal: AbortSignal,
-) {
-	const target = peer[endpoint];
-	signal = AbortSignal.any([signal, target.signal]);
-	let candidate: Y.Doc | undefined;
-	try {
-		signal.throwIfAborted();
-		const refused = refuses(
-			{ name, encodedSize: () => snapshot.length },
-			{ ...target, maxBytes: documentLimit },
-			true,
-		);
-		if (refused) return refused;
-		const doc = Y.createDocFromUpdateV2(snapshot);
-		candidate = doc;
-		complete(doc);
-		const start = Y.encodeStateVector(doc);
-		const result = await reconcile(
-			{
-				doc,
-				receive(update, expected) {
-					stage(doc, update, expected);
-					return Ok(undefined);
-				},
-			},
-			target.exchange(name),
-			signal,
-		);
-		if (result.error) return Err(result.error);
-		signal.throwIfAborted();
-		const update = Y.encodeStateAsUpdateV2(doc, start);
-		candidate = undefined;
-		return Ok({ doc, update, [Symbol.dispose]: () => doc.destroy() });
-	} catch (cause) {
-		if (signal.aborted) return errors.Aborted();
-		return errors.SyncFailed(
-			cause instanceof Error ? cause.message : undefined,
-		);
-	} finally {
-		candidate?.destroy();
-	}
 }
 
 async function run(
@@ -433,7 +382,8 @@ async function run(
 			target.destination,
 		);
 		const replica: Replica = {
-			doc: store.doc,
+			stateVector: () => Y.encodeStateVector(store.doc),
+			diff: (peer) => Y.encodeStateAsUpdateV2(store.doc, peer),
 			whenSaved: () => local.whenSaved(),
 			receive: (update, expected) => receive(local, update, expected),
 		};

@@ -5,7 +5,7 @@ import { fromBase64, toBase64 } from 'lib0/buffer';
 import { Ok } from 'wellcrafted/result';
 import { expectOk } from 'wellcrafted/testing';
 
-import { documentEndpoint, exchangeSnapshot } from './sync.js';
+import { documentEndpoint, exchangeSnapshot } from './adapter.js';
 
 const destination = { server: 'https://example.org', id: 'board' };
 const snapshot = (doc: Y.Doc) => Y.encodeStateAsUpdateV2(doc);
