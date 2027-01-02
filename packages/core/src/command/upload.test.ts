@@ -2,14 +2,14 @@ import { expect, test } from 'bun:test';
 
 import { Type } from 'typebox';
 
-import { field, objectSchema } from '../field.js';
+import { field } from '../field.js';
 import { readInput } from './upload.js';
 
-const schema = objectSchema({
+const schema = Type.Object({
 	files: field.files({ maxBytes: 4, maxItems: 2 }),
 });
 
-const plainSchema = objectSchema({
+const plainSchema = Type.Object({
 	body: Type.String(),
 });
 
