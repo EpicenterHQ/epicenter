@@ -47,6 +47,7 @@
 			"entry": [
 				"src/index.ts",
 				"src/browser.ts",
+				"src/cli.ts",
 				"src/markdown-api.ts",
 				"src/files-api.ts",
 				"src/http.ts",
