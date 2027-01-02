@@ -1,6 +1,6 @@
 # @epicenter/bun
 
-## 0.15.1 (2027-01-02)
+## 0.16.0 (2027-01-02)
 
 Update the pinned dependency to `@epicenter/core` 0.22.0.
 
