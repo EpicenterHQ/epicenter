@@ -175,37 +175,37 @@ export function complete(doc: Y.Doc) {
 		throw Error('Incomplete Yjs history.');
 }
 
-// Validate a fork so a malformed delta cannot poison the saved replica.
-function stage(
-	doc: Y.Doc,
-	incoming: Uint8Array,
-	expected?: Map<number, number>,
-) {
-	const candidate = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
-	try {
-		const decoder = createDecoder(incoming);
-		Y.readUpdateV2(decoder, candidate, undefined);
-		if (hasContent(decoder)) throw Error('Trailing update data.');
-		complete(candidate);
-		if (
-			expected &&
-			!covers(Y.decodeStateVector(Y.encodeStateVector(candidate)), expected)
-		)
-			throw Error('Incomplete peer update.');
-	} finally {
-		candidate.destroy();
-	}
-}
-export function checkedBytes(
-	doc: Y.Doc,
+// Only mutate an isolated candidate: a failed read can leave partial changes.
+export function stage(
+	candidate: Y.Doc,
 	state: string,
 	expected?: Map<number, number>,
 ) {
 	const incoming = fromBase64(state);
 	if (!state || toBase64(incoming) !== state)
 		throw Error('Expected base64 Yjs data.');
-	stage(doc, incoming, expected);
+	const decoder = createDecoder(incoming);
+	Y.readUpdateV2(decoder, candidate, undefined);
+	if (hasContent(decoder)) throw Error('Trailing update data.');
+	complete(candidate);
+	if (
+		expected &&
+		!covers(Y.decodeStateVector(Y.encodeStateVector(candidate)), expected)
+	)
+		throw Error('Incomplete peer update.');
 	return incoming;
+}
+export function checkedBytes(
+	doc: Y.Doc,
+	state: string,
+	expected?: Map<number, number>,
+) {
+	const candidate = Y.createDocFromUpdateV2(Y.encodeStateAsUpdateV2(doc));
+	try {
+		return stage(candidate, state, expected);
+	} finally {
+		candidate.destroy();
+	}
 }
 
 // Yjs retains attribute values by reference. Copy both directions and reject

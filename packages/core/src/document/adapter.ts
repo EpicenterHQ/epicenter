@@ -10,7 +10,7 @@ export {
 	remoteRecords,
 	remoteRemoval,
 } from './cloud-client.js';
-export { documentEndpoint, type Watch } from './sync.js';
+export { documentEndpoint, exchangeSnapshot, type Watch } from './sync.js';
 export { documentErrors } from './errors.js';
 export { documentLimit, documentTooLarge, encodedLimit } from './limits.js';
 export { checkName } from './local.js';

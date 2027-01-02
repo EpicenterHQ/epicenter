@@ -20,6 +20,7 @@ import {
 	covers,
 	localDoc,
 	localStore,
+	stage,
 } from './replica.js';
 import { errors, type TransportError } from './transport.js';
 
@@ -190,13 +191,22 @@ function transport(peer: Local): Exchange<SyncError> {
 // with the same name must still reach the caller.
 const stale = documentErrors.Unacknowledged();
 
+type Replica = {
+	doc: Y.Doc;
+	whenSaved?: Local['whenSaved'];
+	receive: (
+		update: string,
+		expected: Map<number, number>,
+	) => ReturnType<typeof receive>;
+};
+
 async function turn<E extends PeerError = never>(
-	local: Local,
+	local: Replica,
 	exchange: Exchange<E>,
 	signal: AbortSignal,
 	peer?: Uint8Array,
 ) {
-	const doc = localDoc(local);
+	const { doc } = local;
 	// Freeze the outbound bytes before waiting. Typing during the wait
 	// belongs to a later save and must not hitch a ride on this confirmation.
 	const sent = Y.encodeStateVector(doc);
@@ -205,8 +215,8 @@ async function turn<E extends PeerError = never>(
 		format: 'yjs',
 		...(peer && { update: toBase64(Y.encodeStateAsUpdateV2(doc, peer)) }),
 	};
-	const saved = await local.whenSaved();
-	if (saved.error) return saved;
+	const saved = await local.whenSaved?.();
+	if (saved?.error) return saved;
 	signal.throwIfAborted();
 	const reply = await exchange(input, { signal });
 	signal.throwIfAborted();
@@ -217,16 +227,16 @@ async function turn<E extends PeerError = never>(
 	if (toBase64(Y.encodeStateVector(acknowledged)) !== data.stateVector)
 		return documentErrors.InvalidUpdate('Invalid state vector.');
 	if (peer && !covers(acknowledged, Y.decodeStateVector(sent))) return stale;
-	const received = receive(local, data.update, acknowledged);
+	const received = local.receive(data.update, acknowledged);
 	if (received.error) return received;
-	const merged = await local.whenSaved();
-	return merged.error ? merged : Ok(next);
+	const merged = await local.whenSaved?.();
+	return merged?.error ? merged : Ok(next);
 }
 
 // A fresh caller first asks what the peer holds. A follower can reuse the
 // last acknowledgement. Always send the diff, even for a deletion-only edit.
 async function reconcile<E extends PeerError = never>(
-	local: Local,
+	local: Replica,
 	exchange: Exchange<E>,
 	signal: AbortSignal,
 	peer?: Uint8Array,
@@ -335,7 +345,11 @@ function targetFor(peer: Remote | Local): Target {
 	};
 }
 
-function refuses(local: Local, target: Target, push: boolean) {
+function refuses(
+	local: Pick<Local, 'name' | 'encodedSize'>,
+	target: Target,
+	push: boolean,
+) {
 	if (target.name !== undefined && target.name !== local.name)
 		return documentErrors.DestinationMismatch();
 	if (push && target.readOnly) return errors.AccessDenied();
@@ -345,6 +359,56 @@ function refuses(local: Local, target: Target, push: boolean) {
 		local.encodedSize() > target.maxBytes
 	)
 		return errors.DocumentTooLarge();
+}
+
+/** One exchange for a host that already owns persistence and pins the destination.
+ * The host validates and commits the returned delta under its own write lock.
+ * Dispose the candidate even when the binding changed while awaiting the peer. */
+export async function exchangeSnapshot(
+	name: string,
+	snapshot: Uint8Array,
+	peer: DocumentEndpoint,
+	signal: AbortSignal,
+) {
+	const target = peer[endpoint];
+	signal = AbortSignal.any([signal, target.signal]);
+	let candidate: Y.Doc | undefined;
+	try {
+		signal.throwIfAborted();
+		const refused = refuses(
+			{ name, encodedSize: () => snapshot.length },
+			{ ...target, maxBytes: documentLimit },
+			true,
+		);
+		if (refused) return refused;
+		const doc = Y.createDocFromUpdateV2(snapshot);
+		candidate = doc;
+		complete(doc);
+		const start = Y.encodeStateVector(doc);
+		const result = await reconcile(
+			{
+				doc,
+				receive(update, expected) {
+					stage(doc, update, expected);
+					return Ok(undefined);
+				},
+			},
+			target.exchange(name),
+			signal,
+		);
+		if (result.error) return Err(result.error);
+		signal.throwIfAborted();
+		const update = Y.encodeStateAsUpdateV2(doc, start);
+		candidate = undefined;
+		return Ok({ doc, update, [Symbol.dispose]: () => doc.destroy() });
+	} catch (cause) {
+		if (signal.aborted) return errors.Aborted();
+		return errors.SyncFailed(
+			cause instanceof Error ? cause.message : undefined,
+		);
+	} finally {
+		candidate?.destroy();
+	}
 }
 
 async function run(
@@ -368,9 +432,14 @@ async function run(
 			target.exchange(local.name),
 			target.destination,
 		);
+		const replica: Replica = {
+			doc: store.doc,
+			whenSaved: () => local.whenSaved(),
+			receive: (update, expected) => receive(local, update, expected),
+		};
 		return push
-			? await reconcile(local, exchange, signal, baseline)
-			: await turn(local, exchange, signal);
+			? await reconcile(replica, exchange, signal, baseline)
+			: await turn(replica, exchange, signal);
 	} catch (cause) {
 		if (signal.aborted) return errors.Aborted();
 		if (local.storageFailed) return documentErrors.StorageFailed();
