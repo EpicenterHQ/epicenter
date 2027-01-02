@@ -233,12 +233,12 @@ export async function checkProgram(
  */
 export async function checkHome(home: Home): Promise<never> {
 	process.chdir(home.folder);
-	const { actions, ui, problem } = await loadProgram(home);
+	const { actions, apps, problem } = await loadProgram(home);
 	const count = Object.keys(actions).length;
 	const code = printAnswer(
 		problem === undefined
 			? Ok(
-					`epicenter.ts loads: ${count} ${count === 1 ? 'namespace' : 'namespaces'}, ${Object.keys(ui).length} UI ${Object.keys(ui).length === 1 ? 'page' : 'pages'}`,
+					`epicenter.ts loads: ${count} ${count === 1 ? 'namespace' : 'namespaces'}, ${Object.keys(apps).length} ${Object.keys(apps).length === 1 ? 'app' : 'apps'}`,
 				)
 			: ActionError.NotStarted({ message: problem }),
 	);

@@ -16,7 +16,7 @@ export function isMount(path: string) {
 
 /** Keep parent and child builds in sibling folders so replacing one never replaces the other. */
 export function builtUi(home: string, mount: string) {
-	if (!isMount(mount)) throw new Error(`Invalid UI mount: ${mount}`);
+	if (!isMount(mount)) throw new Error(`Invalid app mount: ${mount}`);
 	return join(
 		privateRoot(home),
 		'build',

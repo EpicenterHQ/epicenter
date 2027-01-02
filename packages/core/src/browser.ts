@@ -92,7 +92,7 @@ export type ClientAction<A, Namespace extends string, Name extends string> = {
 	(...args: CallArgs<A>): Answer<A>;
 };
 
-/** Only published action namespaces, independent of UI mounts. */
+/** Only published action namespaces, independent of app mounts. */
 export type ActionsOf<H> = H extends Epicenter<infer TGroups> ? TGroups : never;
 
 /** The client for the home `H`: each namespace, then each of its actions, by the name it defines. */
