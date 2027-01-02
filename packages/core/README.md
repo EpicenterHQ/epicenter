@@ -161,6 +161,22 @@ Serve creates `.epicenter/` as mode `0700` with its own `.gitignore` before
 any module runs. Modules that keep live SQLite stores or outboxes there own
 their own paths; deleting `.epicenter/` removes them.
 
+## Standalone CLI
+
+Call `main({ notes, tasks })` from `@epicenter/core/cli` in a local script
+with your action namespaces. It runs actions directly, without a server.
+
+```sh
+bun cli.ts                       # list namespaces
+bun cli.ts tasks                 # list actions
+bun cli.ts tasks add --help      # see the input schema
+bun cli.ts tasks add '{"title":"Buy groceries"}'
+bun cli.ts tasks list            # omitted input means {}
+```
+
+Supply one JSON object, not a flag per field. Validation runs before the
+action, and nested objects, arrays and strings keep their JSON types.
+
 ## The command and serve
 
 ```txt
