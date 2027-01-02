@@ -73,7 +73,7 @@ function actionsOf(namespace: string, group: ToolGroup): ActionMap {
 	return group as ActionMap;
 }
 
-const EMPTY_PROGRAM: Program = { actions: {}, ui: {} };
+const EMPTY_PROGRAM: Program = { actions: {}, apps: {} };
 
 /**
  * Create a Web Fetch handler exposing the given actions as MCP tools over

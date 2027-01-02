@@ -210,7 +210,7 @@ test('mutation preserves action errors and cancellation', async () => {
 test('choosing between actions with one signature preserves the selected key', () => {
 	const { other } = connect<{
 		actions: { other: typeof home.actions.flights };
-		ui: {};
+		apps: {};
 	}>();
 	const choose = (which: boolean) => (which ? trips.count : other.count);
 	for (const which of [true, false]) {

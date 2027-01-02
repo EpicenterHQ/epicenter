@@ -36,7 +36,7 @@ test('pages and action groups register independently under the same or different
 	const home = defineEpicenter({
 		origin: 'https://studio.example.com:4747',
 		actions,
-		ui: { '/tasks': page, '/dashboard': page },
+		apps: { '/tasks': page, '/dashboard': page },
 		schedules: {
 			morning: { cron, action: 'archive.get', input: { id: 'a' } },
 			evening: { cron, action: 'tasks.list' },
@@ -53,10 +53,10 @@ test('pages and action groups register independently under the same or different
 	const program = programOf(home, import.meta.dir);
 	expect(program.problem).toBeUndefined();
 	expect(program.originHostname).toBe('studio.example.com');
-	expect(program.ui['/tasks']).toBe(page);
-	expect(program.ui['/dashboard']).toBe(page);
+	expect(program.apps['/tasks']).toBe(page);
+	expect(program.apps['/dashboard']).toBe(page);
 	expect(Object.keys(program.actions)).toEqual(['tasks', 'archive']);
-	expect(program.ui['/archive']).toBeUndefined();
+	expect(program.apps['/archive']).toBeUndefined();
 	expect(program.schedules?.[0]?.target.key).toEqual(['archive', 'get']);
 	expect(typeof program.fetch).toBe('function');
 });
@@ -86,11 +86,11 @@ test('namespace descriptions are invalid but description is a valid action name'
 	).toThrow('actions.tasks');
 	const home = defineEpicenter({
 		actions: { tasks: { description: list } },
-		ui: { '/build': page },
+		apps: { '/build': page },
 	});
 	const program = programOf(home, import.meta.dir);
 	expect(program.actions.tasks?.description?.run).toBe(list);
-	expect(program.ui['/build']).toBe(page);
+	expect(program.apps['/build']).toBe(page);
 });
 
 test('actions alone give browser clients their exact calls', () => {
@@ -105,9 +105,9 @@ test('actions alone give browser clients their exact calls', () => {
 });
 
 test('a page can be the only entry in a home', () => {
-	const home = defineEpicenter({ actions: {}, ui: { '/dashboard': page } });
+	const home = defineEpicenter({ actions: {}, apps: { '/dashboard': page } });
 	expectTypeOf<ActionAddress<typeof home.actions>>().toEqualTypeOf<never>();
-	expect(programOf(home, import.meta.dir).ui['/dashboard']).toBe(page);
+	expect(programOf(home, import.meta.dir).apps['/dashboard']).toBe(page);
 });
 
 test('misspelled options and invalid declarations cannot disappear during registration', () => {
@@ -119,17 +119,21 @@ test('misspelled options and invalid declarations cannot disappear during regist
 	expect(() => defineEpicenter(typo)).toThrow('mcpTools');
 	expect(() =>
 		// @ts-expect-error An invalid group must not become an empty page.
-		defineEpicenter({ actions: { tasks: null }, ui: { '/tasks': page } }),
+		defineEpicenter({ actions: { tasks: null }, apps: { '/tasks': page } }),
 	).toThrow('actions.tasks');
 	expect(() =>
 		// @ts-expect-error A declared page must not disappear if the import is missing.
-		defineEpicenter({ actions, ui: { tasks: undefined } }),
-	).toThrow('ui.tasks');
+		defineEpicenter({ actions, apps: { tasks: undefined } }),
+	).toThrow('apps.tasks');
 	expect(() =>
-		// @ts-expect-error The old apps option must not silently drop pages.
-		defineEpicenter({ actions, apps: { '/tasks': page } }),
-	).toThrow('Unknown defineEpicenter option: apps');
-	const combined = { ui: { '/tasks': page } };
+		// @ts-expect-error The old ui option must not silently drop pages.
+		defineEpicenter({ actions, ui: { '/tasks': page } }),
+	).toThrow('Unknown defineEpicenter option: ui');
+	// An older SDK may already have accepted the old key before serve loads it.
+	expect(
+		programOf({ actions, ui: { '/tasks': page } }, import.meta.dir).problem,
+	).toContain('Rename ui to apps');
+	const combined = { apps: { '/tasks': page } };
 	// @ts-expect-error The actions map is required even for screen-only homes.
 	expect(() => defineEpicenter(combined)).toThrow('actions');
 	expect(programOf(combined, import.meta.dir).problem).toContain(

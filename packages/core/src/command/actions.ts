@@ -94,14 +94,14 @@ function streamCall(
 
 /** Every namespace and action serve offers, as `GET /actions/` answers it. */
 export function listingOf(
-	{ actions, ui, problem }: Program,
+	{ actions, apps, problem }: Program,
 	startedAt: string,
 ): Listing {
 	return {
 		version: packageJson.version,
 		startedAt,
 		...(problem === undefined ? {} : { problem }),
-		ui: Object.keys(ui),
+		apps: Object.keys(apps),
 		actions: Object.fromEntries(
 			Object.entries(actions).map(([name, group]) => [
 				name,

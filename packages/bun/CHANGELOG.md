@@ -1,5 +1,9 @@
 # @epicenter/bun
 
+## 0.15.1 (2027-01-02)
+
+Update the pinned dependency to `@epicenter/core` 0.22.0.
+
 ## 0.15.0 (2027-01-01)
 
 Use `directory(path)` for read-only files and `markdown(path).sources` for exact Markdown in schema-free folders. Sync with a single document endpoint. Pins Core 0.21.0.

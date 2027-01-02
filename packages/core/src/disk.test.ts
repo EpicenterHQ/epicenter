@@ -83,6 +83,6 @@ test('build paths require canonical mounts', () => {
 		'/a//b',
 		'/a+b',
 	]) {
-		expect(() => builtUi(import.meta.dir, name)).toThrow('Invalid UI mount');
+		expect(() => builtUi(import.meta.dir, name)).toThrow('Invalid app mount');
 	}
 });

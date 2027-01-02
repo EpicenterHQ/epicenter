@@ -1,5 +1,9 @@
 # @epicenter/browser
 
+## 0.25.1 (2027-01-02)
+
+Update the pinned dependency to `@epicenter/core` 0.22.0.
+
 ## 0.25.0 (2027-01-01)
 
 Sync a local document directly with `space.document(name)` or a verified `http.document` endpoint. Live sync can watch for changes or poll. Pins Core 0.21.0.

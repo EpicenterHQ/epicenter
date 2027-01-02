@@ -146,16 +146,16 @@ const printReport: BuildReport = (mount, { seconds, error }) => {
  */
 export async function buildPages(
 	home: string,
-	ui: Program['ui'],
+	apps: Program['apps'],
 	only?: string,
 	report: BuildReport = printReport,
 ): Promise<Answer> {
-	const pages = Object.entries(ui ?? {}).filter(
+	const pages = Object.entries(apps ?? {}).filter(
 		([path]) => only === undefined || path === only,
 	);
 	if (!pages.length && only !== undefined)
-		return ActionError.NotStarted({ message: `No UI mounted at "${only}"` });
-	if (!pages.length) return Ok('No UI to build.');
+		return ActionError.NotStarted({ message: `No app mounted at "${only}"` });
+	if (!pages.length) return Ok('No apps to build.');
 	let vite: string;
 	try {
 		vite = Bun.resolveSync('vite', home);
@@ -205,18 +205,18 @@ export async function buildPages(
 
 /**
  * `epicenter build [<path>]`: load the home's program, as `serve check` does,
- * and build its UIs. Exits 0 when every UI built, 2 when nothing could start
+ * and build its apps. Exits 0 when every app built, 2 when nothing could start
  * (the program did not load, no such mount, no Vite), and 1 when one failed.
  */
 export async function buildHome(home: Home, only?: string): Promise<never> {
 	process.chdir(home.folder);
-	const { ui, problem } = await loadProgram(home);
+	const { apps, problem } = await loadProgram(home);
 	let answer: Answer;
 	if (problem !== undefined)
 		answer = ActionError.NotStarted({ message: problem });
 	else {
 		prepareEpicenter(home.folder);
-		answer = await buildPages(home.folder, ui, only).catch((cause) =>
+		answer = await buildPages(home.folder, apps, only).catch((cause) =>
 			ActionError.Threw({ message: messageOf(cause) }),
 		);
 	}
