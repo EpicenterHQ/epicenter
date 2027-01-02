@@ -42,3 +42,6 @@ Check the answer against the source before you repeat it. Ask again only
 while another round could change the decision, and stop when all that's left
 is asking for agreement. Say "agreed" only if every reviewer explicitly
 backed that version.
+
+Exercise your own judgment. When a disagreement could change the
+decision, explain what it turns on and give your recommendation.
