@@ -72,10 +72,13 @@ async function setup() {
 	});
 	const tag = defineAction({
 		description: 'Takes words shaped by a pattern and nested raw TypeBox',
-		input: {
-			word: field.text({ pattern: '\\S', description: 'not blank' }),
-			meta: Type.Optional(Type.Object({ n: Type.Number() })),
-		},
+		input: Type.Object(
+			{
+				word: field.text({ pattern: '\\S', description: 'not blank' }),
+				meta: Type.Optional(Type.Object({ n: Type.Number() })),
+			},
+			{ additionalProperties: false },
+		),
 		run: () => Ok(null),
 	});
 	const sly = defineAction({
@@ -314,6 +317,7 @@ test('plain values succeed; throws, invalid JSON and reserved errors become Thre
 test('the listing has every namespace, action, description and input schema', async () => {
 	const { request } = await setup();
 	const listing: Json = await (await request('/actions/')).json();
+	expect(listing.actions.writing.bare.input.required).toEqual([]);
 	expect(listing.actions.writing.add).toEqual({
 		description: 'Save a note',
 		input: {

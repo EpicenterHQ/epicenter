@@ -32,8 +32,9 @@ import { compileSchedules, type Schedule } from './schedules.js';
 
 // TypeBox stores refinements on non-enumerable properties. Read getters once,
 // preserving those properties and legal input names such as constructor.
-function snapshot(value: unknown): unknown {
-	if (Array.isArray(value)) return Object.freeze(value.map(snapshot));
+function snapshot(value: unknown, actionInput = false): unknown {
+	if (Array.isArray(value))
+		return Object.freeze(value.map((item) => snapshot(item)));
 	if (!isPlainObject(value)) return value;
 	const copy = {};
 	for (const key of Reflect.ownKeys(value)) {
@@ -42,11 +43,17 @@ function snapshot(value: unknown): unknown {
 			value: snapshot(Reflect.get(value, key)),
 		});
 	}
+	// The listing promises a required array even when TypeBox omits it.
+	if (actionInput && !Object.hasOwn(copy, 'required'))
+		Object.defineProperty(copy, 'required', {
+			enumerable: true,
+			value: Object.freeze([]),
+		});
 	return Object.freeze(copy);
 }
 
 export function snapshotInput(input: unknown) {
-	const schema = snapshot(input) as Action['input'];
+	const schema = snapshot(input, true) as Action['input'];
 	const { properties, required } = schema;
 	if (
 		schema.type !== 'object' ||

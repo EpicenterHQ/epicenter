@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, test } from 'bun:test';
 
-import { type Static, Type } from 'typebox';
+import { type Static, type TObject, Type } from 'typebox';
 import { Value } from 'typebox/value';
 import { Err, Ok } from 'wellcrafted/result';
 
@@ -81,13 +81,49 @@ const count = defineAction({
 	},
 });
 
+test('a native object keeps its options and infers mixed fields like shorthand', async () => {
+	const input = Type.Object(
+		{ title: field.text(), limit: Type.Optional(Type.Integer()) },
+		{ additionalProperties: false, minProperties: 2 },
+	);
+	const read = defineAction({
+		description: 'Read titles',
+		input,
+		run: ({ title, limit }) => title.slice(0, limit),
+	});
+	expect(read.input).toBe(input);
+	expectTypeOf(read.input).toEqualTypeOf<typeof input>();
+	expectTypeOf<Parameters<typeof read>[0]>().toEqualTypeOf<{
+		title: string;
+		limit?: number;
+	}>();
+	expect(Value.Check(read.input, { title: 'abc' })).toBe(false);
+	expect(await read({ title: 'abc', limit: 2 })).toEqual(Ok('ab'));
+});
+
+test('only objects give the command named arguments', () => {
+	for (const input of [
+		Type.String(),
+		Type.Array(Type.String()),
+		Type.Union([Type.String(), Type.Integer()]),
+	]) {
+		expect(() =>
+			// @ts-expect-error A top-level scalar, array or union is not a field map.
+			defineAction({ description: 'Invalid', input, run: () => null }),
+		).toThrow('Expected a TypeBox object');
+	}
+});
+
 test('the schema validates the same input a generic caller can pass', async () => {
 	expectTypeOf<Static<typeof count.input>>().toEqualTypeOf<
 		Parameters<typeof count>[0]
 	>();
 	expect(Value.Check(count.input, { to: 0 })).toBe(false);
 	expect(Value.Check(count.input, { to: 1, typo: 'n' })).toBe(false);
-	function invoke<I, T, U>(action: Action<I, T, U>, input: unknown) {
+	function invoke<S extends TObject, T, U>(
+		action: Action<Static<S>, T, U, S>,
+		input: unknown,
+	) {
 		if (!Value.Check(action.input, input)) throw Error('Expected valid input');
 		return action(input, { signal: new AbortController().signal });
 	}
@@ -185,11 +221,11 @@ test('omitted fields define a closed empty input; optional inputs default to an 
 		description: 'Find a match',
 		run: (input) => Ok(Object.keys(input)),
 	});
-	expectTypeOf<Static<typeof lookup.input>>().toEqualTypeOf<
-		Record<string, never>
-	>();
+	if (false) {
+		// @ts-expect-error An omitted input accepts no keys.
+		await lookup({ extra: true });
+	}
 	expect(lookup.input).toMatchObject({
-		required: [],
 		additionalProperties: false,
 	});
 	expect(await lookup()).toEqual(Ok([]));
