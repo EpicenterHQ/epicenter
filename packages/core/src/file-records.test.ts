@@ -44,6 +44,10 @@ test('two clients serialize compare-and-swap and preserve exact on-disk bytes', 
 		b = f.open();
 	const key = 'dictionary';
 	expect(await a.get(key)).toBeNull();
+	expect(await a.apply(key, { base: null, next: '' })).toEqual({
+		ok: true,
+		created: true,
+	});
 	expect(await a.apply(key, { base: null, next: '' })).toEqual({ ok: true });
 	const text = '\uFEFF  中文\r\n';
 	expect(

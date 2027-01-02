@@ -267,9 +267,17 @@ const { space } = unwrap(await connect({ ...registration, space: true }))
 console.log(space.name, space.spaceId)
 
 // Later, in separate handlers
-const syncNow = () => sync(tasks, space)
-const receiveOnly = () => pull(tasks, space)
+const remote = space.document('tasks')
+const syncNow = () => sync(tasks, remote)
+const receiveOnly = () => pull(tasks, remote)
 ```
+
+Pass `remote` to code that only needs to exchange this document. It cannot
+list or delete other documents. It requires the same local name; selecting
+another name does not retarget existing edits. Passing the entire space to
+`sync` still selects by the local document's name. Both forms use the same
+stored binding. Selecting a document sends nothing and does not narrow the
+OAuth approval itself.
 
 A space is a coarse permission boundary. The application may read, change
 and delete information there, including information created by other apps.

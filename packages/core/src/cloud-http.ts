@@ -1,3 +1,5 @@
+import { exchangeRequest } from './document/exchange-request.js';
+
 export function validRecordKey(key: unknown): key is string {
 	return (
 		typeof key === 'string' &&
@@ -9,26 +11,18 @@ export function validRecordKey(key: unknown): key is string {
 	);
 }
 
+function request(path: string, method = 'GET', body?: object) {
+	const init: RequestInit = { method, redirect: 'error' };
+	if (body) {
+		init.headers = { 'content-type': 'application/json' };
+		init.body = JSON.stringify(body);
+	}
+	return { path, init };
+}
+
 // Shared by the browser, CLI and Bun. Return paths relative to /v1/.
 export function cloudRequest(action: string, input: Record<string, unknown>) {
-	const {
-		collection,
-		key,
-		base,
-		next,
-		stateVector,
-		update,
-		generation,
-		cursor,
-	} = input;
-	function request(path: string, method = 'GET', body?: object) {
-		const init: RequestInit = { method, redirect: 'error' };
-		if (body) {
-			init.headers = { 'content-type': 'application/json' };
-			init.body = JSON.stringify(body);
-		}
-		return { path, init };
-	}
+	const { collection, update } = input;
 	if (action === 'collections') return request('collections');
 	if (action === 'documents') {
 		const params = new URLSearchParams();
@@ -46,15 +40,17 @@ export function cloudRequest(action: string, input: Record<string, unknown>) {
 	if (action === 'remove-document') return request(doc, 'DELETE');
 	if (action === 'sync' || action === 'pull') {
 		if (action === 'pull' && update !== undefined) return;
-		// A reset must never silently reattach the previous offline replica.
-		return request(doc + '/sync', 'POST', {
-			stateVector,
-			update,
-			generation: generation ?? 1,
-			...(input.format === 'yjs' && { format: 'yjs' }),
-		});
+		return { path: doc + '/sync', init: exchangeRequest(input) };
 	}
-	const list = 'records/' + collection;
+	return recordRequest('records/' + collection, action, input);
+}
+
+export function recordRequest(
+	list: string,
+	action: string,
+	input: Record<string, unknown>,
+) {
+	const { key, base, next, cursor } = input;
 	if (action === 'list')
 		return request(
 			list +

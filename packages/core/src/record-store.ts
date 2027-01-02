@@ -9,7 +9,8 @@ export type Proposal = { base: Source; next: Source };
  * the proposal alongside current. A rejected request gives no such answer.
  */
 export type ApplyResult =
-	{ ok: true; current?: never } | { ok: false; current: Source };
+	| { ok: true; current?: never; created?: true }
+	| { ok: false; current: Source };
 
 /**
  * One authorized collection of Markdown sources. Implementations reject

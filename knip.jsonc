@@ -48,6 +48,8 @@
 				"src/browser.ts",
 				"src/markdown-api.ts",
 				"src/files-api.ts",
+				"src/http.ts",
+				"src/serve.ts",
 				"src/oauth.ts",
 				"src/document/index.ts",
 				"src/document/adapter.ts",
