@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+
 import Type from 'typebox';
 
 import { defineAction } from './action.js';
@@ -10,18 +11,28 @@ test('help describes the actual schema; bad inputs never reach the action', asyn
 		description: 'Save a title.',
 		input: {
 			title: Type.String(),
-			options: Type.Optional(Type.Object({ copies: Type.Integer({ minimum: 1 }) })),
+			options: Type.Optional(
+				Type.Object({ copies: Type.Integer({ minimum: 1 }) }),
+			),
 		},
-		run: ({ title, options }) => writes.push(...Array(options?.copies ?? 1).fill(title)),
+		run: ({ title, options }) =>
+			writes.push(...Array(options?.copies ?? 1).fill(title)),
 	});
 	const cli = (...args: string[]) =>
 		runCli({ tasks: { add } }, ['tasks', 'add', ...args]);
 	expect(await cli('--help')).toContain(JSON.stringify(add.input, null, 2));
 	for (const args of [
-		[], ['{}'], ['[]'], ['null'], ['{'], ['--title', 'X'],
-		['{"title":"X"}', '{}'], ['{"title":"X","typo":1}'],
+		[],
+		['{}'],
+		['[]'],
+		['null'],
+		['{'],
+		['--title', 'X'],
+		['{"title":"X"}', '{}'],
+		['{"title":"X","typo":1}'],
 		['{"title":"X","options":{"copies":0}}'],
-	]) await expect(cli(...args)).rejects.toThrow();
+	])
+		await expect(cli(...args)).rejects.toThrow();
 	expect(writes).toEqual([]);
 	await cli('{"title":"123","options":{"copies":2}}');
 	await cli('{"title":"last"}');

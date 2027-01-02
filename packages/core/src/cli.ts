@@ -10,7 +10,8 @@ type Commands = Record<
 
 export async function runCli(registry: Commands, argv: string[]) {
 	const [namespace, name, input] = argv;
-	if (!namespace || namespace === '--help') return Object.keys(registry).join('\n');
+	if (!namespace || namespace === '--help')
+		return Object.keys(registry).join('\n');
 	const group = Object.hasOwn(registry, namespace) && registry[namespace];
 	if (!group) throw Error('Unknown namespace. Use --help to list namespaces.');
 	if (!name || name === '--help')
@@ -19,11 +20,18 @@ export async function runCli(registry: Commands, argv: string[]) {
 			.join('\n');
 
 	const action = Object.hasOwn(group, name) && group[name];
-	if (!action) throw Error('Unknown action. Use ' + namespace + ' --help to list actions.');
+	if (!action)
+		throw Error(
+			'Unknown action. Use ' + namespace + ' --help to list actions.',
+		);
 	const usage = namespace + ' ' + name + ' [JSON object]';
 	if (argv.length > 3) throw Error('Expected one JSON object: ' + usage);
 	if (input === '--help')
-		return [usage, action.description, JSON.stringify(action.input, null, 2)].join('\n');
+		return [
+			usage,
+			action.description,
+			JSON.stringify(action.input, null, 2),
+		].join('\n');
 
 	let value: unknown;
 	try {
@@ -41,9 +49,13 @@ export async function runCli(registry: Commands, argv: string[]) {
 export async function main(commands: Commands) {
 	try {
 		const result = await runCli(commands, process.argv.slice(2));
-		console.log(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
+		const output =
+			typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+		process.stdout.write(output + '\n');
 	} catch (error) {
-		console.error(error instanceof Error ? error.message : String(error));
+		process.stderr.write(
+			(error instanceof Error ? error.message : String(error)) + '\n',
+		);
 		process.exitCode = 1;
 	}
 }
