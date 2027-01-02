@@ -26,7 +26,7 @@ file that runs it. The gallery builds from the public package and
 | `Separator` | Divide adjacent groups horizontally or vertically. |
 | `Table` | Present rows of comparable data with column headings and a caption. |
 | `Tooltip` | Add a short hint on hover or focus. Wrap related triggers in a Provider. |
-| `Button`, `IconButton`, `CommandTrigger` | Pass `command={save}`. Button shows its label and shortcut. IconButton takes an icon and shows the same words in its tooltip. CommandTrigger provides just native activation for custom content. Use `<button type="submit" class={buttonStyles()}>Save</button>` for forms. |
+| `Button`, `IconButton`, `CommandTrigger` | Pass `command={save}`. Button shows its label and shortcut. IconButton takes an icon and shows the same words in its tooltip. CommandTrigger wraps custom content. All three bind visible controls' shortcuts unless you pass `bound`. Use `<button type="submit" class={buttonStyles()}>Save</button>` for forms. |
 | `ToggleGroup` | Choose a view or toggle independent options. Use `Root` with `type="single"` or `type="multiple"` and an `Item` for each value. |
 | `Tabs` | Show one panel at a time. Inside `Root`, put each `Trigger` in a labelled `List` and pair it with a `Content` of the same value. |
 | `ButtonGroup` | Join related actions, such as Previous and Next, inside a labelled `Root`. Optional `Text` and `Separator` label and divide the actions. |
@@ -559,6 +559,13 @@ A popover owns its activation. Use its trigger with a native button and
   `reveal` scrolls only this thread. Use `fromTop` for introductions, `ifLast` for conditional
   following and `followLatest()` to resume.
 
+- **Choose one way to submit a Reply.** Use `onsend` to receive the draft text, or
+  `<Reply label="Draft" bind:value primary={publish} />` to run a command.
+  The command can run with an empty draft unless disabled or pending. Its shortcut
+  and modifier+Enter work outside editors. Pass `primary={null}` to omit submission.
+  While `exclusive` is true, only the composer and its tools handle shortcuts;
+  `i` is suspended.
+
 - **Reply keeps progress in the primary button.** `pendingLabel` blocks repeat sends while
   retaining focus. Use `sendLabel={null}` for explicit actions only. Ignore held Enter across
   changes of action. Move focus out of a new prefilled reply after sending.
@@ -594,8 +601,8 @@ A popover owns its activation. Use its trigger with a native button and
 - **Shortcut ownership lasts while a registration is active.** Read live bindings at dispatch.
   Re-registering on busy changes would change priority.
 
-- **CSS-hidden controls decline their shortcuts.** Check `isVisibleControl` before handling a
-  local shortcut. Return false if hidden.
+- **CSS-hidden controls decline their shortcuts.** Pass `{ control: () => ref }` to
+  `useKeyboard` or `useCommands` to check visibility on each keypress.
 
 - **Escape follows the screen, even when Panes hides Back.** Mount Back at collection priority
   beneath selections, editors and overlays.
@@ -622,8 +629,9 @@ A popover owns its activation. Use its trigger with a native button and
   <DropdownMenu.Item command={archive} />
   ```
 
-- **The screen binds commands once.** Render the same command in controls and pass
-  it to `useCommands(() => [...])`. Disabled commands reserve their keys. Supply a label
+- **Bind each shortcut once.** A visible button binds its command by default. For a
+  screen-wide binding, use `useCommands(() => [save])` and `<Button bound command={save} />`.
+  Rows only show hints. Disabled commands reserve their keys. Supply a label
   and exactly one of `href` and `run`. Rows and palette entries also require a stable ID.
   List never guesses which collection should receive page keys. For example:
 

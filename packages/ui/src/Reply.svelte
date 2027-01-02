@@ -22,8 +22,17 @@
 
 	import Badge from './Badge.svelte';
 	import { activeElement } from './browser.svelte.js';
-	import { formatShortcut } from './keyboard.js';
-	import { useKeyboard } from './keyboard.svelte.js';
+	import type { Command } from './commands.js';
+	import {
+		formatShortcut,
+		isSelectTarget,
+		isTypingTarget,
+	} from './keyboard.js';
+	import {
+		createKeyboardOverlay,
+		useCommands,
+		useKeyboard,
+	} from './keyboard.svelte.js';
 	import Button from './NativeButton.svelte';
 	import Shortcut from './Shortcut.svelte';
 
@@ -37,8 +46,10 @@
 		readonly = false,
 		label,
 		placeholder,
-		sendLabel = 'Send',
-		sendShortcut,
+		primary: action,
+		exclusive = false,
+		sendLabel: legacyLabel = 'Send',
+		sendShortcut: legacyShortcut,
 		sendable,
 		onpick,
 		onsend,
@@ -61,19 +72,30 @@
 		/** The box's accessible name, and its placeholder unless `placeholder` is given. */
 		label: string;
 		placeholder?: string;
-		/** Send's words, such as "Stop & send" while a recording runs. Pass null for actions without submission. */
-		sendLabel?: string | null;
-		/** An additional key the caller handles, such as `Space` for recording. Shown instead of the default Enter / modifier+Enter hint. */
-		sendShortcut?: string;
-		/** Whether Send works, when something other than the words decides it, such as a recording or files. */
-		sendable?: boolean;
-		onsend: (text: string) => void;
+		/** Only this composer and its tools handle shortcuts, for example during recording. */
+		exclusive?: boolean;
 		/** At the start of the box's bottom row: a model picker, record, attach. */
 		tools?: Snippet;
 		/** Buttons just before Send, at the end of that row. */
 		actions?: Snippet;
 		ref?: HTMLTextAreaElement | null;
-	} = $props();
+	} & (
+		| {
+				/** The form submits this action. Its disabled state decides availability, even without text. */
+				primary: Extract<Command, { run: () => void }> | null;
+				onsend?: never;
+				sendLabel?: never;
+				sendShortcut?: never;
+				sendable?: never;
+		  }
+		| {
+				primary?: never;
+				onsend: (text: string) => void;
+				sendLabel?: string | null;
+				sendShortcut?: string;
+				sendable?: boolean;
+		  }
+	) = $props();
 
 	// Leave Return to the on-screen keyboard on touch devices.
 	const desktopTyping = new MediaQuery(
@@ -84,12 +106,20 @@
 	const prepared = $derived(
 		chips.map((chip) => (typeof chip === 'string' ? { text: chip } : chip)),
 	);
-	const pending = $derived(pendingLabel ?? (sending ? 'Sending…' : undefined));
+	const sendLabel = $derived(
+		action === undefined ? legacyLabel : (action?.label ?? null),
+	);
+	const sendShortcut = $derived(action?.shortcut ?? legacyShortcut);
+	const pending = $derived(
+		action?.pending
+			? action.label
+			: (pendingLabel ?? (sending ? 'Sending…' : undefined)),
+	);
 	const canSend = $derived(
 		sendLabel !== null &&
 			!disabled &&
 			pending === undefined &&
-			(sendable ?? value.trim() !== ''),
+			(action ? !action.disabled : (sendable ?? value.trim() !== '')),
 	);
 
 	let primary = $state<HTMLElement | null>(null);
@@ -117,8 +147,29 @@
 	}
 
 	function send() {
-		if (canSend) onsend(value);
+		if (!canSend) return;
+		if (action) action.run();
+		else onsend?.(value);
 	}
+
+	createKeyboardOverlay(() => exclusive, { inheritWhenInactive: true });
+	useCommands(() => (action ? [{ ...action, disabled: !canSend }] : []), {
+		control: () => primary,
+	});
+	useKeyboard(
+		{
+			'mod+enter': (event) => {
+				if (isTypingTarget(event.target) || isSelectTarget(event.target))
+					return false;
+				send();
+			},
+		},
+		{
+			when: () => !!action,
+			control: () => primary,
+			describe: () => (canSend ? action?.label : false),
+		},
+	);
 
 	function pick(text: string) {
 		if (disabled || readonly) return;
@@ -136,9 +187,7 @@
 		() => {
 			if (disabled || readonly) return;
 			return {
-				i: () => {
-					ref?.focus();
-				},
+				i: exclusive ? undefined : () => ref?.focus(),
 				...Object.fromEntries(
 					prepared
 						.slice(0, 9)
@@ -229,7 +278,7 @@
 							? ` ${sendShortcut}`
 							: ''}"
 						title={pending ??
-							`${sendLabel} (${sendShortcut ? `${sendShortcut}, ` : ''}${desktopTyping.current && !readonly ? 'Enter in the box, ' : ''}${sendKey})`}
+							`${sendLabel} (${sendShortcut ? `${sendShortcut}, ` : ''}${desktopTyping.current && !readonly && !sendShortcut ? 'Enter in the box, ' : ''}${sendKey})`}
 					>
 						{pending ?? sendLabel}
 						{#if pending === undefined}<Shortcut keys={buttonShortcut} />{/if}

@@ -5,6 +5,22 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
+## 0.14.0 (2027-01-02)
+
+**Changes you must make**
+
+- `Button`, `IconButton` and `CommandTrigger` now bind their command's shortcut
+  while visible. If the screen already binds it, pass `bound` to the control
+  or remove the screen binding. Rows still only show hints.
+
+**Added**
+
+- `Reply` accepts a runnable `primary` command instead of `onsend`. Use
+  `primary={null}` to omit submission and `exclusive` to pause shortcuts
+  outside the composer.
+- `useCommands` and `useKeyboard` accept `control: () => element` to skip
+  bindings when the control is hidden.
+
 ## 0.13.0 (2027-01-02)
 
 **Changes you must make**

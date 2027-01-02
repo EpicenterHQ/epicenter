@@ -9,6 +9,8 @@
 		'onclick' | 'children' | 'aria-disabled' | 'aria-keyshortcuts' | 'aria-busy'
 	> & {
 		command: Command;
+		/** The surrounding screen already binds this shortcut. Show the hint only. */
+		bound?: boolean;
 		ref?: HTMLElement | null;
 	};
 </script>
@@ -16,13 +18,19 @@
 <script lang="ts">
 	import { isCommandAvailable, runCommand } from './commands.js';
 	import { ariaKeyShortcut } from './keyboard.js';
+	import { useCommands } from './keyboard.svelte.js';
 
 	let {
 		command,
+		bound = false,
 		ref = $bindable(null),
 		children,
 		...rest
 	}: TriggerProps & { children: Snippet } = $props();
+	useCommands(() => [command], {
+		when: () => !bound,
+		control: () => ref,
+	});
 	const enabled = $derived(isCommandAvailable(command));
 	const attributes = $derived({
 		...rest,
