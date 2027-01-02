@@ -56,7 +56,7 @@ export type Listing = {
 	/** When this serve started, as ISO-8601. A restart makes it later. */
 	startedAt: string;
 	actions: Record<string, Record<string, ActionListing>>;
-	ui: string[];
+	apps: string[];
 	schedules?: ScheduleListing[];
 	/** Why `epicenter.ts` did not load, when it did not; then there are no actions. */
 	problem?: string;

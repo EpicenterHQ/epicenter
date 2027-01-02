@@ -33,7 +33,7 @@ test('serve refuses a missing actions object, and names that are not names', () 
 		[],
 	);
 	expect(problemsOf({ counter: app })).toEqual([
-		'epicenter.ts must default-export defineEpicenter({ actions, ui })',
+		'epicenter.ts must default-export defineEpicenter({ actions, apps })',
 	]);
 	expect(
 		problemsOf({
@@ -71,7 +71,7 @@ test('serve refuses an invalid namespace, an action not made by defineAction, an
 	);
 });
 
-test('serve refuses a ui that is not an imported index.html, or whose folder is the home or holds or sits in its records', () => {
+test('serve refuses an app that is not an imported index.html, or whose folder is the home or holds or sits in its records', () => {
 	// Never created, and under the temp folder rather than /home, which macOS
 	// automounts and can stall a realpath.
 	const root = join(realpathSync(tmpdir()), 'epicenter-program-test');
@@ -80,7 +80,7 @@ test('serve refuses a ui that is not an imported index.html, or whose folder is 
 		programOf(
 			{
 				actions: {},
-				ui: { '/notes': ui },
+				apps: { '/notes': ui },
 			},
 			home,
 		).problem?.split('\n') ?? [];
@@ -88,17 +88,17 @@ test('serve refuses a ui that is not an imported index.html, or whose folder is 
 	const pageIn = (folder: string) => ({ index: join(folder, 'index.html') });
 	expect(withUi(pageIn(`${home}/apps/notes/ui`))).toEqual([]);
 	const notPage = [
-		"ui[/notes] must be a page: import page from './ui/index.html', then ui: { '/notes': page }",
+		"apps[/notes] must be a page: import page from './apps/notes/index.html', then apps: { '/notes': page }",
 	];
 	// The built-folder path an app used to name, and a page path not made absolute by Bun.
 	expect(withUi(undefined)).toEqual(notPage);
 	expect(withUi(`${home}/apps/notes/ui/dist`)).toEqual(notPage);
 	expect(withUi({ index: 'ui/index.html' })).toEqual(notPage);
 	expect(withUi({ index: `${home}/apps/notes/ui/app.html` })).toEqual([
-		"ui[/notes] must be a page named index.html, such as import page from './ui/index.html'",
+		"apps[/notes] must be a page named index.html, such as import page from './apps/notes/index.html'",
 	]);
 	const refused = [
-		'ui[/notes] must be a page outside data/: its folder may not be the home or a folder in or around its data/',
+		'apps[/notes] must be a page outside data/: its folder may not be the home or a folder in or around its data/',
 	];
 	for (const folder of [
 		home,
@@ -119,7 +119,7 @@ test('serve refuses a ui that is not an imported index.html, or whose folder is 
 		programOf(
 			{
 				actions: {},
-				ui: { '/a': pageIn('/srv') },
+				apps: { '/a': pageIn('/srv') },
 			},
 			'/srv/..home',
 		).problem,
@@ -142,7 +142,7 @@ test("serve follows links before deciding a page's folder holds the home or its 
 			programOf(
 				{
 					actions: {},
-					ui: { '/a': { index: join(folder, 'index.html') } },
+					apps: { '/a': { index: join(folder, 'index.html') } },
 				},
 				at,
 			).problem;

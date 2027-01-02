@@ -240,7 +240,7 @@ test('a restart keeps the pid and loads the changed program; a broken program is
 	expect(restarted.stderr).toBe('');
 	expect(restarted.code).toBe(0);
 	expect(restarted.stdout).toMatch(
-		/^serve restarted: epicenter \S+, 1 namespace, 0 UI pages\n$/,
+		/^serve restarted: epicenter \S+, 1 namespace, 0 apps\n$/,
 	);
 	const second = await listing();
 	expect(second?.actions.probe?.about?.description).toBe('Changed');
@@ -320,7 +320,7 @@ test('the route answers while the program is still loading', async () => {
 	await rm(join(home, 'hang'));
 	const restarted = await epicenter('serve', 'restart');
 	expect(restarted.code, restarted.stderr).toBe(0);
-	expect(restarted.stdout).toContain('1 namespace, 0 UI pages');
+	expect(restarted.stdout).toContain('1 namespace, 0 apps');
 });
 
 test('a serve whose program failed to load restarts into the fixed one', async () => {
@@ -387,7 +387,7 @@ test('serve check runs beside a serve and disturbs nothing, and alone it prepare
 	// Alone: no lock to take and no .epicenter/ made.
 	const alone = await epicenter('serve', 'check');
 	expect(alone).toEqual({
-		stdout: 'epicenter.ts loads: 1 namespace, 0 UI pages\n',
+		stdout: 'epicenter.ts loads: 1 namespace, 0 apps\n',
 		stderr: '',
 		code: 0,
 	});

@@ -49,10 +49,10 @@ epicenter <namespace>              list actions in one namespace
 epicenter <namespace> <action> [<input>] run an action; the input is one JSON object
   [--stdin <field>]                read nonblank UTF-8 text into one string field
   [--file <field> <path>]          repeat for a file list, or - for stdin once
-epicenter serve                    serve actions, UI and schedules on loopback
+epicenter serve                    serve actions, apps and schedules on loopback
 epicenter serve restart            ask the running serve to check its code and restart
 epicenter serve check              validate the program without running jobs
-epicenter build [<path>]            build all screens or one mount (e.g. /pi)
+epicenter build [<path>]            build all apps or one mount (e.g. /pi)
 epicenter login --owner             read all synchronized app data for one hour
 epicenter --account <id> --owner [--json] [apps | collections <app> | records <app> <collection> [cursor] | record <app> <collection> <key> | document <app> <name>]
 epicenter logout --account <id> --owner
@@ -68,7 +68,7 @@ Otherwise run inside a project with epicenter.ts. The local port defaults to 474
 Put --port <number> before the command to override it, including on clients.
 Serve reads no .env. Only serve, serve check and build import epicenter.ts.
 epicenter serve restart: serve restarts only if the changed code loads.
-After changing a UI, run epicenter build <path>; serve shows the new build
+After changing an app, run epicenter build <path>; serve shows the new build
 without a restart. Install vite in the home. A screen's vite.config.*
 takes precedence over the home config.
 Exit codes: 0 done, 1 failed or may have run, 2 did not run.`;
@@ -115,7 +115,7 @@ async function fetchListing({ url, headers }: Target) {
 	// Not JSON is the same as JSON that is no listing.
 	const listing = (await response.json().catch(() => undefined)) as
 		Listing | undefined;
-	if (isPlainObject(listing?.actions) && Array.isArray(listing?.ui))
+	if (isPlainObject(listing?.actions) && Array.isArray(listing?.apps))
 		return Ok(listing);
 	return ActionError.Unreachable({ message: 'serve sent an invalid listing' });
 }
@@ -165,7 +165,7 @@ function homeText(listing: Listing, label: string, command: string) {
 		'',
 	];
 	if (listing.problem) return [...lines, listing.problem].join('\n');
-	if (listing.ui.length) lines.push('UI: ' + listing.ui.join('  '), '');
+	if (listing.apps.length) lines.push('Apps: ' + listing.apps.join('  '), '');
 	if (!Object.keys(listing.actions).length)
 		return [
 			...lines,
@@ -276,11 +276,11 @@ export async function restartServe(
 		const listed =
 			typeof listing === 'object' &&
 			isPlainObject(listing.actions) &&
-			Array.isArray(listing.ui);
+			Array.isArray(listing.apps);
 		seen = listing === 'refused' ? 'refused' : listed ? 'unchanged' : 'silent';
 		if (listed && Date.parse(listing.startedAt) > asked) {
 			const count = Object.keys(listing.actions).length;
-			const text = `serve restarted: epicenter ${listing.version}, ${count} ${count === 1 ? 'namespace' : 'namespaces'}, ${listing.ui.length} UI ${listing.ui.length === 1 ? 'page' : 'pages'}`;
+			const text = `serve restarted: epicenter ${listing.version}, ${count} ${count === 1 ? 'namespace' : 'namespaces'}, ${listing.apps.length} ${listing.apps.length === 1 ? 'app' : 'apps'}`;
 			return Ok(listing.problem ? `${text}\n${listing.problem}` : text);
 		}
 		await Bun.sleep(Math.min(100, Math.max(0, deadline - Date.now())));

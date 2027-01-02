@@ -67,12 +67,12 @@ test('a connection cut after the restart was asked still ends in Ok once a later
 					version: '9.9.9',
 					startedAt: new Date(Date.now() + 1_000).toISOString(),
 					actions: {},
-					ui: [],
+					apps: [],
 					problem: 'epicenter.ts did not load: boom',
 				},
 	);
 	expect(expectOk(await restartServe(home, { waitMs: 5_000 }))).toBe(
-		'serve restarted: epicenter 9.9.9, 0 namespaces, 0 UI pages\nepicenter.ts did not load: boom',
+		'serve restarted: epicenter 9.9.9, 0 namespaces, 0 apps\nepicenter.ts did not load: boom',
 	);
 });
 
@@ -99,7 +99,7 @@ test('the wait for the new serve starts when serve answers, however long its che
 			version: '9.9.9',
 			startedAt: new Date(restartedAt).toISOString(),
 			actions: {},
-			ui: [],
+			apps: [],
 		};
 	});
 	expect(expectOk(await restartServe(home, { waitMs: 500 }))).toContain(
@@ -112,7 +112,7 @@ test('a listing from the serve that was asked is not taken for the new one', asy
 	const home = await fakeServe((line) =>
 		line.startsWith('POST /restart')
 			? { restarting: true }
-			: { version: '9.9.9', startedAt, actions: {}, ui: [] },
+			: { version: '9.9.9', startedAt, actions: {}, apps: [] },
 	);
 	const error = expectErr(await restartServe(home, { waitMs: 400 }));
 	expect(error.name).toBe('Unreachable');

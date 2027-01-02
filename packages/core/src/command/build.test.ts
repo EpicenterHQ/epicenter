@@ -37,21 +37,21 @@ async function setup(files: Record<string, string>, { vite = true } = {}) {
 	);
 	homes.push(folder);
 	const all: Record<string, string> = {
-		'epicenter.ts': `import tasks from './apps/tasks/ui/index.html';
-import chat from './apps/chat/ui/index.html';
+		'epicenter.ts': `import tasks from './apps/tasks/index.html';
+import chat from './apps/chat/index.html';
 import { defineEpicenter } from '${import.meta.resolve('../epicenter.js')}';
 export default defineEpicenter({
 	actions: { quiet: {} },
-	ui: { '/tasks': tasks, '/chat': chat },
+	apps: { '/tasks': tasks, '/chat': chat },
 });
 `,
-		'apps/tasks/ui/index.html':
+		'apps/tasks/index.html':
 			'<!doctype html><title>Tasks</title><link rel="manifest" href="./manifest.webmanifest"><script type="module" src="./main.js"></script>',
-		'apps/tasks/ui/main.js': 'document.body.append("tasks");',
-		'apps/tasks/ui/public/manifest.webmanifest': '{"short_name":"Tasks"}',
-		'apps/chat/ui/index.html':
+		'apps/tasks/main.js': 'document.body.append("tasks");',
+		'apps/tasks/public/manifest.webmanifest': '{"short_name":"Tasks"}',
+		'apps/chat/index.html':
 			'<!doctype html><title>Chat</title><script type="module" src="./main.js"></script>',
-		'apps/chat/ui/main.js': 'document.body.append("chat");',
+		'apps/chat/main.js': 'document.body.append("chat");',
 		...files,
 	};
 	for (const [path, text] of Object.entries(all)) {
@@ -62,17 +62,17 @@ export default defineEpicenter({
 		await mkdir(join(folder, 'node_modules'));
 		await symlink(VITE, join(folder, 'node_modules', 'vite'));
 	}
-	const { ui, problem } = await loadProgram({ folder, port: 4747 });
+	const { apps, problem } = await loadProgram({ folder, port: 4747 });
 	expect(problem).toBeUndefined();
 	/** Each app's report, in order: `built`, or Vite's error. */
 	const reports: [string, string][] = [];
 	const build = (only?: string) =>
-		buildPages(folder, ui, only, (app, { error }) =>
+		buildPages(folder, apps, only, (app, { error }) =>
 			reports.push([app, error ?? 'built']),
 		);
 	const read = (path: string) =>
 		readFile(join(folder, '.epicenter', 'build', path), 'utf8');
-	return { folder, ui, build, reports, read };
+	return { folder, apps, build, reports, read };
 }
 
 test("every app's page builds with relative URLs into .epicenter/build/<app>/, with public/ as it is", async () => {
@@ -91,7 +91,7 @@ test("every app's page builds with relative URLs into .epicenter/build/<app>/, w
 	);
 	expect(await read('chat/index.html')).toContain('./assets/');
 	// The page's folder is left as it was: Vite wrote only into the build.
-	expect((await readdir(join(folder, 'apps', 'tasks', 'ui'))).sort()).toEqual([
+	expect((await readdir(join(folder, 'apps', 'tasks'))).sort()).toEqual([
 		'index.html',
 		'main.js',
 		'public',
@@ -102,9 +102,9 @@ test("a page that does not build keeps the app's last build, and the others stil
 	const { build, reports, read, folder } = await setup({});
 	await build();
 	const before = await read('tasks/index.html');
-	await writeFile(join(folder, 'apps', 'tasks', 'ui', 'main.js'), 'call(');
+	await writeFile(join(folder, 'apps', 'tasks', 'main.js'), 'call(');
 	await writeFile(
-		join(folder, 'apps', 'chat', 'ui', 'main.js'),
+		join(folder, 'apps', 'chat', 'main.js'),
 		'document.body.append("chat again");',
 	);
 	reports.length = 0;
@@ -126,8 +126,8 @@ test("a page that does not build keeps the app's last build, and the others stil
 });
 
 test('serve answers the build and shows a rebuild with no restart', async () => {
-	const { build, folder, ui } = await setup({});
-	const answer = createHandler({ folder, port: 4747 }, { actions: {}, ui });
+	const { build, folder, apps } = await setup({});
+	const answer = createHandler({ folder, port: 4747 }, { actions: {}, apps });
 	const page = async () =>
 		(
 			await answer(
@@ -140,7 +140,7 @@ test('serve answers the build and shows a rebuild with no restart', async () => 
 	await build('/chat');
 	expect(await page()).toContain('<title>Chat</title>');
 	await writeFile(
-		join(folder, 'apps', 'chat', 'ui', 'index.html'),
+		join(folder, 'apps', 'chat', 'index.html'),
 		'<!doctype html><title>Chat, rebuilt</title>',
 	);
 	await build('/chat');
@@ -153,7 +153,7 @@ test('a mount builds alone; action names do not select pages', async () => {
 	expect(reports).toEqual([['/chat', 'built']]);
 	expect(await readdir(join(folder, '.epicenter', 'build'))).toEqual(['chat']);
 	expect((await build('/quiet')).error).toMatchObject({
-		message: 'No UI mounted at "/quiet"',
+		message: 'No app mounted at "/quiet"',
 	});
 	expect(reports).toHaveLength(1);
 });
@@ -170,8 +170,8 @@ test("the home's vite.config.ts supplies the plugins", async () => {
 });
 
 test('screen projects own their working directory, base and staged output', async () => {
-	const config = `import { basename, dirname } from 'node:path';
-const screen = basename(dirname(process.cwd()));
+	const config = `import { basename } from 'node:path';
+const screen = basename(process.cwd());
 export default {
 	base: '/' + screen + '/',
 	plugins: [{ name: 'output', configResolved(config) {
@@ -180,14 +180,14 @@ export default {
 };`;
 	const { build, folder, read, reports } = await setup({
 		'vite.config.ts': `throw Error('screen builds must not load the home config')`,
-		'apps/tasks/ui/vite.config.mts': config,
-		'apps/chat/ui/vite.config.js': config,
+		'apps/tasks/vite.config.mts': config,
+		'apps/chat/vite.config.js': config,
 	});
 	expect((await build()).error).toBeNull();
 	const before = await read('tasks/index.html');
 	expect(before).toContain('/tasks/assets/');
 	expect(await read('chat/index.html')).toContain('/chat/assets/');
-	await writeFile(join(folder, 'apps/tasks/ui/main.js'), 'broken(');
+	await writeFile(join(folder, 'apps/tasks/main.js'), 'broken(');
 	reports.length = 0;
 	expect((await build()).error).toMatchObject({ mounts: ['/tasks'] });
 	expect(Object.fromEntries(reports)).toMatchObject({

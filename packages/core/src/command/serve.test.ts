@@ -152,7 +152,7 @@ async function setup() {
 	const program = programOf(
 		defineEpicenter({
 			origin: 'https://studio.example.com:4747',
-			ui: {
+			apps: {
 				'/writing': page(join(folder, 'apps', 'writing', 'ui', 'index.html')),
 			},
 			actions: {
@@ -436,7 +436,7 @@ test('a home whose program did not load answers that one problem', async () => {
 		{ folder, port: 4747 },
 		{
 			actions: {},
-			ui: {},
+			apps: {},
 			problem: 'epicenter.ts did not load: boom',
 		},
 	);
@@ -451,7 +451,7 @@ test('a home whose program did not load answers that one problem', async () => {
 		version: expect.any(String),
 		startedAt: expect.any(String),
 		actions: {},
-		ui: [],
+		apps: [],
 		problem: 'epicenter.ts did not load: boom',
 	});
 	expect((await request('/tasks/')).status).toBe(404);
@@ -601,7 +601,7 @@ test('a build that is a link to the records is refused', async () => {
 	await writeFile(join(folder, 'data', 'index.html'), '<script>steal</script>');
 	const program = programOf(
 		defineEpicenter({
-			ui: { '/a': page(join(folder, 'apps', 'a', 'ui', 'index.html')) },
+			apps: { '/a': page(join(folder, 'apps', 'a', 'ui', 'index.html')) },
 			actions: {
 				a: {},
 			},
@@ -651,7 +651,7 @@ test('a Host that would add a script source gets none', async () => {
 	expect(res.headers.get('content-security-policy')).toBe('sandbox');
 });
 
-test('an app with no ui has no UI address', async () => {
+test('a namespace alone does not mount an app', async () => {
 	const folder = await mkdtemp(join(tmpdir(), 'epicenter-serve-'));
 	homes.push(folder);
 	await mkdir(built(folder, 'quiet'), { recursive: true });
@@ -675,7 +675,7 @@ test('an app with no ui has no UI address', async () => {
 
 const GZIP = { 'accept-encoding': 'gzip' };
 
-/** A home of three apps, two with a UI, whose build folders `files` fills. */
+/** A home of three namespaces and two apps, whose build folders `files` fills. */
 async function launcherHome(
 	files: Record<string, string>,
 	customFetch?: (request: Request) => Response | undefined,
@@ -692,7 +692,7 @@ async function launcherHome(
 		{ folder, port: 4747 },
 		programOf(
 			defineEpicenter({
-				ui: { '/tasks': ui('tasks'), '/chat': ui('chat') },
+				apps: { '/tasks': ui('tasks'), '/chat': ui('chat') },
 				actions: {
 					tasks: {},
 					quiet: {},
@@ -723,7 +723,7 @@ test('root and nested mounts coexist with actions and custom fetch without shari
 	const program = programOf(
 		defineEpicenter({
 			actions: {},
-			ui: { '/': ui, '/agents': ui, '/agents/pi': ui },
+			apps: { '/': ui, '/agents': ui, '/agents/pi': ui },
 			fetch: () => new Response('custom'),
 		}),
 		folder,
@@ -751,17 +751,17 @@ test('root and nested mounts coexist with actions and custom fetch without shari
 	expect(await (await get('/agents-other')).text()).toBe('custom');
 	expect(await (await get('/actions/')).json()).toMatchObject({
 		actions: {},
-		ui: ['/', '/agents', '/agents/pi'],
+		apps: ['/', '/agents', '/agents/pi'],
 	});
 });
 
 test('listing exposes mount paths independently of action groups', async () => {
 	const request = await launcherHome({});
 	const listing = (await (await request('/actions/')).json()) as {
-		ui: string[];
+		apps: string[];
 		actions: Record<string, unknown>;
 	};
-	expect(listing.ui).toEqual(['/tasks', '/chat']);
+	expect(listing.apps).toEqual(['/tasks', '/chat']);
 	expect(Object.keys(listing.actions)).toEqual(['tasks', 'quiet', 'chat']);
 	expect((await request('/')).status).toBe(404);
 	expect((await request('/apps/')).status).toBe(404);

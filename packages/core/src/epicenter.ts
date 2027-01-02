@@ -1,6 +1,6 @@
 import { types } from 'node:util';
 
-/** Action namespaces are independent of the screens mounted by URL. */
+/** Action namespaces are independent of the apps mounted by URL. */
 import type { HTMLBundle } from 'bun';
 import type { Result } from 'wellcrafted/result';
 
@@ -41,36 +41,36 @@ export type Collection = DataDef & {
 	>;
 };
 
-/** Optional Web Fetch escape hatch for routes outside `/actions/` and mounted screens. */
+/** Optional Web Fetch escape hatch for routes outside `/actions/` and mounted apps. */
 export type FetchHandler = (
 	request: Request,
 ) => Response | undefined | Promise<Response | undefined>;
 
 export type Epicenter<
 	A extends Actions = Actions,
-	U extends Record<string, HTMLBundle> = Record<string, HTMLBundle>,
+	Apps extends Record<string, HTMLBundle> = Record<string, HTMLBundle>,
 > = {
 	readonly actions: A;
-	readonly ui: U;
+	readonly apps: Apps;
 	readonly origin?: string;
 	readonly schedules?: Schedules;
 	readonly fetch?: FetchHandler;
 };
 
-/** Publish only explicitly named actions. UI names never enter the client or schedules. */
+/** Publish only explicitly named actions. App paths never enter the client or schedules. */
 export function defineEpicenter<
 	const A extends Actions & { serve?: never; build?: never; then?: never },
-	const U extends Record<string, HTMLBundle> = Record<never, never>,
+	const Apps extends Record<string, HTMLBundle> = Record<never, never>,
 >(
 	home: {
 		actions: A;
 		origin?: string;
 		schedules?: Readonly<Record<string, Schedule<NoInfer<A>>>>;
 		fetch?: FetchHandler;
-	} & (keyof U extends never ? { ui?: U } : { ui: U }),
-): Epicenter<A, U> {
+	} & (keyof Apps extends never ? { apps?: Apps } : { apps: Apps }),
+): Epicenter<A, Apps> {
 	for (const key of Object.keys(home))
-		if (!['origin', 'actions', 'ui', 'schedules', 'fetch'].includes(key))
+		if (!['origin', 'actions', 'apps', 'schedules', 'fetch'].includes(key))
 			throw new TypeError(`Unknown defineEpicenter option: ${key}`);
 	if (!isPlainObject(home.actions))
 		throw new TypeError('Expected actions grouped by namespace');
@@ -88,10 +88,11 @@ export function defineEpicenter<
 			return [name, group];
 		}),
 	) as A;
-	const ui = home.ui === undefined ? {} : home.ui;
-	if (!isPlainObject(ui)) throw new TypeError('Expected ui to name pages');
-	for (const [name, page] of Object.entries(ui))
+	const apps = home.apps === undefined ? {} : home.apps;
+	if (!isPlainObject(apps))
+		throw new TypeError('Expected apps to map paths to pages');
+	for (const [name, page] of Object.entries(apps))
 		if (page === undefined)
-			throw new TypeError(`Expected ui.${name} to be a page`);
-	return { ...home, actions, ui: ui as U };
+			throw new TypeError(`Expected apps.${name} to be a page`);
+	return { ...home, actions, apps: apps as Apps };
 }

@@ -79,7 +79,7 @@ export type RegisteredAction = Pick<Action, 'description' | 'input'> & {
 export type Program = {
 	originHostname?: string;
 	actions: Record<string, Record<string, RegisteredAction>>;
-	ui: Readonly<Record<string, { index: string }>>;
+	apps: Readonly<Record<string, { index: string }>>;
 	schedules?: readonly Schedule[];
 	fetch?: FetchHandler;
 	/** Why `epicenter.ts` did not load; then there are no actions. */
@@ -89,7 +89,7 @@ export type Program = {
 /** A program that did not load: no actions, and why. */
 const refused = (problem: string): Program => ({
 	actions: {},
-	ui: {},
+	apps: {},
 	problem,
 });
 
@@ -155,7 +155,7 @@ export function holdsRecords(ui: string, home: string, followed: string) {
 }
 
 /**
- * Whether `ui` is what `import page from './ui/index.html'` gives under Bun:
+ * Whether `ui` is what `import page from './apps/notes/index.html'` gives under Bun:
  * an `HTMLBundle`, whose `index` is the page's path.
  */
 const isPage = (ui: unknown): ui is { index: string } =>
@@ -166,13 +166,13 @@ const isPage = (ui: unknown): ui is { index: string } =>
 /** Validate the page before letting its scripts call actions. */
 function checkedPage(name: string, ui: unknown, home: string) {
 	if (!isPage(ui) || !isAbsolute(ui.index))
-		return `ui[${name}] must be a page: import page from './ui/index.html', then ui: { '${name}': page }`;
+		return `apps[${name}] must be a page: import page from './apps/notes/index.html', then apps: { '${name}': page }`;
 	// Vite builds the folder's index.html, and serve answers the mount with it.
 	if (basename(ui.index) !== 'index.html')
-		return `ui[${name}] must be a page named index.html, such as import page from './ui/index.html'`;
+		return `apps[${name}] must be a page named index.html, such as import page from './apps/notes/index.html'`;
 	const folder = dirname(ui.index);
 	if (holdsRecords(folder, home, real(folder)))
-		return `ui[${name}] must be a page outside data/: its folder may not be the home or a folder in or around its data/`;
+		return `apps[${name}] must be a page outside data/: its folder may not be the home or a folder in or around its data/`;
 	return ui;
 }
 
@@ -182,7 +182,7 @@ function checkedPage(name: string, ui: unknown, home: string) {
  * action map, an invalid namespace or action name, a namespace that is
  * not a map, an action that is not a function, an
  * input schema TypeBox cannot compile, such as a raw `pattern` that is not
- * a regular expression, or a `ui` that is not an imported `index.html` or
+ * a regular expression, or an app that is not an imported `index.html` or
  * whose folder is the home `home` or holds its records. An MCP tool is
  * `<namespace>_<action>`, so a name with `_` would be read wrongly.
  */
@@ -213,16 +213,20 @@ function parseOriginHostname(value: unknown): string | undefined {
 }
 
 function register(exported: unknown, home: string): Program {
+	if (isPlainObject(exported) && Object.hasOwn(exported, 'ui'))
+		return refused(
+			'Rename ui to apps in epicenter.ts and upgrade @epicenter/core.',
+		);
 	const {
 		actions: groups,
-		ui = {},
+		apps = {},
 		origin,
 		schedules: declared,
 		fetch: customFetch,
 	} = isPlainObject(exported) ? exported : {};
 	if (!isPlainObject(groups))
 		return refused(
-			'epicenter.ts must default-export defineEpicenter({ actions, ui })',
+			'epicenter.ts must default-export defineEpicenter({ actions, apps })',
 		);
 	let originHostname: string | undefined;
 	if (origin !== undefined) {
@@ -235,16 +239,17 @@ function register(exported: unknown, home: string): Program {
 	if (customFetch !== undefined && typeof customFetch !== 'function')
 		return refused('Expected fetch to be a function');
 	const problems: string[] = [];
-	if (!isPlainObject(ui)) return refused('Expected ui to map paths to pages');
+	if (!isPlainObject(apps))
+		return refused('Expected apps to map paths to pages');
 	const mounts: Record<string, { index: string }> = Object.create(null);
-	for (const [path, page] of Object.entries(ui)) {
+	for (const [path, page] of Object.entries(apps)) {
 		if (
 			!isMount(path) ||
 			path === '/actions' ||
 			path.startsWith('/actions/') ||
-			('/' in ui && (path === '/assets' || path.startsWith('/assets/')))
+			('/' in apps && (path === '/assets' || path.startsWith('/assets/')))
 		) {
-			problems.push(`Invalid or reserved UI mount: ${JSON.stringify(path)}`);
+			problems.push(`Invalid or reserved app mount: ${JSON.stringify(path)}`);
 			continue;
 		}
 		const checked = checkedPage(path, page, home);
@@ -309,7 +314,7 @@ function register(exported: unknown, home: string): Program {
 	if (problems.length) return refused(problems.join('\n'));
 	const program: Program = {
 		actions: Object.freeze(registered),
-		ui: Object.freeze(mounts),
+		apps: Object.freeze(mounts),
 		...(originHostname === undefined ? {} : { originHostname }),
 		...(customFetch === undefined
 			? {}

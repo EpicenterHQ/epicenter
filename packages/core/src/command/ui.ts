@@ -80,7 +80,7 @@ export function serveUi({
 	program: Program;
 	folder: string;
 }) {
-	const mounts = Object.keys(program.ui ?? {}).sort(
+	const mounts = Object.keys(program.apps ?? {}).sort(
 		(a, b) => b.length - a.length,
 	);
 	return (request: Request, { pathname, search }: URL) => {

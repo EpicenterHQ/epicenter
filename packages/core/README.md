@@ -1,7 +1,7 @@
 # @epicenter/core
 
-The runtime a home's `epicenter.ts` imports to define its records, screens,
-actions and schedules; the browser client UIs call those actions through;
+The runtime a home's `epicenter.ts` imports to define its records, apps,
+actions and schedules; the browser client apps call those actions through;
 and the `epicenter` command that serves them over HTTP, CLI and MCP.
 Runs on Bun.
 
@@ -23,7 +23,7 @@ one, without loading application code.
   epicenter.ts     the program serve imports once
   data/            Markdown records, exports and attachments
   actions/         action modules imported by epicenter.ts
-  ui/              browser pages mounted by URL
+  apps/            browser apps mounted by URL
   .epicenter/      this computer's working state, private (0700) and Git-ignored
 ```
 
@@ -33,7 +33,7 @@ import { defineEpicenter } from '@epicenter/core';
 import { staticFiles } from '@epicenter/core/files';
 import { mcpHandler } from '@epicenter/core/mcp';
 import * as writing from './actions/writing';
-import launcherUi from './ui/launcher/index.html';
+import launcherApp from './apps/launcher/index.html';
 
 const files = staticFiles(import.meta.dir, {
   prefix: '/files/',
@@ -45,7 +45,7 @@ const mcp = mcpHandler({ writing: { add: writing.add } });
 export default defineEpicenter({
   origin: 'https://studio.example.com:4747',
   actions: { writing },
-  ui: { '/': launcherUi },
+  apps: { '/': launcherApp },
   schedules: {
     'nightly-check': { cron: '0 4 * * *', action: 'writing.check' },
   },
@@ -62,8 +62,8 @@ export default defineEpicenter({
 
 A namespace is a map of actions. The import above publishes every runtime
 export from `actions/writing.ts`. To expose just one, use
-`actions: { writing: { add: writing.add } }`. A screen at any mounted URL
-can call it as `client.writing.add`. No screen is required.
+`actions: { writing: { add: writing.add } }`. An app at any mounted URL
+can call it as `client.writing.add`. An app can call actions from several namespaces, and the same action can serve several apps or none.
 
 ```ts
 // actions/writing.ts
@@ -130,13 +130,18 @@ Direct calls skip Serve's input validation and JSON serialization. When
 migrating tests, check `answer.error` rather than expecting a rejected
 promise. A caller that wants exceptions can explicitly unwrap the answer.
 
+**Migrating from 0.21:** Rename `ui` to `apps` in `defineEpicenter` and
+read `listing.apps` instead of `listing.ui` from `GET /actions/`. Upgrade
+the CLI, server and launcher together. Keep URL keys and action names as
+they are. Moving source files into `apps/` is optional.
+
 **Migrating from 0.17:** drop the `readOnly` action hint. It never enforced
 permissions. Remove namespace descriptions and unwrap each
 `{ description, actions }` to its action map. Replace `run(input, update, signal)`
 with `run(input, { update, signal })`. The definition and discovery response
 both use `actions.writing.add`: discovery returns `{ description, input }`
-instead of a function. Update consumers of `listing.apps` and the CLI together
-with Serve. POST paths and screen URLs do not change.
+instead of a function. Update consumers of the old app objects and the CLI together
+with Serve. POST paths and app URLs do not change.
 
 ### Local state
 
@@ -148,9 +153,9 @@ uses independent storage. Document sync is explicit; SQL files do not sync.
 
 After upgrading from the old layout, stop the old server before starting
 the new one: the home lock and restart socket now live in `.epicenter/run/`.
-Rebuild the UIs with `epicenter build` before serving.
+Rebuild the apps with `epicenter build` before serving.
 
-`.epicenter/` belongs to this computer: built UIs live in
+`.epicenter/` belongs to this computer: built apps live in
 `.epicenter/build/<key>/` and in-progress writes in `.epicenter/tmp/`.
 Serve creates `.epicenter/` as mode `0700` with its own `.gitignore` before
 any module runs. Modules that keep live SQLite stores or outboxes there own
@@ -159,15 +164,15 @@ their own paths; deleting `.epicenter/` removes them.
 ## The command and serve
 
 ```txt
-epicenter                            namespaces, screens and schedules in this home
+epicenter                            namespaces, apps and schedules in this home
 epicenter <namespace>                      list actions in a namespace
 epicenter <namespace> <action> [<input>]   run an action with an optional JSON object
   [--stdin <field>]                  read a string field from stdin (up to 16 MiB)
   [--file <field> <path>]            attach a file, or - for stdin
-epicenter serve                      serve screens, actions and schedules on 127.0.0.1:4747
+epicenter serve                      serve apps, actions and schedules on 127.0.0.1:4747
 epicenter serve restart              check the program, then replace serve in place
 epicenter serve check                validate the program without starting jobs
-epicenter build [<path>]             build every UI or one mount, e.g. epicenter build /pi
+epicenter build [<path>]             build every app or one mount, e.g. epicenter build /pi
 ```
 
 - Pass `--port <n>` before a local command to override `4747`.
@@ -182,12 +187,12 @@ epicenter build [<path>]             build every UI or one mount, e.g. epicenter
   in place via `process.execve`.
 - `epicenter build` uses the home's Vite installation. By default the home
   config supplies plugins and URLs are relative. Put a `vite.config.*` beside
-  a mounted `index.html` to build that screen as its own project instead.
-  Vite runs in the screen's folder, so set its public base to the mount path.
+  a mounted `index.html` to build that app as its own project instead.
+  Vite runs in the app's folder, so set its public base to the mount path.
   Core passes a fresh folder as `--outDir`. Framework adapters such as
   SvelteKit's static adapter should write their final site to
   `process.env.EPICENTER_SCREEN_OUTPUT`. Include `index.html` at its root.
-- Independent screen projects build in parallel (half the available CPUs,
+- Independent app projects build in parallel (half the available CPUs,
   rounded up, at most eight by default). Set `EPICENTER_BUILD_JOBS=1` to
   serialize them. A shared project folder or home config serializes the batch.
   Each successful build replaces only its own `.epicenter/build/<key>/`.
@@ -221,7 +226,7 @@ such as Tailscale (`tailscale serve --bg 4747`), never publicly.
 
 | Route | What it answers |
 | --- | --- |
-| `GET /actions/` | `actions[namespace][name]` (description and input schema), `ui` (mount paths), schedules and `startedAt` |
+| `GET /actions/` | `actions[namespace][name]` (description and input schema), `apps` (mount paths), schedules and `startedAt` |
 | `POST /actions/<namespace>/<action>` | NDJSON: `{"update": ...}` per update, then `{"answer": {data, error}}` |
 | `GET <mount>/<file>` | the mounted page from `.epicenter/build/<key>/` |
 | `*` (optional `fetch`) | standard 1-arg Web Fetch handler in `defineEpicenter({ fetch })` for redirects, `staticFiles()` from `@epicenter/core/files`, `mcpHandler()` from `@epicenter/core/mcp`, or any Fetch router |
@@ -243,7 +248,7 @@ Every response without its own `Content-Security-Policy` receives
 `Content-Security-Policy: sandbox` by default, so any custom route in
 `fetch` is powerless until it opts in:
 
-- **Mounted UIs** are the only pages trusted to call actions.
+- **Mounted apps** are the only pages trusted to call actions.
   Their CSP locks `script-src` to the mount (only `/assets/` for root) (and `frame-ancestors 'self'`,
   `object-src 'none'`, `base-uri 'none'`), and symlinks are resolved via
   `realpath` so nothing outside the build or inside `data/` can be served.
@@ -267,17 +272,17 @@ Only the rules a future contributor might undo because the code alone does
 not say why they exist:
 
 - **One program per home (`epicenter.ts`).** Records belong to the home,
-  not to a screen or namespace. Several modules can share one collection.
-  Removing a screen or changing an action address doesn't move its records.
+  not to an app or namespace. Several modules can share one collection.
+  Removing an app or changing an action address doesn't move its records.
 - **Strong invariants built in + 1-arg `fetch` escape hatch.**
-  `defineEpicenter` owns `origin`, `actions`, `ui`, and `schedules`.
+  `defineEpicenter` owns `origin`, `actions`, `apps`, and `schedules`.
   Redirects, sandboxed file serving (`@epicenter/core/files`), and MCP
   (`@epicenter/core/mcp`) are opt-in Web Fetch handlers mounted in `fetch`,
   still wrapped in `serve`'s outer guard, compression, and default
   `CSP: sandbox`. Restart lives on `.epicenter/run/serve.sock` (mode `0600`),
   keeping process control off HTTP.
-- **UI paths are independent of action names.** A launcher reads the
-  `ui` array from `GET /actions/` and can load each mount's manifest.
+- **App paths are independent of action names.** A launcher reads the
+  `apps` array from `GET /actions/` and can load each mount's manifest.
   Mounting a page creates no CLI commands, MCP tools or browser action groups.
   Mounts use lowercase name segments without a trailing slash; `/actions`
   is reserved. The longest matching mount wins. `/agents/pi` redirects to
@@ -301,7 +306,7 @@ not say why they exist:
 - **Failed load stays repairable.** If `epicenter.ts` throws at startup,
   serve still listens so `GET /actions/` and `.epicenter/run/serve.sock`
   (`epicenter serve restart`) remain available to diagnose and recover,
-  while UI paths and `fetch` return 404 and schedules stay stopped.
+  while app paths and `fetch` return 404 and schedules stay stopped.
 - **Opt-in MCP by typed action references (`@epicenter/core/mcp`).**
   Homes that do not mount `mcpHandler` expose no MCP endpoint. Optional
   uploads are omitted from MCP schemas; required uploads are refused. MCP

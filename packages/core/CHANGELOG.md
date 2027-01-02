@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.0 (2027-01-02)
+
+**Breaking:** Rename `ui` to `apps` in `defineEpicenter` and in clients reading `GET /actions/`. Keep the same URL keys and action namespaces. The folder name is up to you. Upgrade the CLI and server together.
+
 ## 0.21.0 (2027-01-01)
 
 Import `@epicenter/core/http` to access a document, record collection or read-only file tree at a known URL. Import `@epicenter/core/serve` for the corresponding Fetch handlers. Hosts choose routes and authorize requests. A Space can now supply a single document endpoint for synchronization without changing the scope of the underlying grant.
