@@ -85,7 +85,12 @@ export type CallOptions<U> = {
  * `never` for one that only returns.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a bare Action is any action, whatever it takes and reports.
-export type Action<In = any, Out = unknown, U = any, S extends TObject = TObject> = {
+export type Action<
+	In = any,
+	Out = unknown,
+	U = any,
+	S extends TObject = TObject,
+> = {
 	// A generic caller can always supply input, even before InputArgs resolves.
 	(input: In, options?: CallOptions<U>): Promise<Awaited<Out>>;
 	(
@@ -146,7 +151,10 @@ type Checked<Out> = Out &
 		: RunResult | Promise<RunResult>);
 
 /** The value of `input`, as a caller gives it and `run` receives it. */
-type InputOf<I extends TProperties, T = Static<TObject<I>>> = keyof I extends never
+type InputOf<
+	I extends TProperties,
+	T = Static<TObject<I>>,
+> = keyof I extends never
 	? Record<string, never>
 	: {
 			-readonly [K in keyof T]: T[K];
@@ -211,7 +219,9 @@ export function defineAction(
 	if (
 		!Type.IsSchema(fields) ||
 		Array.isArray(fields) ||
-		!Object.values(fields).every((field) => Type.IsSchema(field) && !Array.isArray(field))
+		!Object.values(fields).every(
+			(field) => Type.IsSchema(field) && !Array.isArray(field),
+		)
 	)
 		throw new TypeError('Expected a map of TypeBox fields.');
 	return Object.assign(action, {
