@@ -1,9 +1,10 @@
 import { expect, expectTypeOf, test } from 'bun:test';
 
-import { Type } from 'typebox';
+import { type Static, Type } from 'typebox';
+import { Value } from 'typebox/value';
 import { Err, Ok } from 'wellcrafted/result';
 
-import { type ActionContext, defineAction } from './action.js';
+import { type Action, type ActionContext, defineAction } from './action.js';
 import type { Threw } from './answer.js';
 import { defineEpicenter } from './epicenter.js';
 import { field } from './field.js';
@@ -78,6 +79,19 @@ const count = defineAction({
 		for (let at = 1; at <= to; at++) update({ at });
 		return Ok(`${label}=${to}`);
 	},
+});
+
+test('the schema validates the same input a generic caller can pass', async () => {
+	expectTypeOf<Static<typeof count.input>>().toEqualTypeOf<
+		Parameters<typeof count>[0]
+	>();
+	expect(Value.Check(count.input, { to: 0 })).toBe(false);
+	expect(Value.Check(count.input, { to: 1, typo: 'n' })).toBe(false);
+	function invoke<I, T, U>(action: Action<I, T, U>, input: unknown) {
+		if (!Value.Check(action.input, input)) throw Error('Expected valid input');
+		return action(input, { signal: new AbortController().signal });
+	}
+	expect(await invoke(count, { to: 1 })).toEqual(Ok('n=1'));
 });
 
 test('a direct call hands each update to its listener', async () => {
@@ -171,6 +185,9 @@ test('omitted fields define a closed empty input; optional inputs default to an 
 		description: 'Find a match',
 		run: (input) => Ok(Object.keys(input)),
 	});
+	expectTypeOf<Static<typeof lookup.input>>().toEqualTypeOf<
+		Record<string, never>
+	>();
 	expect(lookup.input).toMatchObject({
 		required: [],
 		additionalProperties: false,
@@ -181,6 +198,7 @@ test('omitted fields define a closed empty input; optional inputs default to an 
 		input: { limit: Type.Optional(field.integer()) },
 		run: ({ limit = 10 }) => Ok(limit),
 	});
+	expectTypeOf<Static<typeof page.input>>().toEqualTypeOf<{ limit?: number }>();
 	expect(await page()).toEqual(Ok(10));
 	expect(await page({ limit: 3 })).toEqual(Ok(3));
 });

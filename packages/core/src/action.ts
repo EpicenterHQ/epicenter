@@ -43,7 +43,13 @@
  * ```
  */
 
-import type { Static, TObject, TSchema } from 'typebox';
+import {
+	type Static,
+	type TObject,
+	type TSchema,
+	type TUnsafe,
+	Type,
+} from 'typebox';
 import { messageOf } from 'wellcrafted/error';
 import type { Ok, Result } from 'wellcrafted/result';
 
@@ -90,6 +96,8 @@ export type CallOptions<U> = {
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a bare Action is any action, whatever it takes and reports.
 export type Action<In = any, Out = unknown, U = any> = {
+	// A generic caller can always supply input, even before InputArgs resolves.
+	(input: In, options?: CallOptions<U>): Promise<Awaited<Out>>;
 	(
 		...args: [...InputArgs<In>, options?: CallOptions<U>]
 	): Promise<Awaited<Out>>;
@@ -99,12 +107,12 @@ export type Action<In = any, Out = unknown, U = any> = {
 	 * caller must give, `[]` when none is, and other keys are refused.
 	 * Serve checks a call with it, and MCP and the listing show it.
 	 */
-	readonly input: ObjectSchema;
+	readonly input: ObjectSchema & TUnsafe<In>;
 };
 
 /** What the action `A` reports while it runs, `never` when it only returns. */
 export type ActionUpdate<A> =
-	A extends Action<never, unknown, infer U> ? U : never;
+	A extends Action<infer _In, unknown, infer U> ? U : never;
 
 /**
  * What an action may return or report: JSON, so a UI receives the type
@@ -215,6 +223,8 @@ export function defineAction(
 	};
 	return Object.assign(action, {
 		description,
-		input: objectSchema(def.input ?? {}),
+		// objectSchema normalizes absent required keys to [], unlike TObject.
+		// Keep that JSON contract and expose the same static input as the call.
+		input: Type.Unsafe(objectSchema(def.input ?? {})),
 	});
 }
