@@ -19,30 +19,13 @@ export type Flat<T> = { -readonly [K in keyof T]: T[K] } & {};
 
 type Options = { description?: string };
 
-/**
- * One object whose keys are fields, as plain JSON Schema: each field under
- * `properties`, the keys a caller must give in `required` (`[]` when none
- * is), and `additionalProperties: false`. It is also the TypeBox schema
- * `Value.Check` validates with, and it survives `JSON.stringify` whole.
- */
+/** Serialized command listing. Unlike a native TypeBox object it always lists required keys. */
 export type ObjectSchema = {
 	readonly type: 'object';
 	readonly properties: Readonly<Record<string, TSchema>>;
 	readonly required: string[];
-	readonly additionalProperties: false;
+	readonly additionalProperties?: false;
 };
-
-/**
- * The `ObjectSchema` of `fields`. TypeBox marks an optional field with a
- * property `JSON.stringify` skips, so the one record of which keys are
- * required is `required`, written here once.
- */
-export function objectSchema(fields: Record<string, TSchema>): ObjectSchema {
-	const schema = Type.Object(fields, { additionalProperties: false });
-	// TypeBox leaves `required` out when no key is; a reader should not have to know that.
-	(schema as { required?: string[] }).required ??= [];
-	return schema as unknown as ObjectSchema;
-}
 
 // Check variables and JavaScript callers too. TypeBox preserves arbitrary
 // metadata, so a misspelled limit would otherwise look like a real constraint.

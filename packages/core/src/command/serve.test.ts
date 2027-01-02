@@ -314,6 +314,7 @@ test('plain values succeed; throws, invalid JSON and reserved errors become Thre
 test('the listing has every namespace, action, description and input schema', async () => {
 	const { request } = await setup();
 	const listing: Json = await (await request('/actions/')).json();
+	expect(listing.actions.writing.bare.input.required).toEqual([]);
 	expect(listing.actions.writing.add).toEqual({
 		description: 'Save a note',
 		input: {

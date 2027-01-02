@@ -43,7 +43,7 @@
  * ```
  */
 
-import type { Static, TObject, TSchema } from 'typebox';
+import { type Static, type TObject, type TProperties, Type } from 'typebox';
 import { messageOf } from 'wellcrafted/error';
 import type { Ok, Result } from 'wellcrafted/result';
 
@@ -53,14 +53,10 @@ import {
 	type PublicError,
 	type Threw,
 } from './answer.js';
-import { type ObjectSchema, objectSchema } from './field.js';
 
 /** Callers can omit input when every field is optional. */
 export type InputArgs<I> =
 	Record<string, never> extends I ? [input?: I] : [input: I];
-
-/** An action's input as the author writes it: a record of fields. */
-export type Input = Record<string, TSchema>;
 
 /**
  * What `run` calls to report while it runs. Serve's listener returns at
@@ -89,22 +85,25 @@ export type CallOptions<U> = {
  * `never` for one that only returns.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a bare Action is any action, whatever it takes and reports.
-export type Action<In = any, Out = unknown, U = any> = {
+export type Action<
+	In = any,
+	Out = unknown,
+	U = any,
+	S extends TObject = TObject,
+> = {
+	// A generic caller can always supply input, even before InputArgs resolves.
+	(input: In, options?: CallOptions<U>): Promise<Awaited<Out>>;
 	(
 		...args: [...InputArgs<In>, options?: CallOptions<U>]
 	): Promise<Awaited<Out>>;
 	readonly description: string;
-	/**
-	 * Every field as one JSON Schema object: `required` lists the keys a
-	 * caller must give, `[]` when none is, and other keys are refused.
-	 * Serve checks a call with it, and MCP and the listing show it.
-	 */
-	readonly input: ObjectSchema;
+	/** The native TypeBox schema used to check input at the command boundary. */
+	readonly input: S;
 };
 
 /** What the action `A` reports while it runs, `never` when it only returns. */
 export type ActionUpdate<A> =
-	A extends Action<never, unknown, infer U> ? U : never;
+	A extends Action<infer _In, unknown, infer U> ? U : never;
 
 /**
  * What an action may return or report: JSON, so a UI receives the type
@@ -152,7 +151,10 @@ type Checked<Out> = Out &
 		: RunResult | Promise<RunResult>);
 
 /** The value of `input`, as a caller gives it and `run` receives it. */
-type InputOf<I extends Input, T = Static<TObject<I>>> = keyof I extends never
+type InputOf<
+	I extends TProperties,
+	T = Static<TObject<I>>,
+> = keyof I extends never
 	? Record<string, never>
 	: {
 			-readonly [K in keyof T]: T[K];
@@ -160,13 +162,13 @@ type InputOf<I extends Input, T = Static<TObject<I>>> = keyof I extends never
 
 /** An action as the author writes it. */
 type ActionDef<
-	I extends Input,
+	I extends TProperties,
 	Out extends Output | Promise<Output>,
 	U extends Returned,
 > = {
 	/** What the action does, in a sentence a person or an agent reads before calling it. */
 	readonly description: string;
-	/** Each key the action takes, as a field: `{ word: field.text() }`, omit for none. */
+	/** Named TypeBox fields. Omit for no arguments. */
 	readonly input?: I;
 	/**
 	 * Return JSON data or a Result. Throw for unexpected failures. `signal`
@@ -183,7 +185,7 @@ type ActionDef<
  */
 export function defineAction<
 	Out extends Output | Promise<Output>,
-	const I extends Input = Record<never, never>,
+	I extends TProperties = Record<never, never>,
 	U extends Returned = never,
 >(
 	def: ActionDef<I, Out, U>,
@@ -194,9 +196,9 @@ export function defineAction<
 		{
 			readonly 'Each error name must be fixed text: make the error with defineErrors, or write its name `as const`': never;
 		}
-	: Action<InputOf<I>, AnswerFor<Awaited<Out>>, NoInfer<U>>;
+	: Action<InputOf<I>, AnswerFor<Awaited<Out>>, NoInfer<U>, TObject<I>>;
 export function defineAction(
-	def: ActionDef<Input, Output | Promise<Output>, Returned>,
+	def: ActionDef<TProperties, Output | Promise<Output>, Returned>,
 ): unknown {
 	const { description, run } = def;
 	const action = async (
@@ -213,8 +215,17 @@ export function defineAction(
 			return ActionError.Threw({ message: messageOf(cause) });
 		}
 	};
+	const fields = def.input ?? {};
+	if (
+		!Type.IsSchema(fields) ||
+		Array.isArray(fields) ||
+		!Object.values(fields).every(
+			(field) => Type.IsSchema(field) && !Array.isArray(field),
+		)
+	)
+		throw new TypeError('Expected a map of TypeBox fields.');
 	return Object.assign(action, {
 		description,
-		input: objectSchema(def.input ?? {}),
+		input: Type.Object(fields, { additionalProperties: false }),
 	});
 }
