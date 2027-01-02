@@ -1,14 +1,15 @@
 <script lang="ts">
 	import { DropdownMenu as DropdownMenuPrimitive } from 'bits-ui';
 
-	import { type Command, isCommandAvailable } from './commands.js';
+	import { getCommandLinkHandler } from './command-links.js';
+	import { type Command, isCommandAvailable, runCommand } from './commands.js';
 	import MenuShortcut from './DropdownMenuShortcut.svelte';
 	import { ariaKeyShortcut } from './keyboard.js';
-	import { runCommand } from './route.svelte.js';
 	import Shortcut from './Shortcut.svelte';
 	import Spinner from './Spinner.svelte';
 	import { cn } from './utils.js';
 
+	const follow = getCommandLinkHandler();
 	let {
 		ref = $bindable(null),
 		class: className,
@@ -37,7 +38,7 @@
 	aria-keyshortcuts={command.shortcut
 		? ariaKeyShortcut(command.shortcut)
 		: undefined}
-	onSelect={() => runCommand(command)}
+	onSelect={() => runCommand(command, follow)}
 >
 	{#if command.pending}<Spinner aria-hidden="true" role="presentation" />{/if}
 	{command.label}

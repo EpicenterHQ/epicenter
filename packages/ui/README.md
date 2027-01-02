@@ -43,7 +43,7 @@ file that runs it. The gallery builds from the public package and
 | `Panes` | Layout only: `<Panes open={id !== undefined} class="[--panes-side:13.5rem]">` with a `side` snippet for the list and the open thing as children. Side by side when the panes are wide (`>= 48rem`), one at a time when narrow. `resize={{ label: 'Notes list width', autoSaveId: 'notes-list' }}` makes the line between them a `ResizableHandle` and the side a share of the width: 28% unless `defaultSize` says otherwise, between 15% and 45% and clamped between `--panes-side-min` (`16rem`) and `--panes-side-max` (`28rem`) |
 | `ResizablePaneGroup`, `ResizablePane`, `ResizableHandle` | shadcn-svelte's Resizable, on PaneForge: `<ResizablePaneGroup direction="horizontal" autoSaveId="name">` holding `<ResizablePane defaultSize={60} minSize={30}>`s with a `<ResizableHandle aria-label="Preview width" />` between each pair. Sizes are percentages of the group. Drag the handle, or focus it and use the arrows, Home and End; `keyboardResizeBy` sets the step and `withHandle` draws a grip. `autoSaveId` keeps the split on this device, filed under the panes' sizes, so they must be fixed numbers. A pane is clipped, so what scrolls is a child of it. PaneForge only lays panes side by side or stacked: a screen that shows one at a time on a phone, as `Panes` does, hides the handle and one pane in its own CSS |
 | `Sidebar`, `SidebarButton` | The level above a screen: `<Sidebar label="Views and accounts">` with a `nav` snippet for what it holds (`variant="menu"` `List`s), an optional `foot` pinned under it, and whatever is beside it as children: a `Panes`, or an app's own layout. A column when the Sidebar is 64rem wide, `--sidebar-width` across (16rem); narrower, a modal sheet that `<SidebarButton />`, put in a `Head`'s `start`, slides over the window |
-| `route` | Where a screen is, from the address's hash: `route.hash` (raw reactive hash), `route.params` (`URLSearchParams` after `?`), `route.segments` (decoded path segments, excluding `?query`), `route.path`, `route.under('t')` for the id in `#/t/<id>`, `route.href(...segments)` for a link (`route.href('t', id)`, `route.href('ideas', name, 'edit')`), `route.go(href)` and `route.replace(href)` (typed as `HashHref` and normalized so a missing `#` can never overwrite `location.pathname`). A press on a `#/` link changes the screen inside the press, so an iPhone raises the keyboard for a box that takes focus as it appears |
+| `setCommandLinkHandler` | Supply an app's navigation function during layout initialization. Commands use browser navigation by default. |
 | `Command`, `useCommands`, `Shortcut` | Give a button and a keyboard shortcut the same action and availability. `<Shortcut keys="mod+k" />` displays a key without binding it. |
 | `Palette` | Pass `<Palette {groups} bind:open />` labeled groups of identified commands. It searches labels in order. Use the arrows to choose, then Enter to invoke. |
 | `createPicker` | Keep keyboard selection on a result while focus stays in the search field. |
@@ -407,9 +407,25 @@ A popover owns its activation. Use its trigger with a native button and
   Sharing the compound API keeps keyboard behavior in the kit and lets
   an app put counts or icons inside the item without an extra option API.
 
-- **One `route` reads the hash for every app.** Apps own their paths. Read `route.segments`
-  and `route.params` separately. Use `route.href(...segments)` to encode paths. Require a
-  leading hash for `go` and `replace`.
+- **The app owns navigation.** Links are ordinary anchors. The UI package never
+  listens for document clicks or writes history. To handle shortcuts, menus
+  and palette commands with the same router, call `setCommandLinkHandler`
+  in a parent component. In SvelteKit hash mode, for example:
+
+  ```ts
+  import { goto, afterNavigate } from '$app/navigation';
+  import { setCommandLinkHandler } from '@epicenter/ui';
+
+  let open = $state(false); // <Palette {groups} bind:open />
+  setCommandLinkHandler((href) => {
+    if (href.startsWith('#')) void goto(href);
+    else location.assign(href);
+  });
+  afterNavigate(() => { open = false; });
+  ```
+
+  For imperative calls outside the component tree, pass that same callback
+  as the second argument to `runCommand(command, follow)`.
 
 - **Use a class for the app window.** Use `app-window` for a fixed full-height column with
   safe insets. Omit it for a document that scrolls.

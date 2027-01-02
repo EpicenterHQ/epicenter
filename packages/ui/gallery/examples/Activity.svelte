@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Feed, Nav, Post, route } from '@epicenter/ui';
+	import { Feed, Nav, Post } from '@epicenter/ui';
 	const posts = [
 		{
 			who: 'Nina',
@@ -17,8 +17,11 @@
 			text: 'Tested the microphone picker with a headset connected.',
 		},
 	];
-	const section = $derived(route.segments[1] ?? 'All');
+	const project = () => location.hash.split(/[/?]/)[2] ?? 'All';
+	let section = $state(project());
 </script>
+
+<svelte:window onhashchange={() => (section = project())} />
 
 <Nav
 	label="Projects"

@@ -1,14 +1,15 @@
 <script lang="ts">
+	import { getCommandLinkHandler } from './command-links.js';
 	import {
 		type CommandGroup,
 		type IdentifiedCommand,
 		isCommandAvailable,
+		runCommand,
 	} from './commands.js';
 	import { createKeyboardOverlay } from './keyboard.svelte.js';
 	import { paletteResults } from './palette.js';
 	import { createPicker } from './picker.svelte.js';
 	import { isPlainClick } from './route.js';
-	import { route, runCommand } from './route.svelte.js';
 	import Shortcut from './Shortcut.svelte';
 
 	let {
@@ -18,6 +19,7 @@
 		groups: readonly CommandGroup[];
 		open?: boolean;
 	} = $props();
+	const follow = getCommandLinkHandler();
 	let dialog: HTMLDialogElement;
 	const uid = $props.id();
 	createKeyboardOverlay(() => open);
@@ -26,7 +28,7 @@
 		if (!isCommandAvailable(command)) return;
 		open = false;
 		dialog.close();
-		runCommand(command);
+		runCommand(command, follow);
 	}
 
 	const picker = createPicker({
@@ -35,20 +37,13 @@
 		preselect: () => false,
 	});
 
-	let openedFor: string | undefined;
 	$effect(() => {
 		if (!open) {
-			openedFor = undefined;
 			dialog.close();
 			picker.query = '';
-		} else if (openedFor === undefined) {
-			// Escape clears dialog.open before the queued close event. A route
-			// change in that gap must not start a second modal session.
-			openedFor = route.hash;
+		} else {
 			dialog.showModal();
 			dialog.querySelector('input')?.focus();
-		} else if (route.hash !== openedFor) {
-			open = false;
 		}
 	});
 

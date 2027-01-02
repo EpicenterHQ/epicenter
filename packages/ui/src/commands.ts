@@ -28,7 +28,11 @@ export function isCommandAvailable(item: {
 	);
 }
 
-export function activate(command: Command, follow: (href: AppHref) => void) {
+export function followLink(href: AppHref) {
+	location.assign(href);
+}
+
+export function runCommand(command: Command, follow = followLink) {
 	if (!isCommandAvailable(command)) return;
 	if (command.href !== undefined) follow(command.href);
 	else command.run();
@@ -63,7 +67,7 @@ export function commandBindings<T extends Command>(
 			throw new Error(`Duplicate shortcut: ${command.shortcut}`);
 		keys.add(key);
 		// A disabled command still owns the key. Never fall through to another action.
-		const handler = () => activate(command, follow);
+		const handler = () => runCommand(command, follow);
 		if (parsed.kind === 'chord') {
 			if (id === undefined)
 				throw new Error('A sequence needs a stable command ID');
