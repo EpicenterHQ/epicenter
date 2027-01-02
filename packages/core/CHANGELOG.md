@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.0 (2027-01-01)
+
+Import `@epicenter/core/http` to access a document, record collection or read-only file tree at a known URL. Import `@epicenter/core/serve` for the corresponding Fetch handlers. Hosts choose routes and authorize requests. A Space can now supply a single document endpoint for synchronization without changing the scope of the underlying grant.
+
 ## 0.20.0 (2027-01-01)
 
 `epicenter build` now uses a screen's own `vite.config.*` when present. Set the public base in that config and point static adapters at `process.env.EPICENTER_SCREEN_OUTPUT`. Screens without a local config still use the home's plugins and relative URLs. Independent projects build in parallel; set `EPICENTER_BUILD_JOBS=1` to run them sequentially. Failed builds keep the last working screen.
