@@ -19,6 +19,7 @@ export type {
 export { materialize } from './materialize.js';
 export {
 	type AccountPeer,
+	type DocumentEndpoint,
 	atGeneration,
 	type Exchange,
 	keepSynced,

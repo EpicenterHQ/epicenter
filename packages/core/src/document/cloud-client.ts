@@ -1,4 +1,3 @@
-import { fromBase64 } from 'lib0/buffer';
 import { Err, Ok } from 'wellcrafted/result';
 
 import { type Collection, collection } from '../collection.js';
@@ -7,14 +6,12 @@ import { recordValidator, type RecordValues } from '../record-fields.js';
 import type { ApplyResult } from '../record-store.js';
 import { cloudBlobs } from './cloud-blobs.js';
 import { documentErrors } from './errors.js';
-import { documentLimit, encodedLimit } from './limits.js';
+import { documentExchange } from './http-document.js';
 import type { Destination } from './local.js';
 import { validName } from './pool.js';
 import { accountPeer } from './sync.js';
 import {
 	type CloudRecord,
-	errors,
-	isChange,
 	isList,
 	isRecord,
 	operations,
@@ -38,56 +35,68 @@ function recordCollections(
 		fields: F,
 	): Collection<RecordValues<F>>;
 	function records(name: string, fields?: Fields) {
-		function checkName() {
-			if (!validName(name)) throw documentErrors.InvalidDocumentName().error;
-		}
-		return collection(
-			{
-				async get(key: string) {
-					checkName();
-					const { data, error } = await call(
-						name,
-						'get',
-						{ key },
-						(row): row is CloudRecord => isRecord(row) && row.key === key,
-						{ signal },
-					);
-					if (error?.name === 'MissingRecord') return null;
-					if (error) throw error;
-					return data.source;
-				},
-				async entries() {
-					checkName();
-					const { data, error } = await call(name, 'list', {}, isList, {
-						signal,
-					});
-					if (error) throw error;
-					return data.map<[string, string]>(({ key, source }) => [key, source]);
-				},
-				async apply(key, { base, next }) {
-					checkName();
-					const { data, error } = await call(
-						name,
-						'write',
-						{ key, base, next },
-						(v): v is ApplyResult =>
-							!!v &&
-							typeof v === 'object' &&
-							'ok' in v &&
-							(v.ok === true ||
-								(v.ok === false &&
-									'current' in v &&
-									(v.current === null || typeof v.current === 'string'))),
-						{ signal },
-					);
-					if (error) throw error;
-					return data;
-				},
-			},
-			fields === undefined ? undefined : recordValidator(fields),
-		);
+		return recordCollection(call, signal, { name, fields });
 	}
 	return records;
+}
+
+// An exact endpoint already identifies the collection. Only the Cloud
+// dispatcher needs a separate name.
+export function recordCollection(
+	call: ReturnType<typeof requests>,
+	signal: AbortSignal,
+	named?: { name: string; fields?: Fields },
+) {
+	const { name, fields } = named ?? {};
+	function checkName() {
+		if (named && !validName(named.name))
+			throw documentErrors.InvalidDocumentName().error;
+	}
+	return collection(
+		{
+			async get(key: string) {
+				checkName();
+				const { data, error } = await call(
+					name,
+					'get',
+					{ key },
+					(row): row is CloudRecord => isRecord(row) && row.key === key,
+					{ signal },
+				);
+				if (error?.name === 'MissingRecord') return null;
+				if (error) throw error;
+				return data.source;
+			},
+			async entries() {
+				checkName();
+				const { data, error } = await call(name, 'list', {}, isList, {
+					signal,
+				});
+				if (error) throw error;
+				return data.map<[string, string]>(({ key, source }) => [key, source]);
+			},
+			async apply(key, { base, next }) {
+				checkName();
+				const { data, error } = await call(
+					name,
+					'write',
+					{ key, base, next },
+					(v): v is ApplyResult =>
+						!!v &&
+						typeof v === 'object' &&
+						'ok' in v &&
+						(v.ok === true ||
+							(v.ok === false &&
+								'current' in v &&
+								(v.current === null || typeof v.current === 'string'))),
+					{ signal },
+				);
+				if (error) throw error;
+				return data;
+			},
+		},
+		fields === undefined ? undefined : recordValidator(fields),
+	);
 }
 
 type Removal = { deleted: boolean; generation: number };
@@ -131,35 +140,20 @@ export function handles(
 	destination?: Destination,
 ) {
 	const call = requests(send);
-	const account = accountPeer(
-		lifetime,
-		(name) =>
-			async (input, { signal }) => {
-				if (
-					input.update &&
-					(input.update.length > encodedLimit ||
-						fromBase64(input.update).length > documentLimit)
-				)
-					return errors.DocumentTooLarge();
-				const result = await call(name, 'sync', input, isChange, { signal });
-				if (
-					result.error?.name === 'MissingRecord' ||
-					result.error?.name === 'Unconfirmed'
-				)
-					return errors.SyncFailed();
-				if (result.error) return Err(result.error);
-				if (
-					result.data &&
-					(result.data.update.length > encodedLimit ||
-						result.data.stateVector.length > encodedLimit ||
-						fromBase64(result.data.update).length > documentLimit)
-				)
-					return errors.DocumentTooLarge();
-				return result;
-			},
-		false,
-		destination,
-	);
+	const exchange = (name: string) => documentExchange(call, { name });
+	const account = accountPeer(lifetime, exchange, false, destination);
+	// Existing replicas are bound to a space and their immutable local name.
+	// Selecting one document must not permit a different name on that replica.
+	function document(name: string) {
+		if (!validName(name)) throw documentErrors.InvalidDocumentName().error;
+		return accountPeer(
+			lifetime,
+			() => exchange(name),
+			false,
+			destination,
+			name,
+		);
+	}
 	async function documents() {
 		const { data, error } = await call(
 			undefined,
@@ -175,6 +169,7 @@ export function handles(
 		return call(undefined, 'documents', { after, limit }, isPage);
 	}
 	return Object.assign(account, {
+		document,
 		blobs: cloudBlobs(send, lifetime),
 		records,
 		documents,

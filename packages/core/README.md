@@ -180,10 +180,19 @@ epicenter build [<path>]             build every UI or one mount, e.g. epicenter
   process first. If it fails, serve keeps running and exits 2. If it passes,
   serve stops its descendants (`SIGTERM`, ~3s, `SIGKILL`) and replaces itself
   in place via `process.execve`.
-- `epicenter build` builds each mounted `index.html` with the home's
-  `vite` and `vite.config.ts` into a fresh folder beside `.epicenter/build/<key>/`
-  and swaps atomically on success. Serve reads builds on every request, so
-  rebuilds appear without a restart.
+- `epicenter build` uses the home's Vite installation. By default the home
+  config supplies plugins and URLs are relative. Put a `vite.config.*` beside
+  a mounted `index.html` to build that screen as its own project instead.
+  Vite runs in the screen's folder, so set its public base to the mount path.
+  Core passes a fresh folder as `--outDir`. Framework adapters such as
+  SvelteKit's static adapter should write their final site to
+  `process.env.EPICENTER_SCREEN_OUTPUT`. Include `index.html` at its root.
+- Independent screen projects build in parallel (half the available CPUs,
+  rounded up, at most eight by default). Set `EPICENTER_BUILD_JOBS=1` to
+  serialize them. A shared project folder or home config serializes the batch.
+  Each successful build replaces only its own `.epicenter/build/<key>/`.
+  Failed mounts keep their previous builds. Serve picks up changes without
+  a restart.
 
 ### Application authorization
 
@@ -389,6 +398,100 @@ For individually mapped files, `fileRecords` from `@epicenter/core/files`
 returns the same structured API. Pass a trusted map of keys to paths and a
 host-provided exclusive lock shared by all writers, held until the callback
 settles. External editors ignoring the lock can race a save.
+
+## Start with the URL you know
+
+```ts
+import * as http from '@epicenter/core/http'
+
+const board = http.document('https://example.org/boards/today')
+const lessons = http.records('https://example.org/courses/mandarin')
+const assets = http.files('https://example.org/assets')
+```
+
+These are ordinary named exports. If a browser module also uses the DOM's
+`document`, try `import { document as httpDocument } from '@epicenter/core/http'`.
+The local name is yours. No discovery request, shared root, or registration. An exchange goes to the document URL itself. Record keys
+and relative file keys go beneath their respective URLs.
+
+A URL-only document is for a **public, permanent** address. The replica stores
+that exact URL and pins generation 1. Never recycle it for a different owner
+or document. Changing the path is a different binding, even on the same host.
+Queries and fragments aren't allowed. The SDK can't detect a server that
+silently replaces the content at the same URL and reuses the same generation.
+
+For an authenticated document, keep the grant separate from the URL:
+
+```ts
+const privateBoard = http.document(url, { documentId, generation, signal, send })
+```
+
+Use the verified owner-scoped ID and generation, not a display name. Private
+and public bindings aren't interchangeable. For records and files, pass
+`{ signal, send }` when necessary. By default requests omit credentials and
+reject redirects. A connection's `send(url, init)` must check the target
+before attaching credentials, preserve cancellation and reject redirects.
+
+## One read-only file mount
+
+```ts
+import { directory } from '@epicenter/bun'
+import * as serve from '@epicenter/core/serve'
+
+const assets = directory('./downloads')
+// Inside an authorized route:
+return serve.file(request, assets, key)
+```
+
+Use a trusted directory. The decoded key can include subdirectories. No listings, hidden files, uploads or deletes. On the client
+`await assets.get(key)` returns a Blob or undefined for 404. Other HTTP
+failures reject. A download buffers the file on the client; use Fetch
+directly to stream very large files.
+
+## One collection over Fetch
+
+```ts
+import { markdown } from '@epicenter/bun'
+import * as serve from '@epicenter/core/serve'
+
+const lessons = markdown('./course-material')
+// Inside a route that has already authorized this collection:
+return serve.records(request, lessons, params.key, { readOnly, signal })
+```
+
+Omit the key to list. GET reads the original Markdown, PUT compares the
+original text before replacing it and DELETE requires that same comparison.
+The host owns access control and supplies a decoded key, never a path.
+Set `readOnly` for readers and abort the grant signal on revocation. An
+already committed change cannot be rolled back by canceling the request.
+
+A schema-free folder exposes `sources` alongside its structured methods.
+A typed collection deliberately doesn't: raw writes would bypass validation.
+The route also accepts stores that already implement paged lists, reads
+and conditional writes. It doesn't depend on Bun or Elysia.
+
+## One document over Fetch
+
+Use `serve.document` from `@epicenter/core/serve` after the host has
+authorized a request for a specific document. The handler does not choose
+a route, look up a user or open a database.
+
+```ts
+import * as serve from '@epicenter/core/serve'
+
+return serve.document(request, board)
+```
+
+Here `board.exchange` returns a Fetch Response with the Yjs difference,
+state vector and generation. The store must check the generation, validate
+updates and persist changes before acknowledging them. Honor cancellation
+before writing: aborting a request cannot roll back a committed edit.
+
+Optionally provide `watch: { generation, listen }`. Send the initial difference
+and then subsequent updates. End the subscription on reset or loss of access.
+Without a watch, the handler returns 406 for a stream request and the client
+can continue exchanging changes. On a protected route, the host must supply the
+authorized exchange and enforce its lifetime and read-only restrictions.
 
 ## Cloud over HTTP
 

@@ -152,7 +152,7 @@ export function operations(
 					);
 				if (detail?.code === 'DocumentReset')
 					return errors.SyncFailed(
-						'Cloud reset this document. Keep offline edits separate and reconcile before syncing.',
+						'This document was reset. Keep offline edits separate and reconcile before syncing.',
 					);
 				const conflict = { ok: false, current: detail?.current };
 				return operation === 'write' &&

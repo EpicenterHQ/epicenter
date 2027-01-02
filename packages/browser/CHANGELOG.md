@@ -1,5 +1,17 @@
 # @epicenter/browser
 
+## 0.25.0 (2027-01-01)
+
+Sync a local document directly with `space.document(name)` or a verified `http.document` endpoint. Live sync can watch for changes or poll. Pins Core 0.21.0.
+
+## 0.24.4 (2027-01-01)
+
+Pin Core 0.20.0 for screen-local builds. No browser API or storage changes.
+
+## 0.24.3 (2027-01-01)
+
+Pin Core 0.19.0. No changes to storage or sync.
+
 ## 0.24.2 (2027-01-01)
 
 Pin Core 0.18.0 for the new action namespaces and handler contract. No browser storage or sync changes.

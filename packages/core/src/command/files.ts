@@ -6,9 +6,11 @@
  * - `staticFiles(root, options)` (sandboxed policy for userland mounts in `fetch`)
  */
 
+import { realpathSync, statSync } from 'node:fs';
 import { readdir, realpath, stat } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
+import { validFileKey } from '../file-key.js';
 import { within } from './program.js';
 
 const notFound = () => new Response('Not found', { status: 404 });
@@ -36,6 +38,26 @@ export async function resolveStaticFile(
 	} catch {
 		return undefined;
 	}
+}
+
+/** Read-only downloads from a trusted folder. No listings or hidden paths. */
+export function directory(path: string) {
+	const root = realpathSync(path);
+	if (!statSync(root).isDirectory()) throw Error('Expected a folder');
+	return {
+		async get(key: string) {
+			if (!validFileKey(key)) return;
+			const found = await resolveStaticFile(root, encodeURIComponent(key), {
+				allowRoot: (current) => current === root,
+			});
+			if (
+				!found ||
+				!validFileKey(relative(root, found.file).split(sep).join('/'))
+			)
+				return;
+			return Bun.file(found.file);
+		},
+	};
 }
 
 /** Text whose own media type a browser downloads, such as `.svelte` and `.toml`. */

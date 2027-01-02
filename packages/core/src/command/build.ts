@@ -1,7 +1,8 @@
 /** Build mounted pages with relative asset URLs. Replace a live build only after Vite succeeds. */
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { mkdir, rename, rm } from 'node:fs/promises';
+import { availableParallelism } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { defineErrors, messageOf } from 'wellcrafted/error';
@@ -23,13 +24,6 @@ const BuildError = defineErrors({
 	}),
 });
 
-/**
- * The part of Vite's JavaScript API a build uses. Vite is an optional peer,
- * so the library names no type from it: a home without Vite still
- * typechecks.
- */
-type Vite = { build(config: Record<string, unknown>): Promise<unknown> };
-
 /** The config file names Vite looks for, in its order. */
 const VITE_CONFIGS = [
 	'vite.config.js',
@@ -40,23 +34,10 @@ const VITE_CONFIGS = [
 	'vite.config.cts',
 ];
 
-/**
- * Vite as the home `home` installed it, or why there is none. It is resolved
- * from the home, not from this package, so the home's Vite builds with the
- * plugins its own `vite.config.ts` imports.
- */
-async function viteOf(home: string): Promise<Result<Vite, string>> {
-	let path: string;
-	try {
-		path = Bun.resolveSync('vite', home);
-	} catch {
-		return Err("epicenter build needs vite in the home's package.json");
-	}
-	try {
-		return Ok((await import(path)) as Vite);
-	} catch (cause) {
-		return Err(`vite did not load: ${messageOf(cause)}`);
-	}
+function viteConfig(folder: string) {
+	return VITE_CONFIGS.map((name) => join(folder, name)).find((file) =>
+		existsSync(file),
+	);
 }
 
 /** `error.code` of a Node file error. */
@@ -67,28 +48,57 @@ const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
  * Vite succeeds; or Vite's error, and the build that was there stays.
  */
 async function buildPage(
-	vite: Vite,
+	vite: string,
 	home: string,
 	mount: string,
-	index: string,
+	root: string,
+	local: boolean,
 ): Promise<Result<void, string>> {
 	const live = builtUi(home, mount);
 	// A build key holds no dot, so neither folder can be another mount's build.
 	const id = randomUUID().slice(0, 8);
 	const fresh = `${live}.new-${id}`;
 	const old = `${live}.old-${id}`;
-	const config = VITE_CONFIGS.map((name) => join(home, name)).find((file) =>
-		existsSync(file),
-	);
 	try {
 		await mkdir(dirname(live), { recursive: true });
-		await vite.build({
-			root: dirname(index),
-			configFile: config ?? false,
-			base: './',
-			logLevel: 'error',
-			build: { outDir: fresh, emptyOutDir: true },
-		});
+		// A framework may own Vite's builder and resolve generated files against
+		// cwd. Let it run its normal CLI without changing the parent's cwd.
+		if (local) {
+			const cli = join(
+				dirname(Bun.resolveSync('vite/package.json', home)),
+				'bin/vite.js',
+			);
+			const child = Bun.spawn(
+				[
+					process.execPath,
+					cli,
+					'build',
+					'--logLevel',
+					'error',
+					'--outDir',
+					fresh,
+				],
+				{
+					cwd: root,
+					env: { ...process.env, EPICENTER_SCREEN_OUTPUT: fresh },
+					stdout: 'inherit',
+					stderr: 'pipe',
+				},
+			);
+			const diagnostics = await new Response(child.stderr).text();
+			if ((await child.exited) !== 0)
+				throw new Error(diagnostics.trim() || `Vite failed building ${mount}`);
+			if (diagnostics) process.stderr.write(diagnostics);
+		} else {
+			const { build } = await import(vite);
+			await build({
+				root,
+				configFile: viteConfig(home) ?? false,
+				base: './',
+				logLevel: 'error',
+				build: { outDir: fresh, emptyOutDir: true },
+			});
+		}
 		// A config that changed Vite's input could leave the mount no page.
 		if (!existsSync(join(fresh, 'index.html')))
 			throw new Error('Vite wrote no index.html');
@@ -130,7 +140,7 @@ const printReport: BuildReport = (mount, { seconds, error }) => {
 
 /**
  * Build all mounts or the single path `only`,
- * one after another, into the home `home`'s `.epicenter/build/`. One that fails
+ * into the home `home`'s `.epicenter/build/`. One that fails
  * keeps its last build and does not stop the rest; the answer is an error
  * naming each that failed.
  */
@@ -146,17 +156,48 @@ export async function buildPages(
 	if (!pages.length && only !== undefined)
 		return ActionError.NotStarted({ message: `No UI mounted at "${only}"` });
 	if (!pages.length) return Ok('No UI to build.');
-	const { data: vite, error } = await viteOf(home);
-	if (error !== null)
-		return ActionError.NotStarted({ message: error, next: 'bun add -d vite' });
-	const failed: string[] = [];
-	for (const [mount, { index }] of pages) {
-		const started = performance.now();
-		const { error } = await buildPage(vite, home, mount, index);
-		const seconds = (performance.now() - started) / 1000;
-		if (error !== null) failed.push(mount);
-		report(mount, error === null ? { seconds } : { seconds, error });
+	let vite: string;
+	try {
+		vite = Bun.resolveSync('vite', home);
+	} catch {
+		return ActionError.NotStarted({
+			message: "epicenter build needs vite in the home's package.json",
+			next: 'bun add -d vite',
+		});
 	}
+	const projects = pages.map(([mount, { index }]) => {
+		const root = dirname(index);
+		return { mount, root, local: root !== home && !!viteConfig(root) };
+	});
+	// Never race two builds writing to one framework's generated directory.
+	const independent =
+		projects.every((p) => p.local) &&
+		new Set(projects.map((p) => realpathSync(p.root))).size === projects.length;
+	const requested = Number(process.env.EPICENTER_BUILD_JOBS);
+	const jobs =
+		Number.isSafeInteger(requested) && requested > 0
+			? requested
+			: Math.min(8, Math.ceil(availableParallelism() / 2));
+	const queue = projects.values();
+	const failures = new Set<string>();
+	async function worker() {
+		for (const { mount, root, local } of queue) {
+			const started = performance.now();
+			const { error } = await buildPage(vite, home, mount, root, local);
+			const seconds = (performance.now() - started) / 1000;
+			if (error !== null) failures.add(mount);
+			report(mount, error === null ? { seconds } : { seconds, error });
+		}
+	}
+	await Promise.all(
+		Array.from(
+			{ length: independent ? Math.min(jobs, pages.length) : 1 },
+			worker,
+		),
+	);
+	const failed = projects
+		.map((p) => p.mount)
+		.filter((mount) => failures.has(mount));
 	return failed.length
 		? BuildError.BuildFailed({ mounts: failed, of: pages.length })
 		: Ok(null);

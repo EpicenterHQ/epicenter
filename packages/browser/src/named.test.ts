@@ -46,8 +46,14 @@ test('a single named editor syncs offline edits and pulls without uploading', as
 	const a = service();
 	expect(expectOk(await a.account.documents())).toEqual(['books', 'words']);
 	expect(expectOk(await documents())).toContain('offline');
-	expect('document' in a.account).toBe(false);
-	expect((await sync(doc, a.account)).error).toBeNull();
+	const endpoint = a.account.document('offline');
+	expect('records' in endpoint).toBe(false);
+	expect('removeDocument' in endpoint).toBe(false);
+	expect((await sync(doc, a.account.document('other'))).error?.name).toBe(
+		'DestinationMismatch',
+	);
+	expect(a.calls).toHaveLength(0);
+	expect((await sync(doc, endpoint)).error).toBeNull();
 	expect((await pull(doc, a.account)).error).toBeNull();
 	expect(
 		a.calls.map(({ collection, update }) => [collection, !!update]),

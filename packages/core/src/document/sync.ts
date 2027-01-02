@@ -45,23 +45,65 @@ export type Exchange<E extends PeerError = PeerError> = (
 
 // The capability is carried by a connection, never by an editor or a URL.
 const endpoint = Symbol('exchange');
-export type AccountPeer = {
-	readonly [endpoint]: {
-		readonly signal: AbortSignal;
-		readonly exchange: (name: string) => Exchange<SyncError>;
-		readonly readOnly: boolean;
-		readonly destination?: Destination;
-	};
+type Target<E extends PeerError = PeerError> = {
+	exchange: (name: string) => Exchange<E>;
+	watch?: Watch;
+	name?: string;
+	signal?: AbortSignal;
+	destination?: Destination;
+	readOnly?: boolean;
+	maxBytes?: number;
 };
+
+export type DocumentEndpoint = {
+	readonly [endpoint]: Readonly<Target<SyncError> & { signal: AbortSignal }>;
+};
+
+// Compatibility name for a space that selects a document by local name.
+export type AccountPeer = DocumentEndpoint;
+
+/** Bind one already-authorized document. No discovery, deletion or records. */
+export function documentEndpoint({
+	signal,
+	destination,
+	exchange,
+	watch,
+	readOnly = false,
+}: {
+	signal: AbortSignal;
+	destination: Destination;
+	exchange: Exchange<SyncError>;
+	watch?: Watch;
+	readOnly?: boolean;
+}): DocumentEndpoint {
+	if (!destination.server || !destination.id)
+		throw Error('Expected a document destination');
+	return {
+		[endpoint]: Object.freeze({
+			signal,
+			destination: Object.freeze({ ...destination }),
+			readOnly,
+			exchange: () => exchange,
+			watch,
+		}),
+	};
+}
 
 export function accountPeer(
 	signal: AbortSignal,
 	exchange: (name: string) => Exchange<SyncError>,
 	readOnly = false,
 	destination?: Destination,
+	name?: string,
 ): AccountPeer {
 	return {
-		[endpoint]: Object.freeze({ signal, exchange, readOnly, destination }),
+		[endpoint]: Object.freeze({
+			signal,
+			exchange,
+			readOnly,
+			destination,
+			name,
+		}),
 	};
 }
 
@@ -75,17 +117,19 @@ export function atGeneration(
 	generation: number,
 ): AccountPeer {
 	const target = peer[endpoint];
+	if (target.name !== undefined && target.name !== name)
+		throw Error('Wrong document for this generation');
 	if (!Number.isSafeInteger(generation) || generation < 1)
 		throw Error('Invalid generation');
 	return accountPeer(
 		target.signal,
-		(requested) => {
-			if (requested !== name) throw Error('Wrong document for this generation');
+		() => {
 			const exchange = target.exchange(name);
 			return (input, options) => exchange({ ...input, generation }, options);
 		},
 		target.readOnly,
 		target.destination,
+		name,
 	);
 }
 
@@ -104,7 +148,7 @@ type ExchangeOf<P extends Peer> = P extends Exchange
 		: never;
 type Failure<P extends Peer> =
 	SyncError | NonNullable<Awaited<ReturnType<ExchangeOf<P>>>['error']>;
-type Watch = (
+export type Watch = (
 	input: Pick<Change, 'stateVector'>,
 	options: {
 		signal: AbortSignal;
@@ -216,24 +260,33 @@ async function withHandle(
 
 // Wrap the transport, not the whole sync: a push must recheck the binding
 // after the pull. A custom exchange or another local handle has no identity.
+async function checkDestination(
+	local: Local,
+	destination: Destination | undefined,
+	action: 'claim' | 'check',
+) {
+	const { store } = localStore(local);
+	if (!store.destination)
+		return destination ? errors.AccessDenied() : Ok(undefined);
+	try {
+		return await store.destination(destination, action);
+	} catch {
+		return documentErrors.StorageFailed();
+	}
+}
+
 function guarded(
 	local: Local,
 	send: Exchange,
-	target?: AccountPeer[typeof endpoint],
+	destination?: Destination,
 ): Exchange {
-	const { store } = localStore(local);
-	if (!store.destination && !target?.destination) return send;
 	return async (input, options) => {
-		if (!store.destination) return errors.AccessDenied();
-		try {
-			const checked = await store.destination(
-				target?.destination,
-				input.update === undefined ? 'claim' : 'check',
-			);
-			if (checked.error) return checked;
-		} catch {
-			return documentErrors.StorageFailed();
-		}
+		const checked = await checkDestination(
+			local,
+			destination,
+			input.update === undefined ? 'claim' : 'check',
+		);
+		if (checked.error) return checked;
 		options.signal.throwIfAborted();
 		return send(input, options);
 	};
@@ -260,43 +313,61 @@ async function exchangeOnce(
 		return withHandle(peer, (handle) =>
 			exchangeOnce(local, handle, signal, push),
 		);
-	const { error } = await run(
-		local,
-		typeof peer === 'function' ? { sync: peer } : peer,
-		signal,
-		push,
-	);
+	const { error } = await run(local, targetFor(peer), signal, push);
 	return error !== null ? Err(error) : Ok(undefined);
+}
+
+// Normalize once at the edge. The reconciliation loop sees operations, not
+// account, Home action, custom callback or local-replica branches.
+function targetFor(peer: Remote | Local): Target {
+	if (typeof peer === 'function') return { exchange: () => peer };
+	if (endpoint in peer) return { ...peer[endpoint], maxBytes: documentLimit };
+	if (isActions(peer))
+		return {
+			exchange: () => peer.sync.bind(peer),
+			get watch() {
+				return peer.watch?.bind(peer);
+			},
+		};
+	return {
+		signal: localStore(peer).lifetime,
+		exchange: () => guarded(peer, transport(peer)),
+	};
+}
+
+function refuses(local: Local, target: Target, push: boolean) {
+	if (target.name !== undefined && target.name !== local.name)
+		return documentErrors.DestinationMismatch();
+	if (push && target.readOnly) return errors.AccessDenied();
+	if (
+		push &&
+		target.maxBytes !== undefined &&
+		local.encodedSize() > target.maxBytes
+	)
+		return errors.DocumentTooLarge();
 }
 
 async function run(
 	local: Local,
-	peer: Actions | AccountPeer | Local,
+	target: Target,
 	signal: AbortSignal,
 	push: boolean,
 	baseline?: Uint8Array,
 ) {
 	try {
 		const { store, lifetime } = localStore(local);
-		signal = AbortSignal.any([signal, lifetime]);
+		signal = AbortSignal.any(
+			target.signal ? [signal, lifetime, target.signal] : [signal, lifetime],
+		);
 		signal.throwIfAborted();
+		const refused = refuses(local, target, push);
+		if (refused) return refused;
 		if (push) complete(store.doc);
-		let exchange: Exchange;
-		if (endpoint in peer) {
-			const target = peer[endpoint];
-			signal = AbortSignal.any([signal, target.signal]);
-			signal.throwIfAborted();
-			if (push && target.readOnly) return errors.AccessDenied();
-			if (push && local.encodedSize() > documentLimit)
-				return errors.DocumentTooLarge();
-			exchange = guarded(local, target.exchange(local.name), target);
-		} else if (isActions(peer)) {
-			exchange = guarded(local, peer.sync.bind(peer));
-		} else {
-			signal = AbortSignal.any([signal, localStore(peer).lifetime]);
-			signal.throwIfAborted();
-			exchange = guarded(local, guarded(peer, transport(peer)));
-		}
+		const exchange = guarded(
+			local,
+			target.exchange(local.name),
+			target.destination,
+		);
 		return push
 			? await reconcile(local, exchange, signal, baseline)
 			: await turn(local, exchange, signal);
@@ -349,13 +420,12 @@ export function keepSynced(
 			: undefined;
 	const { store, lifetime: owner } = localStore(local);
 	const { doc } = store;
-	const peer =
-		typeof remotePeer === 'function' ? { sync: remotePeer } : remotePeer;
+	const target = targetFor(remotePeer);
 	const lifetime = new AbortController();
 	const signal = AbortSignal.any([
 		lifetime.signal,
 		owner,
-		...(endpoint in peer ? [peer[endpoint].signal] : []),
+		...(target.signal ? [target.signal] : []),
 	]);
 	let baseline: Uint8Array | undefined;
 	let dirty = false;
@@ -373,7 +443,7 @@ export function keepSynced(
 				dirty = false;
 				const result = await run(
 					local,
-					peer,
+					target,
 					AbortSignal.any([signal, AbortSignal.timeout(interval)]),
 					true,
 					baseline,
@@ -398,14 +468,15 @@ export function keepSynced(
 		stream?.abort();
 		streaming = false;
 		stream = undefined;
-		if (endpoint in peer || !peer.watch || signal.aborted || page?.hidden)
-			return;
+		if (signal.aborted || page?.hidden) return;
+		const watch = target.watch;
+		if (!watch || refuses(local, target, true)) return;
 		const mine = new AbortController();
 		stream = mine;
 		try {
-			const check = await store.destination?.(undefined, 'claim');
-			if (check?.error || mine.signal.aborted) return;
-			await peer.watch(
+			const check = await checkDestination(local, target.destination, 'claim');
+			if (check.error || mine.signal.aborted) return;
+			await watch(
 				{ stateVector: vector(doc) },
 				{
 					signal: mine.signal,
@@ -424,6 +495,8 @@ export function keepSynced(
 									);
 						}
 						if (result.error) {
+							mine.abort();
+							streaming = false;
 							onSync?.(result);
 							return;
 						}
@@ -435,7 +508,10 @@ export function keepSynced(
 			// A stream is optional. The next tick still exchanges both ways.
 		} finally {
 			mine.abort();
-			if (stream === mine) streaming = false;
+			if (stream === mine) {
+				stream = undefined;
+				streaming = false;
+			}
 		}
 	}
 

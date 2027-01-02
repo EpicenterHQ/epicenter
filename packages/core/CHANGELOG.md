@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.21.0 (2027-01-01)
+
+Import `@epicenter/core/http` to access a document, record collection or read-only file tree at a known URL. Import `@epicenter/core/serve` for the corresponding Fetch handlers. Hosts choose routes and authorize requests. A Space can now supply a single document endpoint for synchronization without changing the scope of the underlying grant.
+
+## 0.20.0 (2027-01-01)
+
+`epicenter build` now uses a screen's own `vite.config.*` when present. Set the public base in that config and point static adapters at `process.env.EPICENTER_SCREEN_OUTPUT`. Screens without a local config still use the home's plugins and relative URLs. Independent projects build in parallel; set `EPICENTER_BUILD_JOBS=1` to run them sequentially. Failed builds keep the last working screen.
+
+## 0.19.0 (2027-01-01)
+
+Breaking: import `query` and `mutation` from `wellcrafted/query`, not `@epicenter/core/browser`. `connect` still returns keyed actions. Core no longer requires TanStack Query as a peer.
+
+Use the same argument for observing and preloading: `query(tasks.list)` and `query(tasks.list, {})` now have distinct keys. Keep `{}` for existing persisted keys. Send uploads through a mutation or a direct call; JSON cache keys cannot distinguish different files.
+
 ## 0.18.0 (2027-01-01)
 
 Breaking: register plain action namespaces with `actions: { notes }`. Remove the namespace's `{ description, actions }` wrapper and each action's `readOnly` hint. Use `home.actions.notes.list` and `listing.actions.notes.list` instead of `home.registrations` and `listing.apps`. Upgrade the CLI and discovery consumers together. Action URLs and UI mounts are unchanged.

@@ -1,10 +1,10 @@
 /**
- * What a page imports: the client that calls a home's actions through serve,
- * with helpers for TanStack Query, and the helpers a page shares
- * with the home. Nothing here loads Bun or Node.
+ * A browser client for a home's actions and helpers a page shares with
+ * the home. Nothing here loads Bun or Node.
  *
  * ```ts
- * import { connect, mutation, query } from '@epicenter/core/browser';
+ * import { connect } from '@epicenter/core/browser';
+ * import { mutation, query } from 'wellcrafted/query';
  * import type home from '../../../../epicenter.ts';
  *
  * const { flights } = connect<typeof home>();
@@ -54,7 +54,6 @@ import { actionBody } from './blob.js';
 
 export type { Listing, ActionListing } from './call.js';
 export type { ActionUpdate } from './action.js';
-export { mutation, query } from './browser-query.js';
 
 import { actionPath, postAction } from './call.js';
 import type { Epicenter } from './epicenter.js';
