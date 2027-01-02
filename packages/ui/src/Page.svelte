@@ -5,12 +5,9 @@
 	A note is a Page with no title, whose body is the text box. What you do next goes in a Bar after it.
 -->
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
+	import type { Snippet } from 'svelte';
 
 	import BackButton from './BackButton.svelte';
-	import { defaultKeyboard } from './keyboard.js';
-
-	onMount(defaultKeyboard.listen);
 
 	let {
 		title,

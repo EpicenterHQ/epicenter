@@ -84,7 +84,10 @@ export { default as Row } from './Row.svelte';
 export * as RadioGroup from './radio-group.js';
 export { type AppHref, type HashHref, isPlainClick } from './route.js';
 export { runCommand } from './commands.js';
-export { setCommandLinkHandler } from './command-links.js';
+export {
+	getCommandLinkHandler,
+	setCommandLinkHandler,
+} from './command-links.js';
 export { default as Shortcut } from './Shortcut.svelte';
 export { default as Sidebar } from './Sidebar.svelte';
 export { default as SidebarButton } from './SidebarButton.svelte';

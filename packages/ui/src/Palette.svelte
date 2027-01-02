@@ -53,7 +53,7 @@
 		new Map(picker.shown.map((item, index) => [item.id, uid + '-' + index])),
 	);
 	const activeId = $derived(
-		picker.cursor ? optionIds.get(picker.cursor) : undefined,
+		picker.cursor === undefined ? undefined : optionIds.get(picker.cursor),
 	);
 	$effect(() => {
 		if (open && activeId)
@@ -91,9 +91,8 @@
 					<div role="group" aria-label={group.label}>
 						{#if groups.length > 1}<h3>{group.label}</h3>{/if}
 						{#each matches as { command } (command.id)}
-							{@const link = isCommandAvailable(command)
-								? command.href
-								: undefined}
+							{@const available = isCommandAvailable(command)}
+							{@const link = available ? command.href : undefined}
 							<!-- svelte-ignore a11y_click_events_have_key_events (combobox owns focus) -->
 							<svelte:element
 								this={link ? 'a' : 'div'}
@@ -102,7 +101,8 @@
 								tabindex="-1"
 								id={optionIds.get(command.id)}
 								aria-selected={picker.cursor === command.id}
-								aria-disabled={!isCommandAvailable(command)}
+								aria-disabled={!available}
+								aria-busy={command.pending || undefined}
 								onmousedown={(event: MouseEvent) => event.preventDefault()}
 								onclick={(event: MouseEvent) => {
 									if (link && !isPlainClick(event)) return;

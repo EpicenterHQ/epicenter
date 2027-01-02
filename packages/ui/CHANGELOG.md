@@ -5,7 +5,7 @@ app change something to keep working raises the middle number; those changes
 are listed first, under **Changes you must make**. Each version is tagged
 `@epicenter/ui@<version>` at the commit it was packed from.
 
-## 0.13.0 (2027-01-01)
+## 0.13.0 (2027-01-02)
 
 **Changes you must make**
 
@@ -15,6 +15,12 @@ are listed first, under **Changes you must make**. Each version is tagged
   Pass `follow` explicitly when calling `runCommand` outside components.
 - Close a bound palette on external navigation in the app if needed. Cancel
   pending key sequences with `defaultKeyboard.cancelChord()` on navigation.
+- `Panes`, `Page`, `Head`, `Thread` and `Bar` no longer start window keyboard
+  listeners just by mounting. Register shortcuts with `useCommands` or
+  `useKeyboard`. Bindings and open overlays own their listeners.
+
+Custom palettes can call `getCommandLinkHandler()` during component setup
+and pass the result to `runCommand` to follow the host's navigation policy.
 
 ## 0.12.0 (2027-01-01)
 

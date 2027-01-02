@@ -16,13 +16,10 @@
 -->
 <script lang="ts">
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import { onMount, type Snippet } from 'svelte';
+	import type { Snippet } from 'svelte';
 
 	import BackButton from './BackButton.svelte';
-	import { defaultKeyboard } from './keyboard.js';
 	import * as Popover from './popover.js';
-
-	onMount(defaultKeyboard.listen);
 
 	let {
 		title,

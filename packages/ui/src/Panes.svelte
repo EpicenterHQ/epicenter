@@ -7,14 +7,11 @@
 -->
 <script lang="ts">
 	import { Pane } from 'paneforge';
-	import { onMount, type Snippet } from 'svelte';
+	import type { Snippet } from 'svelte';
 
-	import { defaultKeyboard } from './keyboard.js';
 	import ResizableHandle from './ResizableHandle.svelte';
 	import ResizablePaneGroup from './ResizablePaneGroup.svelte';
 	import { cn } from './utils.js';
-
-	onMount(defaultKeyboard.listen);
 
 	let {
 		open = false,
